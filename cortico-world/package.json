@@ -1,0 +1,55 @@
+{
+  "name": "cortico-world-xiaoman-sing",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Cortico World for Coopanion: 让小满的歌桌面软件接进桌宠——群里/对话里说「唱 歌名」，软件在后台学，学完把成品发回来。",
+  "author": "xiaomanla2026",
+  "license": "AGPL-3.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xiaomanla2026/cortico-world-xiaoman-sing.git"
+  },
+  "keywords": [
+    "cortico-world",
+    "cortico",
+    "coopanion",
+    "singing",
+    "karaoke",
+    "xiaoman"
+  ],
+  "os": [
+    "win32"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "./src/index.ts",
+  "cortico": {
+    "kind": "world",
+    "api": 6,
+    "displayName": "小满的歌",
+    "locales": {
+      "zh": {
+        "displayName": "小满的歌",
+        "description": "点歌：说「唱 歌名」，小满的歌软件学好并把成品发回来"
+      },
+      "en": {
+        "displayName": "Xiaoman Sing",
+        "description": "Singing: ask it to sing a song; the Xiaoman Sing app learns and returns the result"
+      }
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "cortico": "^0.2.3",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  },
+  "files": [
+    "src",
+    "LICENSE",
+    "README.md"
+  ]
+}

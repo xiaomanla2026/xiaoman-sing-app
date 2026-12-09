@@ -1,0 +1,24 @@
+/** 工具声明；describe.json 与 tools() 都从这里取。 */
+import type { ToolSpec } from 'cortico/core/types.ts';
+
+export const XIAOMAN_TOOL_DECLS: readonly ToolSpec[] = [{
+  name: 'xiaoman_sing',
+  description: '点歌：让「小满的歌」桌面软件学一首歌并唱出来。用户说「唱 晴天」「来一首 后来」时调用。软件在后台学（3-10 分钟），学完把成品放到歌库。返回里带成品音频：**如果当前在 QQ 群/私聊里聊天，请立刻用 QQ 扩展的 qq_send（voice=true）把这段音频发到当前会话**；如果没有 QQ 扩展或在本机对话，就不用额外发。',
+  tags: ['speak'],
+  parameters: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      query: {
+        type: 'string',
+        maxLength: 100,
+        description: '歌名，可以带歌手（如「晴天 周杰伦」）。',
+      },
+      hear: {
+        type: 'boolean',
+        description: '把学好的成品作为音频附件返回（上游模型支持音频时能听到）。',
+      },
+    },
+    required: ['query'],
+  },
+}];

@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>小满的歌</title>
+<style>
+:root{
+  --bg:#0c0e15; --panel:#141824; --panel2:#1a2030; --line:#242b3d;
+  --text:#e9edf7; --dim:#8a93ab; --accent:#7aa8ff; --accent2:#b78bff;
+  --ok:#4fbf7f; --bad:#ff6b6b;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:14px/1.6 "Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;overflow-x:hidden}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:#2a3145;border-radius:6px}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- banner ---------- */
+.banner{position:relative;height:340px;overflow:hidden;border-radius:0 0 24px 24px}
+.banner .bg{position:absolute;inset:0;background:url("/ui/assets/bg-night.webp") center 35%/cover no-repeat;
+  filter:brightness(.55) saturate(1.1);transform:scale(1.04)}
+.banner .shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(10,12,20,.88) 0%,rgba(10,12,20,.45) 55%,rgba(10,12,20,.15) 100%)}
+.banner .inner{position:relative;padding:46px 44px;max-width:760px}
+.crumb{font-size:12px;color:#aab4cc;letter-spacing:.5px}
+.banner h1{font-size:34px;line-height:1.25;margin:10px 0 6px;font-weight:700;letter-spacing:.5px}
+.banner .learned{color:#cdd5e6;font-size:13px}
+.banner .btns{display:flex;gap:12px;margin-top:22px;flex-wrap:wrap}
+button{border:0;border-radius:10px;padding:10px 18px;font-size:13px;font-weight:600;cursor:pointer;
+  background:linear-gradient(135deg,#4466d8,#7a5ad8);color:#fff;transition:.15s}
+button:hover{filter:brightness(1.15)}
+button.ghost{background:rgba(30,36,54,.7);border:1px solid #333c55;color:#dfe6f5;font-weight:500}
+button.ghost:hover{background:rgba(40,48,72,.85)}
+button:disabled{opacity:.45;cursor:default;filter:none}
+
+/* ---------- toolbar ---------- */
+.toolbar{display:flex;align-items:center;gap:14px;padding:22px 44px 8px}
+.toolbar h2{font-size:16px;margin:0;font-weight:650}
+.toolbar .count{color:var(--dim);font-size:12px;font-weight:400}
+.spacer{flex:1}
+.search{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);
+  border-radius:999px;padding:8px 16px;min-width:220px}
+.search input{background:transparent;border:0;outline:0;color:var(--text);font-size:13px;width:100%}
+.search input::placeholder{color:#6d7690}
+.sel{background:var(--panel2);border:1px solid var(--line);color:#cdd5e6;border-radius:10px;padding:8px 12px;font-size:12px}
+.iconbtn{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--panel2);
+  border:1px solid var(--line);cursor:pointer;font-size:16px}
+.iconbtn:hover{background:#232b40}
+
+/* ---------- grid ---------- */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:20px;padding:16px 44px 60px}
+.card{cursor:pointer;transition:transform .15s}
+.card:hover{transform:translateY(-3px)}
+.cover{aspect-ratio:1/1;border-radius:12px;overflow:hidden;background:#1b2130;position:relative;
+  box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.cover img{width:100%;height:100%;object-fit:cover;display:block}
+.cover .play{position:absolute;right:10px;bottom:10px;width:38px;height:38px;border-radius:50%;
+  background:rgba(20,24,36,.85);backdrop-filter:blur(6px);display:grid;place-items:center;font-size:14px;
+  opacity:0;transition:.15s}
+.card:hover .cover .play{opacity:1}
+.cover .badge{position:absolute;left:10px;top:10px;font-size:11px;padding:2px 9px;border-radius:999px;
+  background:rgba(10,12,18,.72);color:#cfe0ff;backdrop-filter:blur(4px)}
+.card .t{font-size:13px;margin-top:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .a{font-size:12px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- player bar ---------- */
+.player{position:fixed;left:0;right:0;bottom:0;height:76px;display:none;align-items:center;gap:16px;
+  padding:0 30px;background:rgba(16,19,28,.92);backdrop-filter:blur(14px);border-top:1px solid var(--line);z-index:20}
+.player.on{display:flex}
+.player .pc{width:50px;height:50px;border-radius:10px;overflow:hidden;background:#222}
+.player .pc img{width:100%;height:100%;object-fit:cover}
+.player .pi{min-width:180px}
+.player .pi .t{font-size:13px;font-weight:600}
+.player .pi .a{font-size:11px;color:var(--dim)}
+.player audio{flex:1;max-width:640px;height:36px}
+.player .close{cursor:pointer;color:var(--dim);font-size:18px;padding:8px}
+
+/* ---------- sheet ---------- */
+.sheet{position:fixed;inset:0;background:rgba(5,7,12,.62);display:none;z-index:30;align-items:center;justify-content:center}
+.sheet.on{display:flex}
+.sheet .box{width:min(680px,92vw);max-height:84vh;overflow:auto;background:var(--panel);
+  border:1px solid var(--line);border-radius:18px;padding:24px 26px}
+.sheet h3{margin:0 0 4px;font-size:16px}
+.sheet .hint{color:var(--dim);font-size:12px;margin:2px 0 14px}
+.row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed #222a3c;font-size:13px}
+.row:last-child{border-bottom:0}
+.row .name{flex:1}
+.ok{color:var(--ok)} .bad{color:var(--bad)}
+.api{background:#0b0d13;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:12px/1.6 Consolas,monospace;color:#9ec5ff;word-break:break-all;cursor:pointer}
+.bar{height:6px;border-radius:99px;background:#20242d;overflow:hidden;margin:12px 0 4px;display:none}
+.bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .3s}
+pre.log{background:#0b0d13;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:10px 0 0;
+  font:12px/1.55 Consolas,monospace;color:#aab4c6;max-height:160px;overflow:auto;white-space:pre-wrap}
+.empty{padding:40px 44px;color:var(--dim);font-size:14px}
+.toast{position:fixed;right:26px;bottom:96px;background:#1d2433;border:1px solid var(--line);
+  padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none;z-index:40}
+.toast.show{opacity:1;transform:none}
+</style>
+</head>
+<body>
+
+<div class="banner">
+  <div class="bg"></div><div class="shade"></div>
+  <div class="inner">
+    <div class="crumb">小满的歌库</div>
+    <h1>点一首，让小满唱给你听。</h1>
+    <div class="learned" id="learned">她一首还没学会。</div>
+    <div class="btns">
+      <button id="btnPlayAll">▶ 开始听</button>
+      <button class="ghost" id="btnRandom">随便来一首</button>
+      <button class="ghost" id="btnSetup">⚙ 训练 / 设置</button>
+    </div>
+  </div>
+</div>
+
+<div class="toolbar">
+  <h2>全部歌曲</h2><span class="count" id="count"></span>
+  <span class="spacer"></span>
+  <div class="search"><span style="color:#6d7690">🔍</span><input id="q" placeholder="搜歌名 / 歌手"></div>
+  <select class="sel" id="order"><option value="new">最近学会</option><option value="old">最早学会</option><option value="name">按名字</option></select>
+  <div class="iconbtn" id="btnRefresh" title="刷新">↻</div>
+</div>
+
+<div id="gridWrap"><div class="grid" id="grid"></div></div>
+
+<div class="player" id="player">
+  <div class="pc"><img id="pcov" src="/ui/assets/default-cover.jpg"></div>
+  <div class="pi"><div class="t" id="ptitle">—</div><div class="a" id="partist"></div></div>
+  <audio id="audio" controls></audio>
+  <div class="close" id="closePlayer">✕</div>
+</div>
+
+<div class="sheet" id="sheet"><div class="box">
+  <h3>环境 / 服务</h3>
+  <div class="hint">这个软件单独就能跑；任何机器人插件调同一个地址就能点歌。</div>
+  <div id="setupRows"></div>
+  <div class="bar" id="bar"><i></i></div>
+  <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
+    <button id="btnPrep">一键准备</button>
+    <button class="ghost" id="btnClose">关闭</button>
+  </div>
+  <pre class="log" id="log" style="display:none"></pre>
+  <div class="hint" style="margin-top:16px">机器人接入地址（点一下复制）：</div>
+  <div class="api" id="api"></div>
+  <div class="hint">POST /api/sing {"query":"歌名"} → GET /api/job/&lt;id&gt; → GET /files/&lt;id&gt;.mp3</div>
+</div></div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const NAMES = {engine:"学歌环境", uv:"安装工具 uv", msstCode:"分离代码", separator:"六轨分离模型",
+  karaoke:"拆主唱模型", dereverb:"去混响模型", ddsp:"换声引擎", voice:"音色模型", bridge:"换声桥"};
+let songs = [], cur = null, timer = null;
+
+function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),1800);}
+const esc = (s)=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const coverOf = (s)=> s.cover ? s.cover : "/ui/assets/default-cover.jpg";
+
+async function jget(u){const r=await fetch(u);return r.json();}
+async function jpost(u,b){const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})});return r.json();}
+
+async function loadSongs(){
+  try{
+    const d = await jget("/api/songs");
+    songs = d.songs || [];
+    $("learned").textContent = songs.length ? `她已经学会 ${songs.length} 首了` : "她一首还没学会，让机器人点一首吧。";
+    $("count").textContent = songs.length ? `· ${songs.length}` : "";
+    render();
+  }catch(e){ $("learned").textContent = "连不上服务，点「⚙ 训练 / 设置」看一眼。"; }
+}
+
+function render(){
+  const q = ($("q").value||"").trim().toLowerCase();
+  const order = $("order").value;
+  let list = songs.filter(s=> !q || (s.title||"").toLowerCase().includes(q) || (s.artist||"").toLowerCase().includes(q));
+  if (order==="new") list.sort((a,b)=>b.mtime-a.mtime);
+  else if (order==="old") list.sort((a,b)=>a.mtime-b.mtime);
+  else list.sort((a,b)=>(a.title||"").localeCompare(b.title||"","zh"));
+  $("grid").innerHTML = list.map((s,i)=>`
+    <div class="card" data-id="${s.id}">
+      <div class="cover">
+        <img loading="lazy" src="${coverOf(s)}" alt="${esc(s.title)}">
+        <span class="badge">翻唱</span>
+        <span class="play">▶</span>
+      </div>
+      <div class="t" title="${esc(s.title)}">${esc(s.title)}</div>
+      <div class="a">${esc(s.artist || "—")}</div>
+    </div>`).join("");
+  document.querySelectorAll(".card").forEach(c=>c.onclick=()=>play(c.dataset.id));
+}
+
+function play(id){
+  const s = songs.find(x=>x.id===id); if(!s) return;
+  cur = s;
+  $("pcov").src = coverOf(s); $("ptitle").textContent = s.title || s.id; $("partist").textContent = s.artist || "";
+  const a = $("audio"); a.src = `/files/${s.id}.mp3`; $("player").classList.add("on"); a.play();
+}
+
+async function loadSetup(){
+  try{
+    const d = await jget("/api/setup");
+    const items = d.items || {};
+    $("setupRows").innerHTML = Object.entries(items).filter(([k])=>NAMES[k])
+      .map(([k,v])=>`<div class="row"><span class="name">${NAMES[k]}</span><span class="${v?'ok':'bad'}">${v?'✅ 已装':'❌ 缺'}</span></div>`).join("");
+    $("btnPrep").disabled = !!items.ready;
+    if (items.ready) $("btnPrep").textContent = "已经装齐";
+    $("api").textContent = `http://127.0.0.1:${location.port}/api/sing`;
+  }catch(e){}
+}
+
+async function prepare(){
+  $("btnPrep").disabled=true; $("log").style.display="block"; $("log").textContent="开始…\n"; $("bar").style.display="block";
+  const r = await jpost("/api/prepare",{});
+  if(!r.ok){ toast(r.error||"启动失败"); $("btnPrep").disabled=false; return; }
+  timer = setInterval(async ()=>{
+    const s = await jget("/api/prepare/state"); const st = s.install||{};
+    $("log").textContent=(st.lines||[]).join("\n"); $("log").scrollTop=$("log").scrollHeight;
+    $("bar").firstElementChild.style.width = Math.min(100,(st.lines||[]).length*7)+"%";
+    if(!st.running){ clearInterval(timer); timer=null; $("bar").style.display="none";
+      if(st.error) toast("准备失败："+st.error); else toast("装好了");
+      loadSetup(); loadSongs(); $("btnPrep").disabled=false; }
+  },1500);
+}
+
+$("btnPlayAll").onclick = ()=>{ if(songs.length) play(songs.slice().sort((a,b)=>b.mtime-a.mtime)[0].id); else toast("还没有歌"); };
+$("btnRandom").onclick = ()=>{ if(!songs.length) return toast("还没有歌"); play(songs[Math.floor(Math.random()*songs.length)].id); };
+$("btnSetup").onclick = ()=>{ $("sheet").classList.add("on"); loadSetup(); };
+$("btnClose").onclick = ()=>{ $("sheet").classList.remove("on"); };
+$("sheet").onclick = (e)=>{ if(e.target.id==="sheet") $("sheet").classList.remove("on"); };
+$("btnPrep").onclick = prepare;
+$("btnRefresh").onclick = loadSongs;
+$("q").oninput = render;
+$("order").onchange = render;
+$("closePlayer").onclick = ()=>{ $("player").classList.remove("on"); $("audio").pause(); };
+$("api").onclick = ()=>{ navigator.clipboard?.writeText($("api").textContent); toast("已复制"); };
+loadSongs(); setInterval(loadSongs, 20000);
+</script>
+</body>
+</html>

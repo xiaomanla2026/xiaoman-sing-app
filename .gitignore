@@ -1,0 +1,43 @@
+# 依赖
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+
+# 构建产物（发行版才需要；源码仓库不塞 100MB 的 dist）
+dist/
+data/
+.ui-test/
+
+# 运行数据
+*.log
+home.log
+*.png
+*.jpg
+*.webp
+!ui/assets/*.webp
+!ui/app/favicon.png
+!web/assets/*
+
+# 系统
+.DS_Store
+Thumbs.db
+*.db
+*.db-wal
+*.db-shm
+
+# Edge 缓存/浏览器 profile（不能进仓库）
+window-profile/
+.edgeprof/
+*.edgeprof
+
+# 嵌套 git 仓库（astrbot-plugin 有自己的仓库）
+astrbot-plugin/
+
+# 调试/测试产物
+.cdp-*.mjs
+.shot*.png
+.test-play*.wav
+.mklnk-test.vbs
+.testhome/
+.edgeprof/

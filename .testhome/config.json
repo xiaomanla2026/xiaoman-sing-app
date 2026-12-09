@@ -1,0 +1,29 @@
+{
+ "port": 17892,
+ "enginePython": "F:\\Xiaoman\\tools\\xiaoman-sing-app\\.testhome\\engine\\venv\\Scripts\\python.exe",
+ "preparePy": "F:\\Xiaoman\\tools\\xiaoman-sing-app\\core\\sing\\prepare.py",
+ "msstDir": "F:\\Xiaoman\\tools\\xiaoman-sing-app\\.testhome\\msst",
+ "msstPython": "F:\\Xiaoman\\tools\\xiaoman-sing-app\\.testhome\\engine\\venv\\Scripts\\python.exe",
+ "msstEntry": "F:\\Xiaoman\\tools\\xiaoman-sing-app\\core\\sing\\run_msst.py",
+ "separator": {
+  "type": "bs_roformer",
+  "config": "F:\\Xiaoman\\tools\\xiaoman-sing-app\\.testhome\\msst\\configs\\logic_pro_config_v1.yaml",
+  "checkpoint": "F:\\Xiaoman\\tools\\xiaoman-sing-app\\.testhome\\msst\\pretrain\\logic_roformer.pt"
+ },
+ "karaoke": {
+  "type": "mel_band_roformer",
+  "config": "F:\\Xiaoman\\tools\\xiaoman-sing-app\\.testhome\\msst\\configs\\config_karaoke_becruily.yaml",
+  "checkpoint": "F:\\Xiaoman\\tools\\xiaoman-sing-app\\.testhome\\msst\\pretrain\\mel_band_roformer_karaoke_becruily.ckpt"
+ },
+ "dereverb": {
+  "type": "mel_band_roformer",
+  "config": "F:\\Xiaoman\\tools\\xiaoman-sing-app\\.testhome\\msst\\configs\\dereverb_mel_band_roformer_anvuew.yaml",
+  "checkpoint": "F:\\Xiaoman\\tools\\xiaoman-sing-app\\.testhome\\msst\\pretrain\\dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt"
+ },
+ "voiceModel": "F:\\Xiaoman\\tools\\xiaoman-sing-app\\.testhome\\svc\\exp\\xiaoman-dsvc\\model.pth",
+ "whisperModel": "F:\\Xiaoman\\tools\\xiaoman-sing-app\\.testhome\\asr\\ggml-large-v3.bin",
+ "pitchFix": true,
+ "maxSec": 600,
+ "songsDir": "F:\\Xiaoman\\tools\\xiaoman-sing-app\\.testhome\\songs",
+ "workDir": "F:\\Xiaoman\\tools\\xiaoman-sing-app\\.testhome\\work"
+}

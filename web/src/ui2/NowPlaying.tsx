@@ -1,0 +1,118 @@
+/**
+ * 播放页（ui2）：场景图 + 歌词 + 控制条。
+ * 进度从 engine.time 读（每 250ms 取一次，不订阅高频事件）。
+ */
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { getEngine } from '../core/engine';
+import { api } from '../core/api';
+import { fmtTime, type Theme, type ThemePref } from './theme';
+
+function currentIndex(lines: { start: number }[] | undefined, t: number): number {
+  if (!lines?.length) return -1;
+  let lo = 0;
+  let hi = lines.length - 1;
+  let hit = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (lines[mid].start <= t) { hit = mid; lo = mid + 1; } else { hi = mid - 1; }
+  }
+  return hit;
+}
+
+export function NowPlaying({ onBack, theme, pref, onTheme, onEdit }: { onBack: () => void; theme: Theme; pref: ThemePref; onTheme: () => void; onEdit: (id: string) => void }) {
+  const engine = getEngine();
+  const s = useSyncExternalStore(engine.subscribe, engine.getState);
+  const cur = s.current;
+  const [t, setT] = useState(engine.time);
+  const [bg, setBg] = useState<string | null>(null);
+  const [drag, setDrag] = useState<number | null>(null);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setT(engine.time), 250);
+    return () => window.clearInterval(id);
+  }, [engine]);
+
+  useEffect(() => {
+    setBg(api.assetUrl(theme === 'night' ? 'bg-night.webp' : 'bg-day.webp') + '&v=20261203d');
+  }, [theme]);
+
+  const lines = cur?.lyrics ?? [];
+  // 打开的歌没有歌词：让后台补一次（每首歌只触发一次），25 秒后把元数据拉回来
+  const filledRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!cur || lines.length) return;
+    if (filledRef.current === cur.id) return;
+    filledRef.current = cur.id;
+    void api.lyricsFill(cur.id).then((r) => {
+      if (r.filling) window.setTimeout(() => void engine.refreshSong(cur.id), 25_000);
+    }).catch(() => {});
+  }, [cur?.id, lines.length]);
+  const idx = useMemo(() => currentIndex(lines, t), [lines, t]);
+  const shown = useMemo(() => {
+    if (idx < 0) return lines.slice(0, 3);
+    return lines.slice(Math.max(0, idx - 3), idx + 4);
+  }, [lines, idx]);
+
+  const dur = s.duration || 0;
+  const p = drag ?? (dur > 0 ? Math.min(1, t / dur) : 0);
+
+  const seekAt = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width)));
+    setDrag(ratio);
+    return ratio;
+  };
+
+  return (
+    <div className="xm-now">
+      <div className="xm-scene" style={bg ? { backgroundImage: `url(${bg})` } : undefined} />
+      <div className="xm-now-top">
+        <button className="xm-btn xm-btn-sm" onClick={onBack}>← 歌库</button>
+        <button className="xm-btn xm-btn-sm" onClick={onTheme} title="跟随 DSH / 白天 / 雨夜，点一下切一档">{pref === 'auto' ? '🕒 跟随 DSH' : pref === 'day' ? '☀ 白天' : '🌙 雨夜'}</button>
+        {cur ? <button className="xm-btn xm-btn-sm" onClick={() => onEdit(cur.id)} title="修音">🎚 修音</button> : null}
+        <div className="xm-now-song">
+          <b>{cur?.title ?? '还没在放歌'}</b>
+          <span>{cur ? (cur.artist || '本地') : '点一首歌开始'}</span>
+        </div>
+      </div>
+
+      <div className="xm-lyrics">
+        <div className="xm-lyrics-in">
+          {shown.length === 0 ? (
+            <div className="xm-line" style={{ opacity: cur ? 0.5 : 0.8 }}>{cur ? '这首没有歌词' : '从歌库选一首吧'}</div>
+          ) : (
+            shown.map((l, i) => {
+              const realIdx = idx >= 0 ? Math.max(0, idx - 3) + i : i; // 和上面 slice 的起点一致
+              const on = idx >= 0 && realIdx === idx;
+              return <div key={`${realIdx}-${l.start}`} className={`xm-line${on ? ' is-current' : ''}`}>{l.text}</div>;
+            })
+          )}
+        </div>
+      </div>
+
+      <div className="xm-ctl">
+        <button className="xm-ctl-btn" onClick={() => engine.step(-1)} title="上一首">⏮</button>
+        <button className="xm-ctl-btn xm-ctl-main" onClick={() => engine.toggle()} title="播放 / 暂停">{s.playing ? '⏸' : '▶'}</button>
+        <button className="xm-ctl-btn" onClick={() => engine.step(1)} title="下一首">⏭</button>
+        <span className="xm-ctl-time">{fmtTime(t)}</span>
+        <div
+          className="xm-bar"
+          onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); seekAt(e); }}
+          onPointerMove={(e) => { if (drag !== null) seekAt(e); }}
+          onPointerUp={(e) => {
+            if (drag !== null) { engine.seek(drag * (dur || 0)); setDrag(null); }
+            e.currentTarget.releasePointerCapture?.(e.pointerId);
+          }}
+        >
+          <div className="xm-bar-track"><div className="xm-bar-fill" style={{ width: `${p * 100}%` }} /></div>
+        </div>
+        <span className="xm-ctl-time">{fmtTime(dur)}</span>
+        <span className="xm-ctl-vol">
+          <button className="xm-ctl-btn" onClick={() => engine.setVolume(s.volume > 0 ? 0 : 0.7)} title="静音 / 取消静音">{s.volume > 0 ? "🔊" : "🔇"}</button>
+          <input className="xm-vol" type="range" min="0" max="1" step="0.02" value={s.volume} onChange={(e) => engine.setVolume(Number(e.target.value))} aria-label="音量" />
+        </span>
+        <button className="xm-ctl-btn" onClick={() => engine.stop()} title="停止">■</button>
+      </div>
+    </div>
+  );
+}

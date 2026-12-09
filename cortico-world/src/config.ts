@@ -1,0 +1,53 @@
+/** 配置：只暴露「服务地址」和「发送方式」，最简。 */
+import type { Language } from 'cortico/core/language.ts';
+import type { ConfigGroup } from 'cortico/core/types.ts';
+
+export const XIAOMAN_ID = 'xiaoman-sing';
+
+/** config.json 的 `worlds.xiaoman-sing` 段。 */
+export interface XiaomanConfigSection {
+  enabled: boolean;
+  /** 小满的歌软件地址。 */
+  serverUrl: string;
+  /** 学一首最多等多少分钟。 */
+  maxWaitMinutes: number;
+}
+
+export const XIAOMAN_DEFAULTS = (): XiaomanConfigSection => ({
+  enabled: true,
+  serverUrl: 'http://127.0.0.1:17890',
+  maxWaitMinutes: 15,
+});
+
+export function worldLabel(language: Language): string {
+  return language === 'zh' ? '小满的歌' : 'Xiaoman Sing';
+}
+
+/** 配置组（交给框架自带的配置视图）。 */
+export function configGroups(language: Language): ConfigGroup[] {
+  const zh = language === 'zh';
+  return [
+    {
+      id: 'service',
+      title: zh ? '服务' : 'Service',
+      items: [
+        {
+          key: 'serverUrl',
+          kind: 'text',
+          title: zh ? '小满的歌软件地址' : 'App URL',
+          hint: zh ? '默认 http://127.0.0.1:17890（软件装好打开就是）' : 'Default http://127.0.0.1:17890',
+          default: 'http://127.0.0.1:17890',
+        },
+        {
+          key: 'maxWaitMinutes',
+          kind: 'number',
+          title: zh ? '学一首最多等多久（分钟）' : 'Max wait (minutes)',
+          hint: zh ? '默认 15 分钟；超时先回一句「还在学」' : 'Default 15',
+          default: 15,
+          min: 1,
+          max: 60,
+        },
+      ],
+    },
+  ];
+}
