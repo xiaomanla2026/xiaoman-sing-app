@@ -4,7 +4,8 @@
 
 ## 安装
 
-1. 先装好「小满的歌」桌面软件（Windows 安装包），它默认在 `127.0.0.1:17890` 提供服务
+1. 先装好「小满的歌」桌面软件（Windows 安装包），它默认在 `127.0.0.1:17890` 提供服务：
+   下载地址 <https://github.com/xiaomanla2026/xiaoman-sing-app/releases/latest>
 2. 在 Coopanion 的扩展市场安装本扩展
 3. 对 Coo 说「唱 暗恋」即可
 
