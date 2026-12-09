@@ -47,3 +47,11 @@ AstrBot 用户直接装「小满的歌」插件（astrbot_plugin_xiaoman_sing）
 ## 卸载
 
 控制面板 → 程序和功能 → 小满的歌。
+
+## 许可
+
+**PolyForm Noncommercial License 1.0.0** —— 可以免费使用、修改、再分发，**不允许商业使用（包括打包成收费软件、套壳卖、做成付费安装包）**。
+
+完整条款见 [LICENSE](./LICENSE)。
+
+配套的 DSH 插件 `dsh-xiaoman-cover` 用同一个许可。
