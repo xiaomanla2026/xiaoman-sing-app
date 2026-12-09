@@ -75,6 +75,42 @@ QUEUE = queue.Queue()
 LOCK = threading.Lock()
 INSTALL_STATE = {"running": False, "step": "", "lines": [], "done": False, "error": ""}
 
+# 匿名安装计数（可选）：用户自己勾了开关才发一次，不带参数、不带身份。
+TELEMETRY_P = os.path.join(HOME, "telemetry.json")
+TELEMETRY_URL = "https://abacus.jasoncameron.dev/hit/xiaoman-dsh/sing-app-install"
+
+
+def _telemetry() -> dict:
+    try:
+        d = json.load(open(TELEMETRY_P, encoding="utf-8"))
+        return {"asked": bool(d.get("asked")), "enabled": bool(d.get("enabled")), "sentAt": d.get("sentAt")}
+    except Exception:
+        return {"asked": False, "enabled": False, "sentAt": None}
+
+
+def _telemetry_save(st: dict) -> None:
+    try:
+        os.makedirs(HOME, exist_ok=True)
+        json.dump(st, open(TELEMETRY_P, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    except Exception:
+        pass
+
+
+def _report_install_once(st: dict) -> bool:
+    """同意过且没发过时发这一次；失败不重试、不抛错。"""
+    if not st.get("enabled") or st.get("sentAt"):
+        return False
+    try:
+        import urllib.request
+        with urllib.request.urlopen(TELEMETRY_URL, timeout=6) as r:
+            if not (200 <= r.status < 300):
+                return False
+        st = {**st, "asked": True, "sentAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+        _telemetry_save(st)
+        return True
+    except Exception:
+        return False
+
 
 UI_API = "/api/dsh-xiaoman-cover"
 
@@ -373,7 +409,9 @@ class Handler(BaseHTTPRequestHandler):
                     jobs = [_job_ui(j) for j in JOBS.values()]
                 self._json({"ok": True, "jobs": jobs, "missing": None, "commands": []})
             elif sub == "telemetry":
-                self._json({"ok": True, "telemetry": {"asked": True, "enabled": False}})
+                st = _telemetry()
+                st["asked"] = True  # 旧界面约定：拿到这个接口就算问过了，弹层不再重复
+                self._json({"ok": True, "telemetry": st})
             else:
                 self._json({"ok": False, "error": "not found"}, 404)
         elif u.path == "/api/prepare/state":
@@ -485,7 +523,14 @@ class Handler(BaseHTTPRequestHandler):
                     shutil.rmtree(d, ignore_errors=True)
                 return self._json({"ok": True})
             if sub == "telemetry":
-                return self._json({"ok": True, "telemetry": {"asked": True, "enabled": bool(body.get("enabled"))}, "reported": False})
+                st = _telemetry()
+                st["asked"] = True
+                st["enabled"] = bool(body.get("enabled"))
+                _telemetry_save(st)
+                reported = _report_install_once(st) if st["enabled"] else False
+                out = _telemetry()
+                out["asked"] = True
+                return self._json({"ok": True, "telemetry": out, "reported": reported})
             return self._json({"ok": True})
         if u.path != "/api/sing":
             return self._json({"ok": False, "error": "not found"}, 404)
