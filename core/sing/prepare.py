@@ -609,7 +609,7 @@ def main() -> None:
         tuned_path = work / "cv_tuned.wav"
         def opentune_step() -> None:
             import opentune_client
-            home = Path(cfg.get("home") or os.environ.get("XIAOMAN_SING_HOME") or os.environ.get("DSH_SING_HOME") or "~/.xiaoman-sing").expanduser()
+            home = Path(cfg.get("home") or os.environ.get("XIAOMAN_SING_HOME") or os.environ.get("DSH_SING_HOME") or "~/.dsh/dsh-xiaoman-cover").expanduser()
             exe = Path(cfg.get("opentuneExe") or (home / "opentune" / "OpenTune.exe"))
             y, _ = librosa.load(str(dry_path), sr=SR, mono=True)
             k = song_key(y, SR)

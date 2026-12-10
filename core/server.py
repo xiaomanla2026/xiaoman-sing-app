@@ -15,6 +15,17 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
+
+def _engine_version() -> str:
+    """引擎版本：读仓库里唯一那份 assets/engine-version.json（插件/桌面/独立服务共用）。"""
+    try:
+        vp = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                          "dsh-sing-xiaoman", "assets", "engine-version.json")
+        return str(json.load(open(vp, encoding="utf-8")).get("engine") or "unknown")
+    except Exception:
+        return "unknown"
+
+ENGINE_VERSION = _engine_version()
 HOME = os.path.abspath(os.environ.get("XIAOMAN_SING_HOME") or os.path.join(os.path.expanduser("~"), ".xiaoman-sing"))
 UI_DIR = os.path.abspath(os.environ.get("XIAOMAN_UI_DIR") or os.path.join(ROOT, "..", "ui"))
 os.makedirs(HOME, exist_ok=True)
@@ -357,6 +368,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         u = urlparse(self.path)
+        if u.path == "/health":
+            return self._json({"ok": True, "service": "xiaoman-sing-server", "engineVersion": ENGINE_VERSION,
+                               "songs": len(os.listdir(SONGS)) if os.path.isdir(SONGS) else 0, "queue": QUEUE.qsize()})
         if u.path == "/" or u.path.startswith("/ui/"):
             rel = "index.html" if u.path in ("/", "/ui/") else u.path[len("/ui/"):]
             if rel.endswith("/") or not rel:

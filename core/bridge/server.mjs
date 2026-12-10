@@ -13,12 +13,13 @@ const LOG = path.join(HOME, 'svc-bridge.log');
 const ENGINE_LOG = path.join(HOME, 'engine.log');
 
 // 2026-11-30 换模型：DDSP-SVC 6.3（原来是 Diffusion-SVC 1 Stable 的 model_10000）
-const DSVC_HOME = 'F:/AI-Song/SVC Fusion/project';
-const DSVC_PY = 'F:/AI-Song/SVC Fusion/project/.conda/python.exe';
-const DSVC_SERVER = path.join(DSVC_HOME, 'ddsp63_server.py');
+// 2026-12-06：引擎目录优先用插件传进来的（干净安装在自己的数据目录里），没有才回退到开发机上的固定路径
+const DSVC_HOME = process.env.DSVC_HOME || 'F:/AI-Song/SVC Fusion/project';
+const DSVC_PY = process.env.DSVC_PY || path.join(DSVC_HOME, '.conda/python.exe');
+const DSVC_SERVER = process.env.DSVC_SERVER || path.join(DSVC_HOME, 'ddsp63_server.py');
 const ENGINE = 'http://127.0.0.1:6844';
 /** 闲置多久就把引擎停掉（释放显存）。 */
-const IDLE_MS = Number(process.env.SVC_IDLE_MS || 3 * 60 * 1000);   // 空闲这么久就把引擎退掉、把显存还回去（下次换声再花十几秒加载）
+const IDLE_MS = Number(process.env.SVC_IDLE_MS || 10 * 60 * 1000);   // 空闲这么久就把引擎退掉、把显存还回去（下次换声再花十几秒加载）
 /** 引擎首次加载模型的等待上限。 */
 const LOAD_WAIT_MS = Number(process.env.SVC_LOAD_WAIT_MS || 240000);
 
@@ -197,7 +198,7 @@ setInterval(() => {
   // 复用的外部引擎也要算：engine 是 null 但 enginePid 有值，一样退掉，不然它一直占着显存
   if (!engineReady) return;
   // 正在换声时不能停：整首 4 分钟的歌 DDSP-SVC 6.3 要 5 分钟以上，而 lastUsed 只在请求开始那一刻刷新过，
-  // 180 秒的闲置计时会在转换中途把引擎杀掉（引擎没了 → fetch failed → 插件静默降级成原唱）。
+  // 闲置计时会在转换中途把引擎杀掉（引擎没了 → fetch failed → 插件静默降级成原唱）。
   if (busy > 0) { lastUsed = Date.now(); return; }
   // 刚起还没用过：从现在开始算闲置。否则 lastUsed=0 会被算成闲置了一辈子，模型刚加载完就被停掉
   if (!lastUsed) { lastUsed = Date.now(); return; }
@@ -243,9 +244,10 @@ const server = createServer(async (req, res) => {
     return json(200, {
       ready: true,
       engine: 'ddsp63',
-      model: 'xiaoman63',
+      model: ckptOverride ? ckptOverride.split(/[\\/]/).pop() : '待加载',
       engineWarm: engineReady,
       ckpt: ckptOverride || null,
+      home: HOME,
       idleMs: lastUsed ? Date.now() - lastUsed : null,
       pid: enginePid,
       lastError,
@@ -316,7 +318,7 @@ const server = createServer(async (req, res) => {
       const file = parts.find((p) => p.name === 'file');
       if (!file || !file.data.length) return json(400, { error: '没收到 file 字段' });
       const pitch = Number((parts.find((p) => p.name === 'pitch') || {}).data?.toString() || 0) || 0;
-    const step = Number((parts.find((p) => p.name === 'inferStep') || {}).data?.toString() || 0) || 0;
+      const step = Number((parts.find((p) => p.name === 'inferStep') || {}).data?.toString() || 0) || 0;
       const f0 = (parts.find((p) => p.name === 'f0') || {}).data?.toString() || '';
       log('convert in bytes=' + file.data.length + ' pitch=' + pitch + ' f0=' + (f0 ? f0.length : 0) + ' warm=' + engineReady);
       const audio = await enqueue(() => convert(file.data, pitch, f0, step));

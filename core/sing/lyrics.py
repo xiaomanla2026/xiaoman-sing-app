@@ -495,7 +495,7 @@ def align(texts: list[str], heard: list[tuple[str, float, float]]) -> tuple[list
 # then whisper does word-level timing; if alignment fails, interpolate from neighbours. It is only a stage text PV, does not affect the product or delivery.
 # dictation / timing goes through audio.cpp (Qwen3-ASR + ForcedAligner). Path priority: env vars > <data dir>/asr/ convention;
 # if any of the three files is missing, fall back to whisper (whisper.cpp or faster-whisper) so nobody else is affected.
-HOME = Path(os.environ.get("XIAOMAN_SING_HOME") or os.environ.get("DSH_SING_HOME") or (Path.home() / ".xiaoman-sing"))
+HOME = Path(os.environ.get("XIAOMAN_SING_HOME") or os.environ.get("DSH_SING_HOME") or (Path.home() / ".dsh" / "dsh-xiaoman-cover"))
 ASR_CLI = os.environ.get("DSH_SING_ASR_CLI") or str(HOME / "asr" / "audiocpp_cli.exe")
 ASR_MODEL = os.environ.get("DSH_SING_ASR_MODEL") or str(HOME / "asr" / "qwen3-asr-1.7b-q8_0.gguf")
 ASR_ALIGNER = os.environ.get("DSH_SING_ALIGNER") or str(HOME / "asr" / "qwen3-forced-aligner-0.6b-q8_0.gguf")
