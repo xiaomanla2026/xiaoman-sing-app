@@ -55,16 +55,19 @@ def run(cmd: list, cwd: str | None = None, env: dict | None = None) -> str:
     return done.stdout
 
 
-def msst(cfg: dict, model: dict, source: Path, out: Path) -> Path:
-    """Run one MSST separation model: the input dir holds only source; return the output dir."""
+def msst(cfg: dict, model: dict, source: Path, out: Path, extract_instrumental: bool = False) -> Path:
+    """Run one MSST separation model: the input dir holds only source; return the output dir.
+    extract_instrumental: 模型只声明了主唱（如 frazer karaoke）时，让 MSST 用「mix - 主唱」补出伴唱轨；
+    拆主唱那一步必须开，否则拿不到 back.wav（学歌会报「里没有 instrumental」）。"""
     inbox = out.with_name(out.name + "_in")
     shutil.rmtree(inbox, ignore_errors=True); shutil.rmtree(out, ignore_errors=True)
     inbox.mkdir(parents=True); out.mkdir(parents=True)
     shutil.copy(source, inbox / "a.wav")
     # 2026-11-28: allow an external MSST entry point. The ROCm build of torch has a broken torch.distributed, so run_msst.py shims it.
     entry = cfg.get("msstEntry") or "inference.py"
+    extra = ["--extract_instrumental"] if extract_instrumental else []
     run([cfg["msstPython"], "-u", entry, "--model_type", model["type"], "--config_path", model["config"], "--start_check_point", model["checkpoint"],
-         "--input_folder", str(inbox), "--store_dir", str(out)], cwd=cfg["msstDir"],
+         *extra, "--input_folder", str(inbox), "--store_dir", str(out)], cwd=cfg["msstDir"],
         env={"MIOPEN_FIND_MODE": "FAST", "MIOPEN_DEBUG_DISABLE_FIND_DB": "1"})
     return out
 
@@ -351,17 +354,22 @@ def _last_sound_sec(paths: list, floor_db: float = -60.0, win: float = 0.05) -> 
     return last
 
 
-def mix_song(cover: Path, inst: Path, back: Path | None, out: Path) -> None:
-    """Her voice + accompaniment + harmonies -> mix.mp3 (accompaniment and harmonies must already be transposed)"""
+def mix_song(cover: Path, inst: Path, back: Path | None, out: Path, harmony: float = 0.0) -> None:
+    """Her voice + accompaniment + harmonies -> mix.mp3 (accompaniment and harmonies must already be transposed).
+
+    harmony: backing-vocal mix level (0 = leave the original singer's harmonies out, which is the default:
+    harmonies are the same person's voice and are not converted, so mixing them in makes the chorus sound like two singers)"""
     inputs = ["-i", str(cover), "-i", str(inst)]
-    graph = "[0:a]aresample=44100,loudnorm=I=-16:TP=-2:LRA=11,aformat=channel_layouts=stereo[v];[1:a]volume=0.6[b];"
-    if back and back.exists():
+    # 用户定的比例：人声 1 : 伴奏 0.9，伴唱和伴奏一样高（0.9），不额外做软削波（tanh 会失真）
+    graph = "[0:a]aresample=44100,loudnorm=I=-16:TP=-2:LRA=11,aformat=channel_layouts=stereo[v];[1:a]volume=0.9[b];"
+    with_harmony = bool(back and back.exists() and harmony > 0.02)
+    if with_harmony:
         inputs += ["-i", str(back)]
-        graph += "[2:a]volume=0.4[h];[v][b][h]amix=inputs=3:duration=longest:normalize=0,alimiter=limit=0.95[m]"
+        graph += f"[2:a]volume={harmony:.3f}[h];[v][b][h]amix=inputs=3:duration=longest:normalize=0[m]"
     else:
-        graph += "[v][b]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95[m]"
+        graph += "[v][b]amix=inputs=2:duration=longest:normalize=0[m]"
     # 原曲结尾常带几秒淡出和留白，整首保留会让播放器空转：只保留 0.35 秒收尾
-    tail = _last_sound_sec([cover, inst, back]) + 0.35
+    tail = _last_sound_sec([cover, inst, back if with_harmony else None]) + 0.35
     args = ["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", graph, "-map", "[m]"]
     if tail > 1.0:
         args += ["-t", f"{tail:.3f}"]
@@ -450,7 +458,15 @@ def run_lyrics(cfg: dict, a, dry, orig_sr: int) -> tuple[list, dict]:
                          or lyric_finder.heard_units(y16, cfg["whisperModel"], lyric_finder.guess_language(texts)))
                 aligned, rep = lyric_finder.align(texts, heard)
                 if rep["linesMatched"] >= len(texts) * 0.5:
-                    lines, found = aligned, {**found, **rep, "found": True, "reason": None}
+                    # 官方时间轴兜底：词级对齐整体偏离官方时间轴太多（重复副歌被挂到别的遍数）时，宁可用官方时间轴缩放后的版本
+                    take = True
+                    if lines and len(lines) == len(aligned):
+                        d = [abs(x2["start"] - y2["start"]) for x2, y2 in zip(aligned, lines)]
+                        take = float(np.median(d)) <= 3.0
+                    if take:
+                        lines, found = aligned, {**found, **rep, "found": True, "reason": None}
+                    else:
+                        found = {**found, "method": "lrc-scaled", "reason": "词级对齐和官方时间轴差太多，按官方时间轴缩放"}
     except Exception as err:
         lines, found = [], {"found": False, "reason": f"{type(err).__name__}: {err}"[:200]}
     return lines, found
@@ -547,7 +563,7 @@ def main() -> None:
     lead_path, back_path = work / "lead.wav", work / "back.wav"
     if on("karaoke") and cfg.get("karaoke"):
         def karaoke() -> None:
-            done = msst(cfg, cfg["karaoke"], voc_path, work / "kar")
+            done = msst(cfg, cfg["karaoke"], voc_path, work / "kar", extract_instrumental=True)
             shutil.copy(pick(done, "instrumental", "other"), back_path)
             shutil.copy(pick(done, "vocals"), lead_path)
         step("karaoke", lead_path, karaoke)
@@ -653,7 +669,9 @@ def main() -> None:
         rhythm, sections, mouth = {"bpm": 0, "beats": [], "downbeats": []}, [], []
 
     t = time.time()
-    mix_song(cv_path, inst_path, back_path, out / "mix.mp3")
+    # 伴唱不换声，原样混进来（默认带上，设置里 harmonyMix=0 可关；伴唱已按 key 转过调，与伴奏同调）
+    harmony = float(cfg.get("harmonyMix", 0.9 if back_path.exists() else 0.0))
+    mix_song(cv_path, inst_path, back_path, out / "mix.mp3", harmony)
     times["mix"] = round(time.time() - t, 1); emit(step="mix", state="done", sec=times["mix"])
     # 整首响度统一（不挡播放，接 QQ 点歌不会一首响一首轻）
     if on("loudnorm"):

@@ -18,7 +18,7 @@ sys.path.append(current_dir)
 
 from utils.audio_utils import normalize_audio, denormalize_audio, draw_spectrogram
 from utils.settings import get_model_from_config, parse_args_inference
-from utils.model_utils import bigshifts_wrapper
+from utils.model_utils import demix
 from utils.model_utils import prefer_target_instrument, apply_tta, load_start_checkpoint
 
 import warnings
@@ -26,13 +26,7 @@ import warnings
 warnings.filterwarnings("ignore")
 
 
-def run_folder(
-    model: "torch.nn.Module",
-    args: "argparse.Namespace",
-    config: dict,
-    device: "torch.device",
-    verbose: bool = False
-) -> None:
+def run_folder(model, args, config, device, verbose: bool = False):
     """
     Process a folder of audio files for source separation.
 
@@ -40,9 +34,9 @@ def run_folder(
     ----------
     model : torch.nn.Module
         Pre-trained model for source separation.
-    args : argparse.Namespace
+    args : Namespace
         Arguments containing input folder, output folder, and processing options.
-    config : dict
+    config : Dict
         Configuration object with audio and inference settings.
     device : torch.device
         Device for model inference (CPU or CUDA).
@@ -53,144 +47,82 @@ def run_folder(
     start_time = time.time()
     model.eval()
 
-    # Recursively collect all files from input directory
-    mixture_paths = sorted(
-        glob.glob(os.path.join(args.input_folder, "**/*.*"), recursive=True)
-    )
-    mixture_paths = [p for p in mixture_paths if os.path.isfile(p)]
-
-    sample_rate: int = getattr(config.audio, "sample_rate", 44100)
+    mixture_paths = sorted(glob.glob(os.path.join(args.input_folder, '*.*')))
+    sample_rate = getattr(config.audio, 'sample_rate', 44100)
 
     print(f"Total files found: {len(mixture_paths)}. Using sample rate: {sample_rate}")
 
-    instruments: list[str] = prefer_target_instrument(config)[:]
+    instruments = prefer_target_instrument(config)[:]
     os.makedirs(args.store_dir, exist_ok=True)
 
-    # Wrap paths with progress bar if not in verbose mode
     if not verbose:
         mixture_paths = tqdm(mixture_paths, desc="Total progress")
 
-    # Determine whether to use detailed progress bar
     if args.disable_detailed_pbar:
         detailed_pbar = False
     else:
         detailed_pbar = True
 
     for path in mixture_paths:
-        # Get relative path from input folder
-        relative_path: str = os.path.relpath(path, args.input_folder)
-        # Extract directory and file name
-        dir_name: str = os.path.dirname(relative_path)
-        file_name: str = os.path.splitext(os.path.basename(path))[0]
-
+        print(f"Processing track: {path}")
         try:
             mix, sr = librosa.load(path, sr=sample_rate, mono=False)
         except Exception as e:
-            print(f"Cannot read track: {format(path)}")
-            print(f"Error message: {str(e)}")
+            print(f'Cannot read track: {format(path)}')
+            print(f'Error message: {str(e)}')
             continue
 
-        # Convert mono audio to expected channel format if needed
+        # If mono audio we must adjust it depending on model
         if len(mix.shape) == 1:
             mix = np.expand_dims(mix, axis=0)
-            if "num_channels" in config.audio:
-                if config.audio["num_channels"] == 2:
-                    print("Convert mono track to stereo...")
+            if 'num_channels' in config.audio:
+                if config.audio['num_channels'] == 2:
+                    print(f'Convert mono track to stereo...')
                     mix = np.concatenate([mix, mix], axis=0)
+        elif len(mix.shape) == 2 and mix.shape[0] == 2:
+            if 'stereo' in config.model:
+                if not config.model['stereo']:
+                    print("Converted stereo to mono to match config requirements")
+                    mix = np.mean(mix, axis=0, keepdims=True)
 
         mix_orig = mix.copy()
-
-        # Normalize input audio if enabled
-        if "normalize" in config.inference:
-            if config.inference["normalize"] is True:
+        if 'normalize' in config.inference:
+            if config.inference['normalize'] is True:
                 mix, norm_params = normalize_audio(mix)
 
-        # Perform source separation
-        waveforms_orig = bigshifts_wrapper(
-            config,
-            model,
-            mix,
-            device,
-            model_type=args.model_type,
-            pbar=detailed_pbar,
-            bigshifts=args.bigshifts
-        )
+        waveforms_orig = demix(config, model, mix, device, model_type=args.model_type, pbar=detailed_pbar)
 
-        # Apply test-time augmentation if enabled
         if args.use_tta:
-            waveforms_orig = apply_tta(
-                config,
-                model,
-                mix,
-                waveforms_orig,
-                device,
-                args.model_type,
-                bigshifts=args.bigshifts,
-                pbar=detailed_pbar
-            )
+            waveforms_orig = apply_tta(config, model, mix, waveforms_orig, device, args.model_type)
 
-        # Extract instrumental track if requested
         if args.extract_instrumental:
-            instr = "vocals" if "vocals" in instruments else instruments[0]
-            waveforms_orig["instrumental"] = mix_orig - waveforms_orig[instr]
-            if "instrumental" not in instruments:
-                instruments.append("instrumental")
+            instr = 'vocals' if 'vocals' in instruments else instruments[0]
+            waveforms_orig['instrumental'] = mix_orig - waveforms_orig[instr]
+            if 'instrumental' not in instruments:
+                instruments.append('instrumental')
+
+        file_name = os.path.splitext(os.path.basename(path))[0]
+
+        output_dir = os.path.join(args.store_dir, file_name)
+        os.makedirs(output_dir, exist_ok=True)
 
         for instr in instruments:
             estimates = waveforms_orig[instr]
-
-            # Denormalize output audio if normalization was applied
-            if "normalize" in config.inference:
-                if config.inference["normalize"] is True:
+            if 'normalize' in config.inference:
+                if config.inference['normalize'] is True:
                     estimates = denormalize_audio(estimates, norm_params)
 
-            peak: float = float(np.abs(estimates).max())
-            if peak <= 1.0 and args.pcm_type != 'FLOAT':
-                codec = "flac"
-            else:
-                codec = "wav"
+            codec = 'flac' if getattr(args, 'flac_file', False) else 'wav'
+            subtype = 'PCM_16' if args.flac_file and args.pcm_type == 'PCM_16' else 'FLOAT'
 
-            subtype = args.pcm_type
-
-            # Generate output directory structure using relative paths
-            dirnames, fname = format_filename(
-                args.filename_template,
-                instr=instr,
-                start_time=int(start_time),
-                file_name=file_name,
-                dir_name=dir_name,
-                model_type=args.model_type,
-                model=os.path.splitext(
-                    os.path.basename(args.start_check_point)
-                )[0],
-            )
-
-            # Create output directory
-            output_dir: str = os.path.join(args.store_dir, *dirnames)
-            os.makedirs(output_dir, exist_ok=True)
-
-            output_path: str = os.path.join(output_dir, f"{fname}.{codec}")
+            output_path = os.path.join(output_dir, f"{instr}.{codec}")
             sf.write(output_path, estimates.T, sr, subtype=subtype)
-
-            # Draw and save spectrogram if enabled
             if args.draw_spectro > 0:
-                output_img_path = os.path.join(output_dir, f"{fname}.jpg")
+                output_img_path = os.path.join(output_dir, f"{instr}.jpg")
                 draw_spectrogram(estimates.T, sr, args.draw_spectro, output_img_path)
-                print("Wrote file:", output_img_path)
 
     print(f"Elapsed time: {time.time() - start_time:.2f} seconds.")
 
-def format_filename(template, **kwargs):
-    '''
-    Formats a filename from a template. e.g "{file_name}/{instr}"
-    Using slashes ('/') in template will result in directories being created
-    Returns [dirnames, fname], i.e. an array of dir names and a single file name
-    '''
-    result = template
-    for k, v in kwargs.items():
-        result = result.replace(f"{{{k}}}", str(v))
-    *dirnames, fname = result.split("/")
-    return dirnames, fname
 
 def proc_folder(dict_args):
     args = parse_args_inference(dict_args)
@@ -209,8 +141,7 @@ def proc_folder(dict_args):
     torch.backends.cudnn.benchmark = True
 
     model, config = get_model_from_config(args.model_type, args.config_path)
-    if 'model_type' in config.training:
-        args.model_type = config.training.model_type
+
     if args.start_check_point:
         checkpoint = torch.load(args.start_check_point, weights_only=False, map_location='cpu')
         load_start_checkpoint(args, model, checkpoint, type_='inference')

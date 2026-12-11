@@ -20,10 +20,17 @@ from PIL import Image, ImageDraw, ImageFont
 W = H = 600
 FONT_BOLD = Path("C:/Windows/Fonts/msyhbd.ttc")
 FONT_TEXT = Path("C:/Windows/Fonts/msyh.ttc")
+# Linux 没有微软雅黑：退回 Noto Sans CJK，否则中文标题会被画成方框
+FONT_FALLBACKS = [
+    Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"),
+    Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
+    Path("/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc"),
+    Path("/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc"),
+]
 
 
 def load_font(path: Path, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    for p in (path, FONT_TEXT):
+    for p in (path, FONT_TEXT, *FONT_FALLBACKS):
         try:
             if p.exists():
                 return ImageFont.truetype(str(p), size)

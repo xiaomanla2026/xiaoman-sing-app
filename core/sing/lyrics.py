@@ -155,13 +155,26 @@ def fit(lines: list[list], f: dict, span: float = 20) -> tuple[float, float]:
     return round(best, 2), round(float((dist(starts + best * 100) <= 15).mean()), 3)
 
 
-def timed(lines: list[list], off: float, f: dict) -> list[dict]:
+def span_scale(lines: list[list], f: dict) -> float:
+    """官方歌词时长和这版音频对不上（不同版本前奏/尾奏长短不同）：按人声跨度折算一个线性比例，别让后半越拖越远"""
+    idx = np.flatnonzero(f["voiced"])
+    if len(idx) < 2 or len(lines) < 2:
+        return 1.0
+    v0, v1 = idx[0] / 100, idx[-1] / 100
+    l0, l1 = lines[0][0], lines[-1][0]
+    if l1 - l0 < 20:
+        return 1.0
+    return float(max(0.9, min(1.12, (v1 - v0) / (l1 - l0))))
+
+
+def timed(lines: list[list], off: float, f: dict, scale: float = 1.0) -> list[dict]:
     voiced, peaks = f["voiced"], f["peaks"]
     fr = lambda t: max(0, int(round(t * 100)))
+    base = lines[0][0] if lines else 0.0
     out = []
     for i, (s, text) in enumerate(lines):
-        s += off
-        nxt = lines[i + 1][0] + off if i + 1 < len(lines) else len(voiced) / 100
+        s = base + (s - base) * scale + off
+        nxt = (base + (lines[i + 1][0] - base) * scale + off) if i + 1 < len(lines) else len(voiced) / 100
         near = peaks[np.abs(peaks - s) < .6]
         if len(near):
             s = max(float(near[np.argmin(np.abs(near - s))]), out[-1]["end"] if out else 0.0)
@@ -323,10 +336,13 @@ def pick(title: str, f: dict, heard: str, search=None, lyric=None, artist: str |
     report = {"found": hit >= MIN_HIT, "id": c["id"], "name": c.get("name"),
               "artist": "/".join(a.get("name", "") for a in c.get("artists", [])),
               "source": c.get("source"), "offsetSec": off, "hit": hit, "words": words}
+    sc = span_scale(lines, f)
+    if abs(sc - 1.0) > 0.02:
+        report["scale"] = round(sc, 4)
     if hit < MIN_HIT:
         report["reason"] = f"词对上了，但这一版只有 {round(hit * 100)}% 的行对得上起唱，用它的时间轴偏移校准后再对"
-        return timed(lines, off, f), report
-    return timed(lines, off, f), report
+        return timed(lines, off, f, sc), report
+    return timed(lines, off, f, sc), report
 
 
 # -- align given lyric text to her dry vocal (works even if a cover changed the rhythm) --
@@ -496,7 +512,7 @@ def align(texts: list[str], heard: list[tuple[str, float, float]]) -> tuple[list
 # dictation / timing goes through audio.cpp (Qwen3-ASR + ForcedAligner). Path priority: env vars > <data dir>/asr/ convention;
 # if any of the three files is missing, fall back to whisper (whisper.cpp or faster-whisper) so nobody else is affected.
 HOME = Path(os.environ.get("XIAOMAN_SING_HOME") or os.environ.get("DSH_SING_HOME") or (Path.home() / ".dsh" / "dsh-xiaoman-cover"))
-ASR_CLI = os.environ.get("DSH_SING_ASR_CLI") or str(HOME / "asr" / "audiocpp_cli.exe")
+ASR_CLI = os.environ.get("DSH_SING_ASR_CLI") or str(HOME / "asr" / ("audiocpp_cli.exe" if os.name == "nt" else "audiocpp_cli"))
 ASR_MODEL = os.environ.get("DSH_SING_ASR_MODEL") or str(HOME / "asr" / "qwen3-asr-1.7b-q8_0.gguf")
 ASR_ALIGNER = os.environ.get("DSH_SING_ALIGNER") or str(HOME / "asr" / "qwen3-forced-aligner-0.6b-q8_0.gguf")
 
