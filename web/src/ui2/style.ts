@@ -375,6 +375,19 @@ export const CSS = `
 .xm-pick-item { display: flex; gap: 8px; align-items: center; width: 100%; text-align: left; background: none; border: 0; padding: 7px 8px; border-radius: 8px; color: inherit; cursor: pointer; font: inherit; }
 .xm-pick-item:hover { background: rgba(127,127,127,.16); }
 .xm-pick-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+/* 选歌器：常用位置卡片 + 文件夹卡片 */
+.xm-place-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-height: 46vh; overflow: auto; padding: 2px; }
+.xm-place-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; border-radius: 12px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); border: 0; cursor: pointer; color: inherit; font: inherit; text-align: left; min-width: 0; }
+.xm-place-card:hover { background: rgba(61,139,255,.08); }
+.xm-place-ico { font-size: 18px; }
+.xm-place-name { font-size: 14px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xm-place-sub { font-size: 12px; color: var(--ink-3); }
+.xm-crumb-bar { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.xm-crumb-now { font-size: 13px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xm-pick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.xm-pick-card { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); border: 0; cursor: pointer; color: inherit; font: inherit; text-align: left; min-width: 0; }
+.xm-pick-card:hover { background: rgba(61,139,255,.08); }
+.xm-pick-card-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xm-btn.is-on { background: rgba(61,139,255,.18); border-color: rgba(61,139,255,.45); }
 /* 高级设置 */
 .xm-chain { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
