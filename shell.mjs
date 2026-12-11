@@ -65,7 +65,7 @@ const connection = {
     },
   },
   // 本机独立运行：没有 Host/Origin 围栏，直接放行
-  admit: () => undefined,
+  admit: () => ({ rejection: undefined }),
 };
 const disposers = [];
 const ctx = {

@@ -32,6 +32,20 @@ os.makedirs(HOME, exist_ok=True)
 sys.path.insert(0, ROOT)
 from bili_api import Bili
 
+def _pick_karaoke() -> dict:
+    """拆主唱：优先用新链路 frazer(195MB)，没有就回落老安装的 becruily(1.7GB)。"""
+    pre = os.path.join(HOME, "msst", "pretrain")
+    frazer = os.path.join(pre, "bs_roformer_karaoke_frazer_becruily.ckpt")
+    becruily = os.path.join(pre, "mel_band_roformer_karaoke_becruily.ckpt")
+    if os.path.exists(becruily) and not os.path.exists(frazer):
+        return {"type": "mel_band_roformer",
+                "config": os.path.join(HOME, "msst", "configs", "config_karaoke_becruily.yaml"),
+                "checkpoint": becruily}
+    return {"type": "bs_roformer",
+            "config": os.path.join(HOME, "msst", "configs", "config_karaoke_frazer_becruily.yaml"),
+            "checkpoint": frazer}
+
+
 def _default_cfg() -> dict:
     """没装好时也能起：只保证接口能回话，真正学歌要等 installer 把引擎和模型装齐。"""
     return {
@@ -44,9 +58,7 @@ def _default_cfg() -> dict:
         "separator": {"type": "bs_roformer",
                       "config": os.path.join(HOME, "msst", "configs", "logic_pro_config_v1.yaml"),
                       "checkpoint": os.path.join(HOME, "msst", "pretrain", "logic_roformer.pt")},
-        "karaoke": {"type": "bs_roformer",
-                    "config": os.path.join(HOME, "msst", "configs", "config_karaoke_frazer_becruily.yaml"),
-                    "checkpoint": os.path.join(HOME, "msst", "pretrain", "bs_roformer_karaoke_frazer_becruily.ckpt")},
+        "karaoke": _pick_karaoke(),
         "dereverb": {"type": "mel_band_roformer",
                      "config": os.path.join(HOME, "msst", "configs", "dereverb_mel_band_roformer_anvuew.yaml"),
                      "checkpoint": os.path.join(HOME, "msst", "pretrain", "dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt")},

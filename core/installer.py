@@ -464,7 +464,8 @@ def check():
         "uv": uv_exe().exists(),
         "msstCode": (HOME / "msst" / "inference.py").exists(),
         "separator": (HOME / "msst" / "pretrain" / "logic_roformer.pt").exists(),
-        "karaoke": (HOME / "msst" / "pretrain" / "bs_roformer_karaoke_frazer_becruily.ckpt").exists(),
+        "karaoke": (HOME / "msst" / "pretrain" / "bs_roformer_karaoke_frazer_becruily.ckpt").exists()
+        or (HOME / "msst" / "pretrain" / "mel_band_roformer_karaoke_becruily.ckpt").exists(),
         "dereverb": (HOME / "msst" / "pretrain" / "dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt").exists(),
         "ddsp": (HOME / "svc" / "ddsp" / "ddsp" / "vocoder.py").exists(),
         "voice": (HOME / "svc" / "exp" / "xiaoman-dsvc" / "model.pth").exists(),
