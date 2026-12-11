@@ -11,9 +11,12 @@
 
 ## 下载（Linux 版）
 
-Linux 版是绿色压缩包（约 2MB），需要系统有 **Node.js 18+** 和 **Chrome/Chromium**：
+Linux 版是绿色压缩包（约 2MB，需要 **Node.js 18+** 和 **Chrome/Chromium**）：
 
-1. 解压 `xiaoman-sing-linux.tar.gz`
+- **GitHub Releases**：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/latest （找 `xiaoman-sing-linux-x64-0.2.0.tar.gz`）
+- **Gitee Releases**：https://gitee.com/xiaomanla2026/xiaoman-sing-app/releases
+
+1. 解压 `xiaoman-sing-linux-x64-0.2.0.tar.gz`
 2. 首次：`chmod +x 启动-linux.sh`
 3. 运行 `./启动-linux.sh`——自动开窗口、起本地服务（默认 `127.0.0.1:17890`）
 
