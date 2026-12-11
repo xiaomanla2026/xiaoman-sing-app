@@ -75,3 +75,7 @@ AstrBot 用户直接装「小满的歌」插件（astrbot_plugin_xiaoman_sing）
 完整条款见 [LICENSE](./LICENSE)。
 
 配套的 DSH 插件 `dsh-xiaoman-cover` 用同一个许可。
+
+## 版本规则
+
+语义化版本：修 bug 升 PATCH（0.3.0 → 0.3.1），加功能升 MINOR（0.4.0），不兼容/推翻重做升 MAJOR（1.0.0）。发版打 tag `vX.Y.Z`，附件名带版本号；桌面端和插件各自独立升号、规则一致。
