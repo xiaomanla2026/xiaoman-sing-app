@@ -52,15 +52,14 @@ export function LearnSheet({ onClose, initialTab }: { onClose: () => void; initi
   // —— 本地文件 ——
   const [browse, setBrowse] = useState<BrowseList | null>(null);
   const [bErr, setBErr] = useState<string | null>(null);
-  const [jump, setJump] = useState('');
 
   const openDir = (p?: string) => {
     setBErr(null);
-    api.browse(p).then(setBrowse).catch((e) => setBErr(String((e as Error)?.message ?? e)));
+    api.browse(p ?? '@drives').then(setBrowse).catch((e) => setBErr(String((e as Error)?.message ?? e)));
   };
 
   useEffect(() => {
-    if (tab === 'local' && !browse) openDir();
+    if (tab === 'local' && !browse) openDir('@drives');
   }, [tab, browse]);
 
   const [pick, setPick] = useState<Pick | null>(null);
@@ -146,36 +145,44 @@ export function LearnSheet({ onClose, initialTab }: { onClose: () => void; initi
 
         {tab === 'local' ? (
           <>
-            <div className="xm-searchrow">
-              <input
-                className="xm-input"
-                value={jump}
-                placeholder="粘一个目录，比如 F:\\YINYUE，回车跳过去"
-                onChange={(e) => setJump(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && jump.trim()) void openDir(jump.trim()); }}
-              />
-              <button className="xm-btn" onClick={() => void openDir('@drives')}>我的电脑</button>
-            </div>
             {bErr ? <div className="xm-warn is-bad">{bErr}</div> : null}
-            <div className="xm-browse">
-              <div className="xm-browse-dir">
-                <button className="xm-btn xm-btn-sm" onClick={() => void openDir(browse?.parent || undefined)}>↑ 上级</button>
-                <span title={browse?.dir || '我的电脑'}>{browse?.dir || '我的电脑'}</span>
-              </div>
-              <div className="xm-browse-list">
-                {(browse?.dirs ?? []).map((d: string) => (
-                  <button key={d} className="xm-browse-item" onClick={() => void openDir(d)}>📁 {d.split(/[\\/]/).filter(Boolean).pop() || d}</button>
-                ))}
-                {(browse?.files ?? []).filter((f) => isAudio(f.name)).map((f) => (
-                  <button key={f.path} className="xm-browse-item" title={f.path} onClick={() => setPick({ file: f.path, title: f.name.replace(/\.[^.]+$/, ''), artist: '' })}>
-                    🎵 {f.name}
+            {!browse?.dir && (browse?.places?.length ?? 0) > 0 ? (
+              <div className="xm-place-grid">
+                {(browse?.places ?? []).map((p) => (
+                  <button key={p.path} className="xm-place-card" title={p.path} onClick={() => void openDir(p.path)}>
+                    <span className="xm-place-ico">📁</span>
+                    <span className="xm-place-name">{p.name}</span>
+                    <span className="xm-place-sub">{p.audios ? `${p.audios} 首音频` : p.dirs ? `${p.dirs} 个文件夹` : '空'}</span>
                   </button>
                 ))}
-                {browse && !browse.dirs.length && !browse.files.filter((f) => isAudio(f.name)).length ? (
-                  <div className="xm-empty">这个目录里没有音频，点文件夹进去看看。</div>
-                ) : null}
               </div>
-            </div>
+            ) : null}
+            {browse?.dir ? (
+              <>
+                <div className="xm-crumb-bar">
+                  <button className="xm-btn xm-btn-sm" onClick={() => void openDir('@drives')}>🏠 常用位置</button>
+                  <span className="xm-crumb-now" title={browse.dir}>{browse.dir}</span>
+                </div>
+                {browse.dirs.length || browse.files.filter((f) => isAudio(f.name)).length ? (
+                  <div className="xm-pick-grid">
+                    {browse.dirs.map((d) => (
+                      <button key={d} className="xm-pick-card" title={d} onClick={() => void openDir(d)}>
+                        <span>📁</span>
+                        <span className="xm-pick-card-name">{d.split(/[\\/]/).filter(Boolean).pop() || d}</span>
+                      </button>
+                    ))}
+                    {browse.files.filter((f) => isAudio(f.name)).map((f) => (
+                      <button key={f.path} className="xm-pick-card" title={f.path} onClick={() => setPick({ file: f.path, title: f.name.replace(/\.[^.]+$/, ''), artist: '' })}>
+                        <span>🎵</span>
+                        <span className="xm-pick-card-name">{f.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="xm-empty">这个目录里没有音频，点文件夹进去看看。</div>
+                )}
+              </>
+            ) : null}
           </>
         ) : null}
 

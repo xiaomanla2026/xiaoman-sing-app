@@ -358,7 +358,21 @@ const server = createServer(async (req, res) => {
   }
 });
 
-function findEdge() {
+function findBrowser() {
+  if (process.platform !== 'win32') {
+    // Linux：优先 Chrome/Chromium/Edge（--app 无地址栏窗口）
+    const cands = [
+      '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium',
+      '/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/microsoft-edge',
+      '/usr/bin/microsoft-edge-stable', '/opt/google/chrome/chrome',
+    ];
+    const found = cands.find((p) => existsSync(p));
+    if (found) return found;
+    try {
+      const out = execSync('command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser || command -v microsoft-edge', { timeout: 3000 }).toString().trim();
+      return out ? out.split('\n')[0] : null;
+    } catch { return null; }
+  }
   const cands = [
     'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
     'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
@@ -368,6 +382,12 @@ function findEdge() {
 }
 
 function appWindowExists() {
+  if (process.platform !== 'win32') {
+    try {
+      const out = execSync('pgrep -f "window-profile"', { timeout: 3000 }).toString();
+      return out.trim().length > 0;
+    } catch { return false; }
+  }
   try {
     const out = execSync(
       `powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object {$_.Name -eq 'msedge.exe'} | Select-Object -ExpandProperty CommandLine"`,
@@ -380,13 +400,25 @@ function appWindowExists() {
 function openWindow() {
   const url = `http://127.0.0.1:${PORT}/ui/app/`;
   try {
+    if (process.platform === 'linux') {
+      const b = findBrowser();
+      if (b) {
+        spawn(b, [`--app=${url}`, '--window-size=1120,780',
+          `--user-data-dir=${WINDOW_PROFILE}`, '--disable-extensions',
+          '--disable-component-extensions-with-background-pages'],
+        { detached: true, stdio: 'ignore' }).unref();
+      } else {
+        spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
+      }
+      return;
+    }
     // 优先原生窗口（C# + WebView2，没有浏览器菜单）
     const native = join(HERE, 'xiaoman-sing.exe');
     if (process.platform === 'win32' && existsSync(native)) {
       spawn(native, [url], { detached: true, stdio: 'ignore' }).unref();
       return;
     }
-    const edge = findEdge();
+    const edge = findBrowser();
     if (edge) {
       spawn(edge, [`--app=${url}`, '--window-size=1120,780',
         `--user-data-dir=${WINDOW_PROFILE}`, '--disable-extensions', '--disable-component-extensions-with-background-pages'],

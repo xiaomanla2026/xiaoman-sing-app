@@ -325,7 +325,10 @@ class Engine {
       if (seq !== this.loadSeq) return;
       this.audio.src = url;
     }
-    if (autoplay) void this.audio.play().catch(() => {});
+    if (autoplay) this.audio.play().catch(() => {
+      // 刷新后没有用户手势时 Chromium 会拒绝自动播放；静默吞掉会让人以为「学完不放」，给个能点的提示
+      this.notify('浏览器拦了自动播放，点一下歌名就能听', id);
+    });
     try {
       const song = await api.song(id);
       if (seq !== this.loadSeq) return;

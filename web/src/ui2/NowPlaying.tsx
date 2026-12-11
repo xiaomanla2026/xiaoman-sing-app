@@ -37,15 +37,19 @@ export function NowPlaying({ onBack, theme, pref, onTheme, onEdit }: { onBack: (
   }, [theme]);
 
   const lines = cur?.lyrics ?? [];
-  // 打开的歌没有歌词：让后台补一次（每首歌只触发一次），25 秒后把元数据拉回来
+  // 打开的歌没有歌词：先直接拉一次详情（学歌时可能已经补好了，播放器拿到的 summary 没带歌词），
+  // 真没有才让后台补一次（每首歌只触发一次），25 秒后把元数据拉回来
   const filledRef = useRef<string | null>(null);
   useEffect(() => {
     if (!cur || lines.length) return;
     if (filledRef.current === cur.id) return;
     filledRef.current = cur.id;
-    void api.lyricsFill(cur.id).then((r) => {
-      if (r.filling) window.setTimeout(() => void engine.refreshSong(cur.id), 25_000);
-    }).catch(() => {});
+    void engine.refreshSong(cur.id).then(() => {
+      if (engine.getState().current?.lyrics?.length) return;
+      void api.lyricsFill(cur.id).then((r) => {
+        if (r.filling) window.setTimeout(() => void engine.refreshSong(cur.id), 25_000);
+      }).catch(() => {});
+    });
   }, [cur?.id, lines.length]);
   const idx = useMemo(() => currentIndex(lines, t), [lines, t]);
   const shown = useMemo(() => {

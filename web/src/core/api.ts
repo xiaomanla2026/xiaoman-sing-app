@@ -6,7 +6,7 @@ export type { Job } from '../learner';
 export interface Hit { bvid: string; ytId?: string; page: number; title: string; up: string; durationSec: number; views: number; cover: string; guess: string }
 
 /** One directory listing for the in-plugin file picker */
-export interface BrowseList { dir: string; parent: string; dirs: string[]; files: { name: string; path: string; size: number }[] }
+export interface BrowseList { dir: string; parent: string; dirs: string[]; files: { name: string; path: string; size: number }[]; places?: { name: string; path: string; audios: number; dirs: number }[] }
 
 export type { LyricLine, Section, SongDetail, SongSummary } from '../library';
 export type { EditOp } from '../editor';
@@ -49,7 +49,7 @@ export const api = {
   /** 打开一首没有歌词的歌：让后台补一次（已有歌词就什么也不做） */
   lyricsFill: (id: string) => post<{ filling?: boolean; lines?: number }>('lyrics-fill', { id }),
   audioUrl: (id: string) => `${BASE}/audio?id=${encodeURIComponent(id)}`,
-  coverUrl: (id: string) => `${BASE}/cover?id=${encodeURIComponent(id)}&v=2`,
+  coverUrl: (id: string) => `${BASE}/cover?id=${encodeURIComponent(id)}&v=3`,
   search: (q: string, source?: 'bili' | 'youtube') => post<{ hits: Hit[] }>('search', { q, ...(source ? { source } : {}) }).then((r) => r.hits),
   learn: (req: { bvid?: string; ytId?: string; file?: string; page?: number; title: string; artist?: string; autoplay?: boolean; relearn?: boolean }) => post<{ job: Job }>('learn', req).then((r) => r.job),
   edit: async (id: string): Promise<EditData> => {

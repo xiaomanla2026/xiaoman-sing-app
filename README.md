@@ -1,6 +1,6 @@
 # 小满的歌
 
-在 Windows 上装一个软件，就能点歌、学歌、听翻唱；任何机器人（QQ、AstrBot、NoneBot、DSH……）都能调它。
+在 Windows 或 Linux 上装一个软件，就能点歌、学歌、听翻唱；任何机器人（QQ、AstrBot、NoneBot、DSH……）都能调它。
 
 ## 下载（Windows 安装包，29MB）
 
@@ -8,6 +8,16 @@
 - **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-0.3.0-setup.exe
 - **GitHub Releases**：https://github.com/xiaomanla2026/xiaoman-sing-app/releases
 - **Gitee**：https://gitee.com/xiaomanla2026/xiaoman-sing-app/releases （需登录 Gitee）
+
+## 下载（Linux 版）
+
+Linux 版是绿色压缩包（约 2MB），需要系统有 **Node.js 18+** 和 **Chrome/Chromium**：
+
+1. 解压 `xiaoman-sing-linux.tar.gz`
+2. 首次：`chmod +x 启动-linux.sh`
+3. 运行 `./启动-linux.sh`——自动开窗口、起本地服务（默认 `127.0.0.1:17890`）
+
+壳会自动找系统里的 Chrome / Chromium / Edge；如果都没有，先装一个（Debian/Ubuntu：`sudo apt install chromium`）。学歌环境和模型跟 Windows 版一样，在「一键准备」里下载。
 
 ## 安装
 

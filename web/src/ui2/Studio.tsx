@@ -338,14 +338,16 @@ export function TrainCard() {
 }
 
 function DirPick({ start, title, hint, multi, onPick, onClose }: { start: string; title: string; hint?: string; multi?: boolean; onPick: (p: string) => void; onClose: () => void }) {
-  const [list, setList] = useState<{ dir: string; parent: string; dirs: string[]; files?: { name: string; path: string }[] }>({ dir: '', parent: '', dirs: [] });
+  const [list, setList] = useState<{ dir: string; parent: string; dirs: string[]; places?: { name: string; path: string; audios: number; dirs: number }[]; files?: { name: string; path: string }[] }>({ dir: '', parent: '', dirs: [] });
   // 多选：从歌曲拆的时候一次勾几首歌（files 是这个目录里的音频文件）
   const [sel, setSel] = useState<string[]>([]);
   const [err, setErr] = useState('');
   const go = (p: string) => fetch(BASE + '/browse?path=' + encodeURIComponent(p)).then((r) => r.json()).then((r) => {
-    if (r.ok) { setList({ dir: r.dir, parent: r.parent, dirs: r.dirs ?? [], files: r.files ?? [] }); setErr(''); } else setErr(r.error ?? '读不了这个目录');
+    if (r.ok) { setList({ dir: r.dir, parent: r.parent, dirs: r.dirs ?? [], places: r.places, files: r.files ?? [] }); setErr(''); } else setErr(r.error ?? '读不了这个目录');
   }).catch(() => setErr('连不上插件接口'));
   useEffect(() => { void go(start || '@drives'); }, []);
+  const shortName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() || p;
+  const atPlaces = !list.dir && (list.places?.length ?? 0) > 0;
   return (
     <div className="xm-overlay">
       <div className="xm-scrim" title="点右上角 ✕ 关闭" />
@@ -355,35 +357,54 @@ function DirPick({ start, title, hint, multi, onPick, onClose }: { start: string
           <button className="xm-x" onClick={onClose}>✕</button>
         </div>
         {hint ? <div className="xm-sub" style={{ marginTop: 2 }}>{hint}</div> : null}
-        <div className="xm-pick-bar">
-          <button className="xm-btn xm-btn-sm" onClick={() => void go('@drives')}>我的电脑</button>
-          <button className="xm-btn xm-btn-sm" onClick={() => void go(list.parent || '@drives')}>上级</button>
-          <span className="xm-sub" style={{ margin: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{list.dir || '我的电脑'}</span>
-        </div>
         {err ? <div className="xm-warn is-bad">{err}</div> : null}
-        <div className="xm-pick-list">
-          {list.dirs.map((d) => (
-            <button key={d} className="xm-pick-item" onClick={() => void go(d)}>
-              <span className="xm-pick-ico">📁</span>
-              <span>{d.replace(/\\$/, '').split('\\').pop() || d}</span>
-            </button>
-          ))}
-          {multi ? (list.files ?? []).map((f) => {
-            const on = sel.includes(f.path);
-            return (
-              <button key={f.path} className={'xm-pick-item' + (on ? ' is-on' : '')}
-                onClick={() => setSel((v) => (on ? v.filter((x) => x !== f.path) : [...v, f.path]))}>
-                <span className="xm-pick-ico">{on ? '☑' : '☐'}</span>
-                <span>{f.name}</span>
+        {atPlaces ? (
+          <div className="xm-place-grid">
+            {(list.places ?? []).map((p) => (
+              <button key={p.path} className="xm-place-card" onClick={() => void go(p.path)}>
+                <span className="xm-place-ico">{p.name === '音乐' ? '🎵' : '💽'}</span>
+                <span className="xm-place-name">{p.name}</span>
+                <span className="xm-place-sub">{p.audios > 0 ? `${p.audios} 首音频` : p.dirs > 0 ? `${p.dirs} 个文件夹` : '空'}</span>
               </button>
-            );
-          }) : null}
-          {!list.dirs.length && !(multi && (list.files ?? []).length) && !err ? <div className="xm-sub">{multi ? '这里没有音频文件' : '这里没有子文件夹'}</div> : null}
-        </div>
+            ))}
+          </div>
+        ) : (
+          <>
+            <div className="xm-crumb-bar">
+              <button className="xm-btn xm-btn-sm" onClick={() => void go(list.parent || '@drives')}>← 返回</button>
+              <span className="xm-crumb-now">{shortName(list.dir)}</span>
+            </div>
+            <div className="xm-pick-grid">
+              {list.dirs.map((d) => (
+                <button key={d} className="xm-pick-card" onClick={() => void go(d)}>
+                  <span>📁</span>
+                  <span className="xm-pick-card-name">{shortName(d)}</span>
+                </button>
+              ))}
+            </div>
+            {multi && (list.files ?? []).length ? (
+              <div className="xm-pick-list" style={{ marginTop: 8 }}>
+                {(list.files ?? []).map((f) => {
+                  const on = sel.includes(f.path);
+                  return (
+                    <button key={f.path} className={'xm-pick-item' + (on ? ' is-on' : '')}
+                      onClick={() => setSel((v) => (on ? v.filter((x) => x !== f.path) : [...v, f.path]))}>
+                      <span className="xm-pick-ico">{on ? '☑' : '☐'}</span>
+                      <span>{f.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+            {!list.dirs.length && !(multi && (list.files ?? []).length) ? <div className="xm-sub">{multi ? '这里没有音频文件' : '这里没有子文件夹'}</div> : null}
+          </>
+        )}
         <div className="xm-pick-foot">
-          <button className="xm-btn" onClick={() => onPick(multi ? sel.join('\n') : list.dir)} disabled={multi ? !sel.length : !list.dir}>
-            {multi ? (sel.length ? `选这些（${sel.length} 首）` : '先勾选歌') : '就放这里'}
-          </button>
+          {!atPlaces ? (
+            <button className="xm-btn" onClick={() => onPick(multi ? sel.join('\n') : list.dir)} disabled={multi ? !sel.length : !list.dir}>
+              {multi ? (sel.length ? `选这些（${sel.length} 首）` : '先勾选歌') : '就放这里'}
+            </button>
+          ) : null}
           <button className="xm-btn xm-btn-sm" onClick={onClose}>取消</button>
         </div>
       </div>
@@ -417,8 +438,8 @@ const PATH_FIELDS: Array<{ key: string; label: string; hint: string }> = [
   { key: 'msstHome', label: '分离模型目录', hint: '留空 = 数据目录/msst' },
   { key: 'logicCkpt', label: '六轨分离权重', hint: 'logic_roformer.pt' },
   { key: 'logicCfg', label: '六轨分离配置', hint: 'logic_pro_config_v1.yaml' },
-  { key: 'karaCkpt', label: '拆主唱权重', hint: 'mel_band_roformer_karaoke_becruily.ckpt' },
-  { key: 'karaCfg', label: '拆主唱配置', hint: 'config_karaoke_becruily.yaml' },
+  { key: 'karaCkpt', label: '拆主唱权重', hint: '默认 bs_roformer_karaoke_frazer_becruily.ckpt（也可填旧版 becruily）' },
+  { key: 'karaCfg', label: '拆主唱配置', hint: 'config_karaoke_frazer_becruily.yaml' },
   { key: 'dereverbCkpt', label: '去混响权重', hint: 'dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt' },
   { key: 'dereverbCfg', label: '去混响配置', hint: 'dereverb_mel_band_roformer_anvuew.yaml' },
   { key: 'svcUrl', label: '换声桥地址', hint: '空 = http://127.0.0.1:9881' },
@@ -816,7 +837,7 @@ export function StudioSheet({ onClose, focus }: { onClose: () => void; focus?: '
                 void post('settings', { paths: patch }).then((r) => setMsg(r.ok ? '存好了：六轨/听词装这里，货架模型也放这（重启生效）' : (r.error ?? '没存上')));
               }}>保存</button>
             </div>
-            <div className="xm-sub" style={{ marginTop: 4 }}>大模型最多约 15G：不建议装 C 盘。只填盘符（如 F:/）会自动建「DSH-唱歌」文件夹，下次准备装这里。</div>
+            <div className="xm-sub" style={{ marginTop: 4 }}>大模型最多约 15G：建议放在空间充足的分区。只填目录（如 /home/用户）会自动建「DSH-唱歌」文件夹，下次准备装这里。</div>
             <div className="xm-needs">
               {s.needs.length ? s.needs.map((n, i) => (
                 <div key={n.kind + (n.id ?? String(i))} className="xm-need"><i />{n.name}{n.bytes ? <em>{gb(n.bytes)}</em> : null}</div>
@@ -894,7 +915,7 @@ export function StudioSheet({ onClose, focus }: { onClose: () => void; focus?: '
             <div style={{ marginTop: 8, border: '1px solid rgba(255,255,255,.12)', borderRadius: 10, padding: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                 <button className="xm-btn xm-btn-sm" onClick={() => void openVPick('@drives')}>我的电脑</button>
-                <button className="xm-btn xm-btn-sm" onClick={() => void openVPick(vPick.parent || '')}>↑ 上级</button>
+                <button className="xm-btn xm-btn-sm" onClick={() => void openVPick(vPick.parent || '@drives')}>↑ 上级</button>
                 <span className="xm-sub" style={{ margin: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={vPick.dir}>{vPick.dir || '我的电脑'}</span>
               </div>
               <div style={{ maxHeight: 220, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
