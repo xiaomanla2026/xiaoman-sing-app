@@ -29,7 +29,7 @@ function pickHome() {
       if (p) return resolve(p);
     }
   } catch { /* 没有 home.txt */ }
-  // 自动发现：先装过 DSH 插件版的人，数据在 ~/.dsh/dsh-xiaoman-cover，直接复用（免重下 12.9GB）
+  // 自动发现：先装过 DSH 插件版的人，数据在 ~/.dsh/dsh-xiaoman-cover，直接复用（免重下约 11.4GB）
   try {
     const osHome = process.env.USERPROFILE || process.env.HOME || homedir();
     if (osHome) {

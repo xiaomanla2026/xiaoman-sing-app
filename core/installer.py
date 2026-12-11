@@ -9,7 +9,7 @@
   torch     PyTorch（N 卡 cu128/cu126；A 卡官方 ROCm 轮子）
   deps      engine/requirements.txt
   code      把分离代码（插件自带）放到 <HOME>/msst
-  sep       三个分离模型（六轨 / 拆主唱 / 去混响，约 3.3 GB）
+  sep       三个分离模型（六轨 / 拆主唱 frazer / 去混响，约 1.8 GB）
   asr       听词组件（Qwen3-ASR + 对齐器 + audio.cpp，约 3.6 GB，可选）
   bridge    换声桥（Node）
   svc       DDSP-SVC 6.3 源码 + 官方预训练
@@ -53,9 +53,9 @@ SEP_MODELS = [
     ("logic_roformer.pt", 699446752, [
         "https://hf-mirror.com/ChenTechnology/logic_bsroformer/resolve/main/logic_roformer.pt",
         "https://huggingface.co/ChenTechnology/logic_bsroformer/resolve/main/logic_roformer.pt"]),
-    ("mel_band_roformer_karaoke_becruily.ckpt", 1719139254, [
-        "https://hf-mirror.com/becruily/mel-band-roformer-karaoke/resolve/main/mel_band_roformer_karaoke_becruily.ckpt",
-        "https://huggingface.co/becruily/mel-band-roformer-karaoke/resolve/main/mel_band_roformer_karaoke_becruily.ckpt"]),
+    ("bs_roformer_karaoke_frazer_becruily.ckpt", 204436907, [
+        "https://hf-mirror.com/becruily/bs-roformer-karaoke/resolve/main/bs_roformer_karaoke_frazer_becruily.ckpt",
+        "https://huggingface.co/becruily/bs-roformer-karaoke/resolve/main/bs_roformer_karaoke_frazer_becruily.ckpt"]),
     ("dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt", 913107578, [
         "https://hf-mirror.com/anvuew/dereverb_mel_band_roformer/resolve/main/dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt",
         "https://huggingface.co/anvuew/dereverb_mel_band_roformer/resolve/main/dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt"]),
@@ -311,7 +311,7 @@ def ensure_sep():
         download(urls, dest, size=size)
     if not (HOME / "msst" / "configs" / "logic_pro_config_v1.yaml").exists():
         shutil.copytree(CORE / "msst" / "configs", HOME / "msst" / "configs", dirs_exist_ok=True)
-    return "分离模型装好了（六轨 + 拆主唱 + 去混响，约 3.3 GB）"
+    return "分离模型装好了（六轨 + 拆主唱 frazer + 去混响，约 1.8 GB）"
 
 
 def ensure_asr():
@@ -464,7 +464,7 @@ def check():
         "uv": uv_exe().exists(),
         "msstCode": (HOME / "msst" / "inference.py").exists(),
         "separator": (HOME / "msst" / "pretrain" / "logic_roformer.pt").exists(),
-        "karaoke": (HOME / "msst" / "pretrain" / "mel_band_roformer_karaoke_becruily.ckpt").exists(),
+        "karaoke": (HOME / "msst" / "pretrain" / "bs_roformer_karaoke_frazer_becruily.ckpt").exists(),
         "dereverb": (HOME / "msst" / "pretrain" / "dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt").exists(),
         "ddsp": (HOME / "svc" / "ddsp" / "ddsp" / "vocoder.py").exists(),
         "voice": (HOME / "svc" / "exp" / "xiaoman-dsvc" / "model.pth").exists(),

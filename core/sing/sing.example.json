@@ -7,7 +7,7 @@
     "config": "D:/MSST-GUI/configs/logic_pro_config_v1.yaml",
     "checkpoint": "D:/MSST-GUI/pretrain/logic_roformer.pt"
   },
-  "karaoke": { "type": "mel_band_roformer", "config": "D:/MSST-GUI/configs/config_karaoke_becruily.yaml", "checkpoint": "D:/MSST-GUI/pretrain/mel_band_roformer_karaoke_becruily.ckpt" },
+  "karaoke": { "type": "bs_roformer", "config": "D:/MSST-GUI/configs/config_karaoke_frazer_becruily.yaml", "checkpoint": "D:/MSST-GUI/pretrain/bs_roformer_karaoke_frazer_becruily.ckpt" },
   "dereverb": { "type": "mel_band_roformer", "config": "D:/MSST-GUI/configs/dereverb_mel_band_roformer_anvuew.yaml", "checkpoint": "D:/MSST-GUI/pretrain/dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt" },
   "python": "C:/Users/you/.dsh/dsh-xiaoman-cover/engine/venv/Scripts/python.exe",
   "model": "C:/Users/you/.dsh/dsh-xiaoman-cover/voices/myvoice/model.pth",
