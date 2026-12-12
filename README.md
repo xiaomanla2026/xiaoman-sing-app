@@ -4,8 +4,8 @@
 
 ## 下载（Windows 安装包，29MB）
 
-- **ModelScope**（国内直连）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.3.0-setup.exe
-- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-0.3.0-setup.exe
+- **ModelScope**（国内直连）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.3.3-setup.exe
+- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-0.3.3-setup.exe
 - **GitHub Releases**：https://github.com/xiaomanla2026/xiaoman-sing-app/releases
 - **Gitee**：https://gitee.com/xiaomanla2026/xiaoman-sing-app/releases （需登录 Gitee）
 
@@ -13,10 +13,10 @@
 
 Linux 版是绿色压缩包（约 2MB，需要 **Node.js 18+** 和 **Chrome/Chromium**）：
 
-- **GitHub Releases**：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/latest （找 `xiaoman-sing-linux-x64-0.3.0.tar.gz`）
+- **GitHub Releases**：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/latest （找 `xiaoman-sing-linux-x64-0.3.3.tar.gz`）
 - **Gitee Releases**：https://gitee.com/xiaomanla2026/xiaoman-sing-app/releases
 
-1. 解压 `xiaoman-sing-linux-x64-0.3.0.tar.gz`
+1. 解压 `xiaoman-sing-linux-x64-0.3.3.tar.gz`
 2. 首次：`chmod +x 启动-linux.sh`
 3. 运行 `./启动-linux.sh`——自动开窗口、起本地服务（默认 `127.0.0.1:17890`）
 
@@ -24,7 +24,7 @@ Linux 版是绿色压缩包（约 2MB，需要 **Node.js 18+** 和 **Chrome/Chro
 
 ## 安装
 
-1. 双击 `xiaoman-sing-0.3.0-setup.exe`
+1. 双击 `xiaoman-sing-0.3.3-setup.exe`
 2. 一路下一步（不需要管理员，装到用户目录）
 3. 开始菜单 / 桌面会有「小满的歌」
 

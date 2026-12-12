@@ -360,14 +360,15 @@ def mix_song(cover: Path, inst: Path, back: Path | None, out: Path, harmony: flo
     harmony: backing-vocal mix level (0 = leave the original singer's harmonies out, which is the default:
     harmonies are the same person's voice and are not converted, so mixing them in makes the chorus sound like two singers)"""
     inputs = ["-i", str(cover), "-i", str(inst)]
-    # 用户定的比例：人声 1 : 伴奏 0.9，伴唱和伴奏一样高（0.9），不额外做软削波（tanh 会失真）
+    # 用户定的比例：人声 1 : 伴奏 0.9，伴唱和伴奏一样高（0.9），不额外做软削波（tanh 会失真）。
+    # 合轨后必须限幅到 -1dBFS：amix 直接相加会让峰值超过 0dBFS（整首削顶，"在人"这种叠合处最先听破）
     graph = "[0:a]aresample=44100,loudnorm=I=-16:TP=-2:LRA=11,aformat=channel_layouts=stereo[v];[1:a]volume=0.9[b];"
     with_harmony = bool(back and back.exists() and harmony > 0.02)
     if with_harmony:
         inputs += ["-i", str(back)]
-        graph += f"[2:a]volume={harmony:.3f}[h];[v][b][h]amix=inputs=3:duration=longest:normalize=0[m]"
+        graph += f"[2:a]volume={harmony:.3f}[h];[v][b][h]amix=inputs=3:duration=longest:normalize=0,alimiter=limit=0.891:level=0[m]"
     else:
-        graph += "[v][b]amix=inputs=2:duration=longest:normalize=0[m]"
+        graph += "[v][b]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.891:level=0[m]"
     # 原曲结尾常带几秒淡出和留白，整首保留会让播放器空转：只保留 0.35 秒收尾
     tail = _last_sound_sec([cover, inst, back if with_harmony else None]) + 0.35
     args = ["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", graph, "-map", "[m]"]
