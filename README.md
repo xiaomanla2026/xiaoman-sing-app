@@ -4,8 +4,8 @@
 
 ## 下载（Windows 安装包，29MB）
 
-- **ModelScope**（国内直连）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.3.3-setup.exe
-- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-0.3.3-setup.exe
+- **ModelScope**（国内直连）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.3.4-setup.exe
+- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-0.3.4-setup.exe
 - **GitHub Releases**：https://github.com/xiaomanla2026/xiaoman-sing-app/releases
 - **Gitee**：https://gitee.com/xiaomanla2026/xiaoman-sing-app/releases （需登录 Gitee）
 
@@ -13,18 +13,55 @@
 
 Linux 版是绿色压缩包（约 2MB，需要 **Node.js 18+** 和 **Chrome/Chromium**）：
 
-- **GitHub Releases**：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/latest （找 `xiaoman-sing-linux-x64-0.3.3.tar.gz`）
+- **GitHub Releases**：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/latest （找 `xiaoman-sing-linux-x64-0.3.4.tar.gz`）
 - **Gitee Releases**：https://gitee.com/xiaomanla2026/xiaoman-sing-app/releases
 
-1. 解压 `xiaoman-sing-linux-x64-0.3.3.tar.gz`
+1. 解压 `xiaoman-sing-linux-x64-0.3.4.tar.gz`
 2. 首次：`chmod +x 启动-linux.sh`
 3. 运行 `./启动-linux.sh`——自动开窗口、起本地服务（默认 `127.0.0.1:17890`）
 
 壳会自动找系统里的 Chrome / Chromium / Edge；如果都没有，先装一个（Debian/Ubuntu：`sudo apt install chromium`）。学歌环境和模型跟 Windows 版一样，在「一键准备」里下载。
 
+
+## 0.3.4 更新内容（2026-12-13）
+
+**一键准备补全（重要）**
+- 一键准备现在会把推荐配方的模型一次下齐：kim 分离（913M）+ becruily 拆主唱（1.7G）+ anvuew 去混响（913M），约 3.5GB，不需要再去「学歌设置 → 模型货架」手动下载。
+- 已经下过的文件跳过；老用户重跑一键准备会自动补齐缺失的模型。
+
+## 0.3.3 更新内容（2026-12-13）
+
+**学歌链路（质量 + 速度）**
+- 推荐配方换成 Mel-Band RoFormer 三件套：kim 分离 → becruily 拆主唱 → anvuew 去混响（旧版是 logic 六轨 + frazer）。
+- 分离速度 109 秒 → 25 秒；整首学歌从约 10 分钟降到 6 分半。
+- 拆主唱 leadLost 从 19.8% 降到 1.2%，开头原声残留和 4:34 段的主唱都明显改善。
+- 「一键准备」不再下载 logic 六轨 + frazer（省约 1.8G），只装分离代码 + anvuew 去混响（913M），kim/becruily 从货架按需下。
+
+**无损成品**
+- 本地无损源（flac/wav/ape/aiff）学出来是 `mix.flac`（44.1kHz / 16bit），不再转 mp3。
+- 修了两个 bug：无损判断的正则写错导致永远匹配不上；混音被 loudnorm 抬到 32bit/192kHz（比原曲还大 3 倍）。
+
+**歌词**
+- 优先 QQ 音乐（歌名 + 歌手搜索），排除 Live 版；歌词偏移限制 ±3 秒、逐行吸附窗口 1.8 秒，不再「越唱越偏」。
+
+**界面**
+- 按钮统一主题色（深色主题藏青），「收起/展开」带边框，一眼能看出是按钮。
+- 模型货架按用途分 5 组（人声分离 / 拆主唱 / 去混响 / 听词 / 其他），每组可折叠，并显示 MSST 官方中文介绍（39 个模型）。
+- 修正深色主题下的下拉菜单和输入框（之前发白看不清）。
+
+
+**歌曲管理（右键菜单）**
+- 歌库封面右键 4 项：**重唱一遍 / 删除整首歌曲 / 只保留歌曲·歌词·封面（清掉 edit 分轨）/ 去歌曲目录**。
+- 学歌进度右键：**重新学 / 删除记录**——失败、取消（已退）的记录也能右键重来。
+
+**兼容与修复**
+- 新用户不再引用开发机路径（F:/AI-Song 等 3 处），干净安装可直接用。
+- 窗口打开居中（之前会偏到右下角）。
+- DSH 插件端同步：同样的链路、货架分类和界面调整。
+
 ## 安装
 
-1. 双击 `xiaoman-sing-0.3.3-setup.exe`
+1. 双击 `xiaoman-sing-0.3.4-setup.exe`
 2. 一路下一步（不需要管理员，装到用户目录）
 3. 开始菜单 / 桌面会有「小满的歌」
 
