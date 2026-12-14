@@ -2,26 +2,41 @@
 
 在 Windows 或 Linux 上装一个软件，就能点歌、学歌、听翻唱；任何机器人（QQ、AstrBot、NoneBot、DSH……）都能调它。
 
-## 下载（Windows 安装包，29MB）
+## 下载（Windows 安装包，约 29MB）
 
-- **ModelScope**（国内直连）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.3.4-setup.exe
-- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-0.3.4-setup.exe
+- **ModelScope**（国内直连）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.1-setup.exe
+- **ModelScope 国际站**：https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.1-setup.exe
+- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-0.4.1-setup.exe
 - **GitHub Releases**：https://github.com/xiaomanla2026/xiaoman-sing-app/releases
-- **Gitee**：https://gitee.com/xiaomanla2026/xiaoman-sing-app/releases （需登录 Gitee）
 
 ## 下载（Linux 版）
 
 Linux 版是绿色压缩包（约 2MB，需要 **Node.js 18+** 和 **Chrome/Chromium**）：
 
-- **GitHub Releases**：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/latest （找 `xiaoman-sing-linux-x64-0.3.4.tar.gz`）
-- **Gitee Releases**：https://gitee.com/xiaomanla2026/xiaoman-sing-app/releases
+- **GitHub Releases**：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/latest （找 `xiaoman-sing-linux-x64-0.4.1.tar.gz`）
 
-1. 解压 `xiaoman-sing-linux-x64-0.3.4.tar.gz`
+1. 解压 `xiaoman-sing-linux-x64-0.4.1.tar.gz`
 2. 首次：`chmod +x 启动-linux.sh`
 3. 运行 `./启动-linux.sh`——自动开窗口、起本地服务（默认 `127.0.0.1:17890`）
 
 壳会自动找系统里的 Chrome / Chromium / Edge；如果都没有，先装一个（Debian/Ubuntu：`sudo apt install chromium`）。学歌环境和模型跟 Windows 版一样，在「一键准备」里下载。
 
+## 0.4.1 更新内容（2026-12-15）
+
+**界面改版**
+- 顶部导航分页：歌库 / 学歌 / 模型 / 训练 / 设置 / 关于；学歌设置、训练、修音从抽屉改成独立页。
+- 「模型」页集中管理货架（人声分离 / 拆主唱 / 去混响 / 听词分组）；「关于」页集中显示版本、更新说明与许可。
+- 主题的「自动」跟随系统深浅色。
+
+**自动更新（新增）**
+- 打开软件自动检查一次，同时查四个下载源：ModelScope 国内站、ModelScope 国际站、GitHub Releases、Hugging Face；按响应速度依次回退下载。
+- 有新版本弹窗列出本版更新说明，可以选「立即更新」或「稍后再说」；关于页也能手动检查更新、查看更新说明。
+- 「立即更新」会自动下载安装包 → 退出软件（连同窗口和托盘）→ 静默安装 → 装完重新打开。只替换程序文件，歌库、模型和设置（`~/.dsh/dsh-xiaoman-cover`）不会动。
+- DSH 插件端同步：有新版本时提示，并显示这一版更新了什么。
+
+**修复**
+- 歌词时间轴对齐：起点取第一段真正的人声（≥0.2 秒），避开前奏气声；缩放后按缩放后的行重新拟合偏移。《木兰星》30 句句首误差从最大约 9.2 秒降到不超过 0.24 秒。
+- 歌库点「学歌进度」条会直接打开「学歌进度」页，不再跳到默认的「B 站找」；学歌页会记住上次看的标签页。
 
 ## 0.4.0 更新内容（2026-12-14）
 

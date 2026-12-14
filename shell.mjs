@@ -161,7 +161,7 @@ async function pluginCall(path, method = 'GET', body) {
 // 更新源：ModelScope 国内站、ModelScope 国际站（.ai）、GitHub Releases、Hugging Face 四路并行查最新版（缓存 6 小时，force=1 跳过）；
 // 同一版本在几处都有就都记下来，下载时按探测到的响应速度从快到慢逐个试，一个不行换下一个。
 // 更新说明：四处仓库的 CHANGELOG.json 依次取；点「立即更新」后下载安装包、退出、静默装、重启。
-const LOCAL_VERSION = '0.4.0'; // 发版时改这一处
+const LOCAL_VERSION = '0.4.1'; // 发版时改这一处
 const CHANGELOG_URLS = [
   'https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/CHANGELOG.json',
   'https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/CHANGELOG.json',

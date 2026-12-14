@@ -1,6 +1,6 @@
-﻿; 小满的歌 · Windows 安装包
+; 小满的歌 · Windows 安装包
 #define AppName "小满的歌"
-#define AppVer "0.4.0"
+#define AppVer "0.4.1"
 
 [Setup]
 AppId={{8A3F2C1E-5D7B-4E2A-9C6F-1B8D4E7A2C93}
