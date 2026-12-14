@@ -157,6 +157,134 @@ async function pluginCall(path, method = 'GET', body) {
  *   GET  /api/file/<id>       成品 mp3
  *   GET  /api/events          SSE：学歌状态变化主动推送
  */
+// 2026-12-14: 版本检查 + 自动更新。
+// 更新源：ModelScope 国内站、ModelScope 国际站（.ai）、GitHub Releases、Hugging Face 四路并行查最新版（缓存 6 小时，force=1 跳过）；
+// 同一版本在几处都有就都记下来，下载时按探测到的响应速度从快到慢逐个试，一个不行换下一个。
+// 更新说明：四处仓库的 CHANGELOG.json 依次取；点「立即更新」后下载安装包、退出、静默装、重启。
+const LOCAL_VERSION = '0.4.0'; // 发版时改这一处
+const CHANGELOG_URLS = [
+  'https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/CHANGELOG.json',
+  'https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/CHANGELOG.json',
+  'https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/CHANGELOG.json',
+  'https://raw.githubusercontent.com/xiaomanla2026/xiaoman-sing-app/refs/heads/main/CHANGELOG.json',
+];
+let versionCache = null;
+const cmpVer = (a, b) => {
+  const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0); }
+  return 0;
+};
+const versionsOf = (files) => files
+  .map((p) => { const m = String(p).match(/^xiaoman-sing-(\d+\.\d+\.\d+)-setup\.exe$/); return m ? m[1] : null; })
+  .filter(Boolean)
+  .sort(cmpVer);
+
+async function sourceModelScope() {
+  const r = await fetch('https://modelscope.cn/api/v1/models/xiaomanla2026/xiaoman-sing-app/repo/files?Revision=master&Recursive=true', { signal: AbortSignal.timeout(8000) });
+  const j = await r.json();
+  const versions = versionsOf((j && j.Data && j.Data.Files || []).map((f) => String(f.Path || f.Name || '')));
+  if (!versions.length) return [];
+  const v = versions[versions.length - 1];
+  return [{ source: 'ModelScope', version: v, url: `https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-${v}-setup.exe` }];
+}
+async function sourceModelScopeIntl() {
+  const r = await fetch('https://www.modelscope.ai/api/v1/models/xiaomanla2026/xiaoman-sing-app/repo/files?Revision=master&Recursive=true', { signal: AbortSignal.timeout(8000) });
+  const j = await r.json();
+  const versions = versionsOf((j && j.Data && j.Data.Files || []).map((f) => String(f.Path || f.Name || '')));
+  if (!versions.length) return [];
+  const v = versions[versions.length - 1];
+  return [{ source: 'ModelScope 国际站', version: v, url: `https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-${v}-setup.exe` }];
+}
+async function sourceGithub() {
+  const r = await fetch('https://api.github.com/repos/xiaomanla2026/xiaoman-sing-app/releases/latest', { signal: AbortSignal.timeout(8000), headers: { 'user-agent': 'xiaoman-sing-updater', accept: 'application/vnd.github+json' } });
+  const j = await r.json();
+  const out = [];
+  for (const a of (j && j.assets) || []) {
+    const m = String(a.name || '').match(/^xiaoman-sing-(\d+\.\d+\.\d+)-setup\.exe$/);
+    if (m && a.browser_download_url) out.push({ source: 'GitHub', version: m[1], url: String(a.browser_download_url) });
+  }
+  return out;
+}
+async function sourceHuggingFace() {
+  const r = await fetch('https://huggingface.co/api/datasets/mmsljy/xiaoman-sing-app/tree/main?recursive=true', { signal: AbortSignal.timeout(8000) });
+  const j = await r.json();
+  const versions = versionsOf((Array.isArray(j) ? j : []).map((f) => String((f && f.path) || '')));
+  if (!versions.length) return [];
+  const v = versions[versions.length - 1];
+  return [{ source: 'Hugging Face', version: v, url: `https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-${v}-setup.exe` }];
+}
+
+function notesFor(changelog, version) {
+  if (!changelog || !version) return [];
+  const e = changelog[version];
+  if (!e) return [];
+  if (Array.isArray(e)) return e.map(String);
+  if (Array.isArray(e.notes)) return e.notes.map(String);
+  return [];
+}
+async function fetchUpdateNotes(version) {
+  for (const u of CHANGELOG_URLS) {
+    try {
+      const r = await fetch(u, { signal: AbortSignal.timeout(5000) });
+      if (!r.ok) continue;
+      const j = await r.json();
+      const n = notesFor(j, version);
+      if (n.length) return n;
+    } catch { /* 换下一个源 */ }
+  }
+  return [];
+}
+async function checkVersion(force = false) {
+  if (!force && versionCache && Date.now() - versionCache.at < 6 * 3600_000) return versionCache;
+  const local = LOCAL_VERSION;
+  let latest = local;
+  const timed = async (fn) => { const t = Date.now(); const value = await fn(); return { value, ms: Date.now() - t }; };
+  const settled = await Promise.allSettled([timed(sourceModelScope), timed(sourceModelScopeIntl), timed(sourceGithub), timed(sourceHuggingFace)]);
+  const found = [];
+  for (const s of settled) if (s.status === 'fulfilled' && s.value && Array.isArray(s.value.value)) for (const e of s.value.value) found.push({ ...e, ms: s.value.ms });
+  for (const e of found) { if (cmpVer(e.version, latest) > 0) latest = e.version; }
+  const urls = cmpVer(latest, local) > 0
+    ? found.filter((e, i) => e.version === latest && found.findIndex((x) => x.url === e.url) === i).sort((a, b) => a.ms - b.ms)
+    : [];
+  const url = urls.length ? urls[0].url : '';
+  let notes = [];
+  if (url) notes = await fetchUpdateNotes(latest);
+  versionCache = { at: Date.now(), local, latest, url, urls, notes };
+  return versionCache;
+}
+
+// 更新助手：等壳退出 → 关掉软件目录下的窗口/托盘/壳进程 → 静默跑 Inno 安装包 → 装完再启动。
+// 只换程序目录里的文件；歌库/模型/设置在 ~/.dsh/dsh-xiaoman-cover，不在安装目录里。
+const UPDATE_HELPER = String.raw`
+param([int]$ShellPid, [string]$Installer, [string]$AppDir)
+$ErrorActionPreference = 'SilentlyContinue'
+$log = Join-Path $PSScriptRoot 'apply.log'
+function Log([string]$m) { try { Add-Content -LiteralPath $log -Value ("[{0}] {1}" -f (Get-Date -Format o), $m) -Encoding UTF8 } catch {} }
+Log "start pid=$ShellPid installer=$Installer appdir=$AppDir"
+try { Wait-Process -Id $ShellPid -Timeout 30 -ErrorAction SilentlyContinue } catch {}
+Start-Sleep -Milliseconds 600
+for ($i = 0; $i -lt 12; $i++) {
+  $alive = Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($AppDir, [System.StringComparison]::OrdinalIgnoreCase) -and $_.ProcessId -ne $PID }
+  if (-not $alive) { break }
+  foreach ($p in @($alive)) { try { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue } catch {} }
+  Start-Sleep -Milliseconds 500
+}
+Log "app processes stopped"
+$code = -1
+for ($i = 0; $i -lt 5; $i++) {
+  try { $p = Start-Process -FilePath $Installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait; $code = $p.ExitCode } catch { Log ("installer error: " + $_.Exception.Message); $code = -1 }
+  Log "installer attempt $i exit=$code"
+  if ($code -eq 0) { break }
+  Start-Sleep -Seconds 2
+}
+if ($code -eq 0) {
+  $vbs = Join-Path $AppDir '启动.vbs'
+  if (Test-Path -LiteralPath $vbs) { Start-Process -FilePath 'wscript.exe' -ArgumentList ('"' + $vbs + '"') }
+  else { Start-Process -FilePath (Join-Path $AppDir 'xiaoman-sing.exe') }
+  Log "relaunched"
+} else { Log "update failed code=$code" }
+`;
+
 async function handleApi(req, res, path) {
   const send = (status, obj) => {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
@@ -174,6 +302,51 @@ async function handleApi(req, res, path) {
     if (path === '/api/songs') {
       const lb = await pluginCall('library');
       return send(200, { ok: true, songs: lb.data.songs || [] });
+    }
+    if (path === '/api/version') {
+      const force = new URL(req.url, 'http://127.0.0.1').searchParams.get('force') === '1';
+      const v = await checkVersion(force);
+      return send(200, { ok: true, local: v.local, latest: v.latest, update: !!v.url, url: v.url, urls: v.urls || [], notes: v.notes || [], checkedAt: new Date(v.at).toISOString() });
+    }
+    if (path === '/api/version/install' && req.method === 'POST') {
+      if (process.platform !== 'win32') return send(400, { ok: false, error: '自动更新只支持 Windows 安装包' });
+      const v = await checkVersion(true);
+      const cands = (v.urls && v.urls.length) ? v.urls : (v.url ? [{ source: 'ModelScope', version: v.latest, url: v.url }] : []);
+      if (!cands.length) return send(400, { ok: false, error: '现在已经是最新版本' });
+      const fs = await import('node:fs');
+      const os = await import('node:os');
+      const dir = join(os.tmpdir(), 'xiaoman-sing-update');
+      fs.mkdirSync(dir, { recursive: true });
+      const installer = join(dir, `xiaoman-sing-${v.latest}-setup.exe`);
+      let have = false;
+      try { have = fs.statSync(installer).size > 5_000_000; } catch { /* 还没下过 */ }
+      if (!have) {
+        const errs = [];
+        for (const c of cands) {
+          try {
+            const r = await fetch(c.url, { signal: AbortSignal.timeout(120000), headers: { 'user-agent': 'xiaoman-sing-updater' } });
+            if (!r.ok) { errs.push(c.source + ' HTTP ' + r.status); continue; }
+            const buf = Buffer.from(await r.arrayBuffer());
+            if (buf.length < 5_000_000 || buf[0] !== 0x4d || buf[1] !== 0x5a) { errs.push(c.source + ' 文件不完整'); continue; }
+            fs.writeFileSync(installer, buf);
+            have = true;
+            console.log(`[shell] 安装包从 ${c.source} 下好了（${buf.length} 字节）`);
+            break;
+          } catch (e) { errs.push(c.source + ' ' + String((e && e.message) || e)); }
+        }
+        if (!have) return send(502, { ok: false, error: '几个下载源都没下成：' + errs.join('；') });
+      }
+      const helper = join(dir, 'apply-update.ps1');
+      fs.writeFileSync(helper, '\ufeff' + UPDATE_HELPER, 'utf8');
+      try {
+        spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', helper, '-ShellPid', String(process.pid), '-Installer', installer, '-AppDir', HERE], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+      } catch (e) {
+        return send(500, { ok: false, error: '启动更新程序失败：' + String((e && e.message) || e) });
+      }
+      console.log(`[shell] 开始更新到 ${v.latest}，安装包 ${installer}，马上退出`);
+      send(200, { ok: true, latest: v.latest });
+      setTimeout(() => process.exit(0), 1200);
+      return;
     }
     if (path === '/api/sing' && req.method === 'POST') {
       const raw = await readBody(req);
@@ -262,6 +435,17 @@ async function handleApi(req, res, path) {
       const route = routes.find((r) => r.path === '/api/dsh-xiaoman-cover/audio' && (r.methods || []).includes('GET'));
       if (!route) return send(500, { ok: false, error: '插件没有 audio 路由' });
       const resp = await route.fetch(new Request(`http://127.0.0.1:${PORT}/api/dsh-xiaoman-cover/audio?id=${encodeURIComponent(legacy[1])}`));
+      // 2026-12-13: 客户端（AstrBot/Coopanion/QQ）发歌要 mp3；歌库无损成品是 flac，这里统一转码
+      const ctype = resp.headers.get('content-type') || '';
+      if (ctype.includes('flac') || ctype.includes('wav')) {
+        const ff = spawn('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-f', 'mp3', '-b:a', '320k', 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'] });
+        res.writeHead(200, { 'content-type': 'audio/mpeg' });
+        ff.stdout.pipe(res);
+        const rd = resp.body.getReader();
+        (async () => { while (true) { const { done, value } = await rd.read(); if (done) break; ff.stdin.write(value); } ff.stdin.end(); })().catch(() => ff.stdin.end());
+        await new Promise((ok) => ff.on('close', ok));
+        return;
+      }
       res.writeHead(resp.status, { 'content-type': 'audio/mpeg' });
       const reader = resp.body.getReader();
       while (true) { const { done, value } = await reader.read(); if (done) break; res.write(value); }
@@ -273,6 +457,17 @@ async function handleApi(req, res, path) {
       const route = routes.find((r) => r.path === '/api/dsh-xiaoman-cover/audio' && (r.methods || []).includes('GET'));
       if (!route) return send(500, { ok: false, error: '插件没有 audio 路由' });
       const resp = await route.fetch(new Request(`http://127.0.0.1:${PORT}/api/dsh-xiaoman-cover/audio?id=${encodeURIComponent(m2[1])}`));
+      // 2026-12-13: 客户端（AstrBot/Coopanion/QQ）发歌要 mp3；歌库无损成品是 flac，这里统一转码
+      const ctype2 = resp.headers.get('content-type') || '';
+      if (ctype2.includes('flac') || ctype2.includes('wav')) {
+        const ff2 = spawn('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-f', 'mp3', '-b:a', '320k', 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'] });
+        res.writeHead(200, { 'content-type': 'audio/mpeg' });
+        ff2.stdout.pipe(res);
+        const rd2 = resp.body.getReader();
+        (async () => { while (true) { const { done, value } = await rd2.read(); if (done) break; ff2.stdin.write(value); } ff2.stdin.end(); })().catch(() => ff2.stdin.end());
+        await new Promise((ok) => ff2.on('close', ok));
+        return;
+      }
       res.writeHead(resp.status, { 'content-type': 'audio/mpeg' });
       const reader = resp.body.getReader();
       while (true) {
@@ -398,7 +593,7 @@ function appWindowExists() {
 }
 
 function openWindow() {
-  const url = `http://127.0.0.1:${PORT}/ui/app/`;
+  const url = `http://127.0.0.1:${PORT}/ui/app/?v=${Date.now()}`;   // 2026-12-13: 每次开窗口带时间戳，破 WebView2 对 index.html 的缓存（否则改完前端不生效）
   try {
     if (process.platform === 'linux') {
       const b = findBrowser();

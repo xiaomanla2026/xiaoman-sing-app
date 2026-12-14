@@ -72,7 +72,6 @@ export function NowPlaying({ onBack, theme, pref, onTheme, onEdit }: { onBack: (
       <div className="xm-scene" style={bg ? { backgroundImage: `url(${bg})` } : undefined} />
       <div className="xm-now-top">
         <button className="xm-btn xm-btn-sm" onClick={onBack}>← 歌库</button>
-        <button className="xm-btn xm-btn-sm" onClick={onTheme} title="跟随 DSH / 白天 / 雨夜，点一下切一档">{pref === 'auto' ? '🕒 跟随 DSH' : pref === 'day' ? '☀ 白天' : '🌙 雨夜'}</button>
         {cur ? <button className="xm-btn xm-btn-sm" onClick={() => onEdit(cur.id)} title="修音">🎚 修音</button> : null}
         <div className="xm-now-song">
           <b>{cur?.title ?? '还没在放歌'}</b>

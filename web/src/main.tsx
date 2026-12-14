@@ -41,24 +41,29 @@ function menuItem(label: string, onClick: () => void) {
 function hideMenu() { menu.style.display = 'none'; }
 
 window.addEventListener('contextmenu', (e) => {
+  const t = e.target as HTMLElement;
+  // 输入框/可编辑区：放给浏览器原生菜单（剪切/复制/粘贴）
+  if (t.closest?.('input, textarea, [contenteditable="true"], [contenteditable=""]')) return;
+  // 组件自己认领了右键（学歌进度 / 歌库卡片）：不弹全局菜单；属性 + 类名双保险
+  const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+  const claim = path.some((n) => {
+    const el = n as HTMLElement;
+    return !!el && typeof el.matches === 'function' && (el.dataset?.xmMenu !== undefined || el.matches('.xm-card, .xm-job'));
+  }) || !!t.closest?.('[data-xm-menu], .xm-card, .xm-job');
+  if (claim) return;
   e.preventDefault();
   menu.innerHTML = '';
   menu.appendChild(menuItem('刷新页面', () => location.reload()));
   menu.appendChild(menuItem('回到顶部', () => {
-    // 界面内容在 ui2 自己的滚动容器里，window 不一定能滚——把所有能滚的容器都滚回顶部
+    // 界面内容在 ui2 自己的滚动容器里（.xm-lib 等）；直接归零，不用 smooth（WebView2 里 smooth 不保证生效）
     const scrollables = [...document.querySelectorAll('*')].filter((el) => {
       const st = getComputedStyle(el as HTMLElement);
-      return el.scrollHeight > el.clientHeight + 20 && /auto|scroll|overlay/.test(st.overflowY);
+      return (el as HTMLElement).scrollHeight > (el as HTMLElement).clientHeight + 20 && /auto|scroll|overlay/.test(st.overflowY);
     });
-    scrollables.forEach((el) => {
-      try { el.scrollTo({ top: 0, behavior: 'smooth' }); } catch { (el as HTMLElement).scrollTop = 0; }
-    });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }));
-  menu.appendChild(menuItem('打开设置', () => {
-    const btn = [...document.querySelectorAll('button')].find(b => /^设置$/.test((b.textContent || '').trim()))
-      || [...document.querySelectorAll('button')].find(b => /设置|训练/.test(b.textContent || ''));
-    if (btn) (btn as HTMLElement).click();
+    scrollables.forEach((el) => { try { (el as HTMLElement).scrollTop = 0; } catch { /* ignore */ } });
+    document.scrollingElement?.scrollTo({ top: 0 });
+    try { document.documentElement.scrollTop = 0; document.body.scrollTop = 0; } catch { /* ignore */ }
+    window.scrollTo(0, 0);
   }));
   menu.style.display = 'block';
   const x = Math.min(e.clientX, window.innerWidth - 150);

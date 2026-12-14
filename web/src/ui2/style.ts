@@ -30,9 +30,9 @@ export const CSS = `
   --ink-3: rgba(222, 234, 255, .4);
   --sky: #7cc4ff;
   --sky-2: #a8e0ff;
-  --accent: #3a4aa0;
-  --accent-2: #5666c4;
-  --accent-glow: rgba(58, 74, 160, .55);
+  --accent: #4a5f9e;
+  --accent-2: #5f74b8;
+  --accent-glow: rgba(74, 95, 158, .55);
   --glass: rgba(255, 255, 255, .07);
   --line: rgba(160, 200, 255, .16);
   background: #0b1226;
@@ -43,6 +43,9 @@ export const CSS = `
 .xm-view-library .xm-bg { filter: blur(26px) saturate(.92) brightness(.92); transform: scale(1.1); background-position: 100% 34%; }
 .xm-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(246,250,255,.10) 0%, rgba(246,250,255,0) 42%, rgba(238,246,255,.42) 100%); }
 .xm-night .xm-bg { background-color: #0b1226; }
+/* 深色主题下原生下拉/输入框的 option 别发白 */
+.xm-night select, .xm-night input, .xm-night textarea { color-scheme: dark; }
+.xm-night option { background: #1a2340; color: #e9f1ff; }
 .xm-night .xm-bg::after { background: linear-gradient(180deg, rgba(6,10,26,.12) 0%, rgba(6,10,26,0) 40%, rgba(6,10,26,.58) 100%); }
 
 /* 页面堆叠 */
@@ -55,16 +58,25 @@ export const CSS = `
 .xm-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: 36px; padding: 0 16px; border-radius: 999px;
-  color: var(--ink); background: var(--glass); box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink); background: color-mix(in srgb, var(--accent) 20%, var(--glass));
+  border: 1.5px solid var(--accent); box-sizing: border-box;
   backdrop-filter: blur(10px); font-size: 13px; font-weight: 600; white-space: nowrap;
   transition: background .2s var(--ease), transform .2s var(--ease);
 }
-.xm-btn:hover { background: color-mix(in srgb, var(--glass) 70%, var(--sky) 12%); }
+.xm-btn:hover { background: color-mix(in srgb, var(--accent) 30%, var(--glass)); }
 .xm-btn:active { transform: scale(.97); }
 .xm-btn-primary { color: #fff; background: var(--accent); box-shadow: 0 8px 18px -12px var(--accent-glow); }
 .xm-btn-sm { height: 30px; padding: 0 12px; font-size: 12px; }
 .xm-btn-ghost { background: transparent; box-shadow: none; }
 .xm-btn-ghost:hover { background: color-mix(in srgb, var(--glass) 60%, transparent); }
+/* 收起/展开这类文字按钮也用主题色，别用灰色说明字 */
+.xm-toggle {
+  color: var(--ink); font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; height: 26px; padding: 0 12px; border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, var(--glass));
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.xm-toggle:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 
 /* 输入 */
 .xm-input {
@@ -353,6 +365,10 @@ export const CSS = `
 .xm-drop { display: block; margin-top: 10px; padding: 16px; border-radius: 14px; border: 1.5px dashed var(--line); text-align: center; font-size: 12px; color: var(--ink-2); cursor: pointer; }
 .xm-drop:hover { border-color: var(--sky); color: var(--sky); }
 .xm-drop input { display: none; }
+/* 货架按用途分组 */
+.xm-model-group { margin-bottom: 16px; }
+.xm-model-group-h { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 8px; }
+.xm-model-group-h b { font-size: 13px; color: var(--ink); font-weight: 700; }
 .xm-models { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .xm-model { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); }
 .xm-model-text { flex: 1; min-width: 0; }
@@ -466,6 +482,52 @@ export const CSS = `
   backdrop-filter: blur(12px);
 }
 .xm-hero-btn.ghost:hover { background: var(--glass); filter: brightness(1.08); }
+/* ── 右键菜单（歌库 / 学歌进度共用，紧凑版） ── */
+.xm-ctxmenu { position: fixed; z-index: 41; min-width: 156px; padding: 4px; border-radius: 11px; background: rgba(24, 28, 42, .96); border: 1px solid rgba(255,255,255,.09); box-shadow: 0 12px 32px rgba(0,0,0,.42), 0 2px 8px rgba(0,0,0,.3); backdrop-filter: blur(14px); }
+.xm-ctxmenu button { display: flex; align-items: center; gap: 7px; width: 100%; padding: 6px 9px; border: 0; border-radius: 7px; background: transparent; color: #dfe5ef; font: inherit; font-size: 12.5px; line-height: 1.35; text-align: left; cursor: pointer; white-space: nowrap; }
+.xm-ctxmenu button:hover { background: rgba(255,255,255,.08); }
+.xm-ctxmenu button:active { background: rgba(255,255,255,.13); }
+.xm-ctxmenu button.is-danger { color: #ff8f8f; }
+.xm-ctxmenu button.is-danger:hover { background: rgba(255,90,90,.14); }
+.xm-ctxmenu .xm-ctx-ico { width: 15px; flex: none; text-align: center; font-size: 12px; opacity: .85; }
+.xm-ctxmenu .xm-ctx-sep { height: 1px; margin: 3px 5px; background: rgba(255,255,255,.07); }
+/* 右键菜单里的就地确认（跟菜单同一个框，不再弹浏览器 confirm） */
+.xm-ctx-confirm { padding: 8px 10px 6px; max-width: 250px; }
+.xm-ctx-warn { font-size: 12.5px; line-height: 1.55; color: #ffd9a8; margin-bottom: 8px; white-space: normal; }
+.xm-ctx-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.xm-ctx-actions button { display: inline-flex; width: auto; padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); color: #e8ecf3; font-size: 12px; cursor: pointer; }
+.xm-ctx-actions button:hover { background: rgba(255,255,255,.12); }
+.xm-ctx-actions .xm-ctx-ok { background: rgba(120,150,255,.25); border-color: rgba(130,160,255,.5); }
+.xm-ctx-actions .xm-ctx-ok:hover { background: rgba(120,150,255,.35); }
+/* 训练底模选择：7 个结构包，像货架一样列出来 */
+.xm-pretrain { margin-top: 4px; }
+.xm-packs { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.xm-pack { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.02); cursor: pointer; transition: border-color .15s, background .15s; }
+.xm-pack:hover { border-color: rgba(255,255,255,.2); }
+.xm-pack.is-on { border-color: rgba(130,160,255,.65); background: rgba(120,150,255,.1); }
+.xm-pack-t { flex: 1; font-size: 12.5px; line-height: 1.5; }
+.xm-pack-s { font-size: 11px; opacity: .55; flex: none; }
+.xm-pack-dl { margin: 2px 0; padding: 2px 10px; font-size: 11px; }
+
+/* 2026-12-14 分页框架：顶部导航 + 整页内容 */
+.xm-app-nav { position: absolute; top: 0; left: 0; right: 0; height: 52px; z-index: 40; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 16px; background: color-mix(in srgb, var(--bg) 68%, transparent); backdrop-filter: blur(18px); box-shadow: inset 0 -1px 0 var(--line); }
+.xm-app-nav .xm-nav-btn { padding: 7px 16px; border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--ink-2); transition: color .15s, background .15s, box-shadow .15s; }
+.xm-app-nav .xm-nav-btn:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.xm-app-nav .xm-nav-btn.is-on { color: var(--ink); background: var(--glass); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.xm-app-nav .xm-nav-theme { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 12px; }
+.xm-view-library .xm-views, .xm-view-now .xm-views { top: 52px; }
+.xm-page { position: absolute; inset: 52px 0 0 0; overflow-y: auto; z-index: 25; }
+.xm-page-inner { max-width: 920px; margin: 18px auto; padding: 22px 24px 60px; border-radius: 22px; background: rgba(255,255,255,.62); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px var(--line), 0 40px 90px -50px rgba(0,0,0,.55); }
+.xm-night .xm-page-inner { background: rgba(10,18,40,.66); box-shadow: inset 0 0 0 1px var(--line), 0 40px 90px -50px rgba(0,0,0,.65); }
+.xm-view-page .xm-bg { filter: brightness(.6) saturate(1.06); transform: none; }
+.xm-page-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+.xm-page-title { font-size: 22px; font-weight: 900; letter-spacing: .02em; }
+.xm-overlay.is-embedded { position: relative; display: block; pointer-events: auto; padding: 18px 20px 70px; }
+.xm-overlay.is-embedded .xm-scrim { display: none; }
+.xm-overlay.is-embedded .xm-drawer { position: relative; width: 100%; max-width: 920px; margin: 0 auto; max-height: none; height: auto; min-height: 0; border-radius: 22px; background: rgba(255,255,255,.62); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px var(--line), 0 40px 90px -50px rgba(0,0,0,.55); padding: 22px 24px 60px; }
+.xm-night .xm-overlay.is-embedded .xm-drawer { background: rgba(10,18,40,.66); box-shadow: inset 0 0 0 1px var(--line), 0 40px 90px -50px rgba(0,0,0,.65); }
+.xm-overlay.is-embedded .xm-drawer-head { position: sticky; top: 0; z-index: 2; }
+
 `;
 
 export const TOOLCARD_CSS = `
@@ -484,13 +546,5 @@ export const TOOLCARD_CSS = `
   color: #fff; background: #3f7fe0; }
 .xm-toolcard-go:hover { background: #336fce; }
 .xm-toolcard-dots::after { content: '…'; animation: sl-dots 1.2s steps(3) infinite; display: inline-block; width: 1em; overflow: hidden; vertical-align: bottom; }
-/* 训练底模选择：7 个结构包，像货架一样列出来 */
-.xm-pretrain { margin-top: 4px; }
-.xm-packs { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
-.xm-pack { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.02); cursor: pointer; transition: border-color .15s, background .15s; }
-.xm-pack:hover { border-color: rgba(255,255,255,.2); }
-.xm-pack.is-on { border-color: rgba(130,160,255,.65); background: rgba(120,150,255,.1); }
-.xm-pack-t { flex: 1; font-size: 12.5px; line-height: 1.5; }
-.xm-pack-s { font-size: 11px; opacity: .55; flex: none; }
-.xm-pack-dl { margin: 2px 0; padding: 2px 10px; font-size: 11px; }
+
 `;

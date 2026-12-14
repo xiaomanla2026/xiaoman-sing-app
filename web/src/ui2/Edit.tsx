@@ -71,7 +71,7 @@ const clock = (sec: number) => {
   return m + ':' + String(s).padStart(2, '0');
 };
 
-export function EditSheet({ id, onClose }: { id: string; onClose: () => void }) {
+export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () => void; embedded?: boolean }) {
   const [d, setD] = useState<EditData | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [ops, setOps] = useState<EditOp[]>([]);
@@ -160,7 +160,7 @@ export function EditSheet({ id, onClose }: { id: string; onClose: () => void }) 
   };
 
   return (
-    <div className="xm-overlay">
+    <div className={'xm-overlay' + (embedded ? ' is-embedded' : '')}>
       <div className="xm-scrim" onClick={onClose} />
       <div className="xm-drawer xm-edit">
         <div className="xm-drawer-head">

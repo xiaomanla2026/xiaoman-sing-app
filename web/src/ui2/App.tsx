@@ -1,5 +1,7 @@
 /**
- * 新框架入口（ui2）：歌库 ⇄ 播放页两页，共用一个背景场景图（库页模糊、播放页清晰）。
+ * 新框架入口（ui2）：歌库 / 播放 / 学歌 / 模型 / 训练 / 设置 / 关于 分页。
+ * 2026-12-14：把原来的抽屉（学歌设置、训练、修音）改成顶部导航分页；
+ * 货架和版本信息独立成「模型」「关于」两页。
  * 不依赖旧 ui/ 的 App、样式或组件；只复用 engine（播放状态）和 api（后端接口）。
  */
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
@@ -14,6 +16,8 @@ import { LearnSheet, type LearnTab } from './Learn';
 import { StudioSheet } from './Studio';
 import { TrainSheet } from './TrainSheet';
 import { EditSheet } from './Edit';
+import { ModelsPage, AboutPage, UpdateDialog } from './Pages';
+import { checkUpdate, type UpdateInfo } from './updates';
 
 function Toast() {
   const engine = getEngine();
@@ -32,8 +36,8 @@ function TourCard({ onClose }: { onClose: (telemetry?: boolean) => void }) {
 
         <div className="xm-tour-sec">三步跑起来</div>
         <ol className="xm-tour-list">
-          <li>「学歌设置 → 一键准备」装环境和模型，几百 MB 到几十 GB，慢慢下，别关窗口。</li>
-          <li>「+ 学一首」，给歌名或本地文件，等它学，一首大约 7–10 分钟。</li>
+          <li>「设置 → 一键准备」装环境和模型（推荐配方约 913 MB 环境 + 1.8 GB 模型），慢慢下，别关窗口。</li>
+          <li>「学歌」给歌名或本地文件，等它学，一首大约 7–10 分钟。</li>
           <li>学会了在歌库点开就听；要调哪里，播放页右上角有「修音」。</li>
         </ol>
 
@@ -74,41 +78,46 @@ function TourCard({ onClose }: { onClose: (telemetry?: boolean) => void }) {
   );
 }
 
+type Nav = 'library' | 'now' | 'learn' | 'models' | 'train' | 'settings' | 'about' | 'edit';
+const NAV_ITEMS: Array<{ id: 'library' | 'learn' | 'models' | 'train' | 'settings' | 'about'; label: string }> = [
+  { id: 'library', label: '歌库' },
+  { id: 'learn', label: '学歌' },
+  { id: 'models', label: '模型' },
+  { id: 'train', label: '训练' },
+  { id: 'settings', label: '设置' },
+  { id: 'about', label: '关于' },
+];
+
 export function App2() {
   const engine = getEngine();
   const s = useSyncExternalStore(engine.subscribe, engine.getState);
   const [theme, pref, cycle] = useTheme();
-  // 默认进歌库：点开插件先看到自己的歌，而不是上次那首的播放页
-  // 记住上次停在哪个页面：切会话/重开回来还是那页，不强行回到歌库
-  const [view, setView] = useState<'library' | 'now'>(() => {
-    try { return localStorage.getItem('dsh-xiaoman-cover.view') === 'now' ? 'now' : 'library'; } catch { return 'library'; }
+  // 记住上次停在哪个页面：切会话/重开回来还是那页
+  const [nav, setNav] = useState<Nav>(() => {
+    try {
+      const v = localStorage.getItem('dsh-xiaoman-cover.nav');
+      return (v === 'now' || v === 'learn' || v === 'models' || v === 'train' || v === 'settings' || v === 'about') ? v : 'library';
+    } catch { return 'library'; }
   });
   useEffect(() => {
-    try { localStorage.setItem('dsh-xiaoman-cover.view', view); } catch { /* 存不了就按歌库 */ }
-  }, [view]);
-  const [learnOpen, setLearnOpen] = useState<LearnTab | null>(null);
-  // 关掉插件时设置页开着的话，下次打开还回到设置页；没开过就按歌库来
-  const [studioOpen, setStudioOpen] = useState(() => {
-    try { return localStorage.getItem('dsh-xiaoman-cover.studio') === '1'; } catch { return false; }
-  });
-  // 训练音色模型单独一页（不进设置里找）；切会话回来也保持开着
-  const [trainOpen, setTrainOpen] = useState(() => {
-    try { return localStorage.getItem('dsh-xiaoman-cover.train') === '1'; } catch { return false; }
-  });
+    try { localStorage.setItem('dsh-xiaoman-cover.nav', nav); } catch { /* 存不了就按歌库 */ }
+  }, [nav]);
   const [editId, setEditId] = useState<string | null>(null);
   const [bg, setBg] = useState<string | null>(null);
   const [tour, setTour] = useState(false);
   const [needSetup, setNeedSetup] = useState(false);
   const [tourChecked, setTourChecked] = useState(false);
-
-  useEffect(() => {
-    try { localStorage.setItem('dsh-xiaoman-cover.studio', studioOpen ? '1' : '0'); } catch { /* 存不了就每次按歌库来 */ }
-  }, [studioOpen]);
-  useEffect(() => {
-    try { localStorage.setItem('dsh-xiaoman-cover.train', trainOpen ? '1' : '0'); } catch { /* 同上 */ }
-  }, [trainOpen]);
+  const [upd, setUpd] = useState<UpdateInfo | null>(null);
+  const [learnTab, setLearnTab] = useState<LearnTab>('bili');
 
   useEffect(() => { void engine.refresh(); engine.startJobs(); }, [engine]);
+
+  // 打开就自动查一次更新；有新版本弹提示（可以看这版改了什么，自己选立即更新还是稍后）
+  useEffect(() => {
+    let alive = true;
+    void checkUpdate(false).then((u) => { if (alive && u && u.update) setUpd(u); });
+    return () => { alive = false; };
+  }, []);
 
   // 第一次安装：读一次设置里的 tourSeen，没看过就弹引导；看过之后永不再弹
   useEffect(() => {
@@ -118,7 +127,7 @@ export function App2() {
         if (!r) return;
         if (r.ready === false) setNeedSetup(true);
         if (r.tourSeen === false) setTour(true);
-        else if (r.ready === false) setStudioOpen(true);
+        else if (r.ready === false) setNav('settings');
       })
       .catch(() => {})
       .finally(() => setTourChecked(true));
@@ -129,45 +138,58 @@ export function App2() {
   }, [theme]);
 
   useEffect(() => {
-    // 不再自动跳播放页：歌库点歌时 Library 自己会切过去
-  }, [s.current?.id, s.playing]);
-
-  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
       if (e.code === 'Space') { e.preventDefault(); engine.toggle(); }
-      else if (e.code === 'ArrowRight' && view === 'now') engine.seek(engine.time + 5);
-      else if (e.code === 'ArrowLeft' && view === 'now') engine.seek(engine.time - 5);
-      else if (e.code === 'Escape' && view === 'now') setView('library');
+      else if (e.code === 'ArrowRight' && nav === 'now') engine.seek(engine.time + 5);
+      else if (e.code === 'ArrowLeft' && nav === 'now') engine.seek(engine.time - 5);
+      else if (e.code === 'Escape' && (nav === 'now' || nav === 'edit')) setNav('library');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [engine, view]);
+  }, [engine, nav]);
 
+  const inShell = nav === 'library' || nav === 'now';
+  const rootView = nav === 'now' ? 'now' : nav === 'library' ? 'library' : 'page';
   return (
-    <div className={`xm-root xm-view-${view} xm-${theme === 'night' ? 'night' : 'day'}`}>
+    <div className={`xm-root xm-view-${rootView} xm-${theme === 'night' ? 'night' : 'day'}`}>
       <style data-ui="dsh-xiaoman-cover/ui2">{CSS}</style>
       <div className="xm-bg" aria-hidden style={bg ? { backgroundImage: `url(${bg})` } : undefined} />
-      <div className="xm-views">
-        <div className="xm-pane xm-pane-lib" aria-hidden={view !== 'library'}>
-          <Library heroImage={bg} pref={pref} onTheme={cycle} onOpenNow={() => setView('now')} onOpenLearn={(t) => setLearnOpen(t)} onOpenStudio={() => { setTrainOpen(false); setStudioOpen(true); }} onOpenTrain={() => { setStudioOpen(false); setTrainOpen(true); }} />
+      <nav className="xm-app-nav" aria-label="主导航">
+        {NAV_ITEMS.map((it) => (
+          <button
+            key={it.id}
+            className={'xm-nav-btn' + ((nav === it.id || (it.id === 'library' && nav === 'now')) ? ' is-on' : '')}
+            onClick={() => setNav(it.id)}
+          >{it.label}</button>
+        ))}
+        <button className="xm-nav-btn xm-nav-theme" onClick={cycle} title="跟随系统 / 白天 / 雨夜，点一下切一档">{pref === 'auto' ? '🕒 跟随系统' : pref === 'day' ? '☀ 白天' : '🌙 雨夜'}</button>
+      </nav>
+      {inShell ? (
+        <div className="xm-views">
+          <div className="xm-pane xm-pane-lib" aria-hidden={nav !== 'library'}>
+            <Library heroImage={bg} pref={pref} onTheme={cycle} onOpenNow={() => setNav('now')} onOpenLearn={(t: LearnTab) => { setLearnTab(t); setNav('learn'); }} onOpenTrain={() => setNav('train')} />
+          </div>
+          <div className="xm-pane xm-pane-now" aria-hidden={nav !== 'now'}>
+            <NowPlaying onBack={() => setNav('library')} theme={theme} pref={pref} onTheme={cycle} onEdit={(id) => { setEditId(id); setNav('edit'); }} />
+          </div>
         </div>
-        <div className="xm-pane xm-pane-now" aria-hidden={view !== 'now'}>
-          <NowPlaying onBack={() => setView('library')} theme={theme} pref={pref} onTheme={cycle} onEdit={(id) => setEditId(id)} />
-        </div>
-      </div>
-      {view === 'library' ? <MiniBar onOpen={() => setView('now')} /> : null}
-      {learnOpen ? <LearnSheet initialTab={learnOpen} onClose={() => setLearnOpen(null)} /> : null}
-      {studioOpen ? <StudioSheet focus={null} onClose={() => setStudioOpen(false)} /> : null}
-      {trainOpen ? <TrainSheet onClose={() => setTrainOpen(false)} /> : null}
-      {editId ? <EditSheet id={editId} onClose={() => setEditId(null)} /> : null}
+      ) : null}
+      {nav === 'library' ? <MiniBar onOpen={() => setNav('now')} /> : null}
+      {nav === 'learn' ? <div className="xm-page"><LearnSheet embedded initialTab={learnTab} onTabChange={setLearnTab} onClose={() => setNav('library')} /></div> : null}
+      {nav === 'models' ? <div className="xm-page"><ModelsPage onClose={() => setNav('library')} /></div> : null}
+      {nav === 'train' ? <div className="xm-page"><TrainSheet embedded onClose={() => setNav('library')} /></div> : null}
+      {nav === 'settings' ? <div className="xm-page"><StudioSheet embedded onClose={() => setNav('library')} /></div> : null}
+      {nav === 'about' ? <div className="xm-page"><AboutPage /></div> : null}
+      {nav === 'edit' && editId ? <div className="xm-page"><EditSheet id={editId} embedded onClose={() => { setEditId(null); setNav('now'); }} /></div> : null}
       <Toast />
+      {upd ? <UpdateDialog info={upd} onClose={() => setUpd(null)} /> : null}
       {tour ? <TourCard onClose={(telemetry) => {
         setTour(false);
         void fetch('/api/dsh-xiaoman-cover/tour', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
         if (telemetry !== undefined) void fetch('/api/dsh-xiaoman-cover/telemetry', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: telemetry, asked: true }) }).catch(() => {});
-        if (needSetup) setStudioOpen(true);
+        if (needSetup) setNav('settings');
       }} /> : null}
     </div>
   );

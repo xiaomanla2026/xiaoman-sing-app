@@ -164,7 +164,7 @@ class Engine {
     this.set({ queue, index: at });
   }
 
-  async learn(req: { bvid?: string; file?: string; page?: number; title: string; artist?: string }): Promise<void> {
+  async learn(req: { bvid?: string; file?: string; page?: number; title: string; artist?: string; relearn?: boolean }): Promise<void> {
     try {
       await api.learn({ ...req, autoplay: true });
       this.notify(`开始学《${req.title}》`);
@@ -212,6 +212,12 @@ class Engine {
 
   async cancelJob(id: string): Promise<void> {
     await api.cancel(id).catch(() => {});
+    void this.pollJobs();
+  }
+
+  /** 学歌进度右键「删除」：只删已完成/失败/取消的记录 */
+  async removeJob(id: string): Promise<void> {
+    await api.removeJob(id).catch(() => {});
     void this.pollJobs();
   }
 

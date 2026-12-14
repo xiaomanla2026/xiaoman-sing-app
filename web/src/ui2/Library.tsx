@@ -9,16 +9,35 @@ import type { ThemePref } from './theme';
 
 type Sort = 'recent' | 'name';
 
-export function Library({ heroImage, onOpenNow, onOpenLearn, onOpenStudio, onOpenTrain, pref, onTheme }: { heroImage: string | null; onOpenNow: () => void; onOpenLearn: (tab: 'bili' | 'local' | 'jobs') => void; onOpenStudio: () => void; onOpenTrain: () => void; pref: ThemePref; onTheme: () => void }) {
+export function Library({ heroImage, onOpenNow, onOpenLearn, onOpenTrain, pref, onTheme }: { heroImage: string | null; onOpenNow: () => void; onOpenLearn: (tab: 'bili' | 'local' | 'jobs') => void; onOpenTrain: () => void; pref: ThemePref; onTheme: () => void }) {
   const engine = getEngine();
   const st = useSyncExternalStore(engine.subscribe, engine.getState);
   const [songs, setSongs] = useState<SongSummary[] | null>(null);
   const [sort, setSort] = useState<Sort>('recent');
   const [q, setQ] = useState('');
   const [err, setErr] = useState<string | null>(null);
+  // 操作成功的轻提示：几秒后自己消失，不像错误横幅那样一直挂着
+  const [okMsg, setOkMsg] = useState('');
+  const flash = (text: string) => {
+    setOkMsg(text);
+    window.setTimeout(() => setOkMsg((m) => (m === text ? '' : m)), 4000);
+  };
   const [redoId, setRedoId] = useState<string | null>(null);
   // 正在学/重学的歌：从 job 状态拿，刷新页面、别处开的任务也能看到（不然按钮照样能点）
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
+  // 歌库封面右键：重唱 / 删除 / 去歌曲目录
+  const [menu, setMenu] = useState<{ s: SongSummary; x: number; y: number; confirm?: 'relearn' | 'slim' } | null>(null);
+  // 点别处关菜单：不用全屏遮罩——遮罩会挡住右键，右键落到遮罩上时会弹出全局菜单
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: MouseEvent) => {
+      const t = e.target as Element | null;
+      if (t && t.closest?.('.xm-ctxmenu')) return;
+      setMenu(null);
+    };
+    window.addEventListener('mousedown', close, true);
+    return () => window.removeEventListener('mousedown', close, true);
+  }, [menu]);
 
   const load = () => {
     api.library().then(setSongs).catch((e) => setErr(String(e?.message ?? e)));
@@ -66,12 +85,24 @@ export function Library({ heroImage, onOpenNow, onOpenLearn, onOpenStudio, onOpe
   };
 
   const del = async (s: SongSummary) => {
-    if (!window.confirm(`从歌库删掉《${s.title}》？\n（只删这个歌库里的副本，不动你电脑上的原文件）`)) return;
+    // 右键「删除整首歌曲」：直接删整个目录，不再弹确认（2026-12-12 用户要求）
     try {
       await api.songDelete(s.id);
+      setErr(null);
       setSongs((prev) => (prev ? prev.filter((x) => x.id !== s.id) : prev));
     } catch (e) {
       setErr(`删不掉：${String((e as Error)?.message ?? e)}`);
+    }
+  };
+
+  // 右键「只保留歌曲/歌词/封面」：删掉 edit 分轨、recipe、中间产物，成品和原曲都还在（确认放在右键菜单里就地做）
+  const slim = async (s: SongSummary) => {
+    try {
+      await api.songSlim(s.id);
+      setErr(null);
+      flash(`已瘦身《${s.title}》：只保留歌曲、歌词和封面`);
+    } catch (e) {
+      setErr(`瘦身失败：${String((e as Error)?.message ?? e)}`);
     }
   };
 
@@ -147,10 +178,10 @@ export function Library({ heroImage, onOpenNow, onOpenLearn, onOpenStudio, onOpe
           <option value="name">按歌名</option>
         </select>
         <button className={'xm-btn xm-btn-sm xm-btn-primary' + (songs && songs.length === 0 ? ' xm-learn-hint' : '')} onClick={() => onOpenLearn('bili')}>＋ 学一首</button>
-        <button className="xm-btn xm-btn-sm" onClick={() => onOpenStudio()}>设置</button>
       </div>
 
       {err ? <div className="xm-warn is-bad" style={{ margin: '0 26px 12px' }}>{err}</div> : null}
+      {okMsg ? <div className="xm-warn" style={{ margin: '0 26px 12px' }}>{okMsg}</div> : null}
 
       {songs === null ? (
         <div className="xm-empty">正在读歌库…</div>
@@ -165,8 +196,9 @@ export function Library({ heroImage, onOpenNow, onOpenLearn, onOpenStudio, onOpe
       ) : (
         <div className="xm-grid">
           {shown.map((s) => (
-            <div key={s.id} className="xm-card">
-              <button className="xm-card-cover" style={{ backgroundImage: `url(${api.coverUrl(s.id)})` }} onClick={() => play(s.id)} title={s.title}>
+            <div key={s.id} className="xm-card" data-xm-menu="song"
+              onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ s, x: e.clientX, y: e.clientY }); }}>
+              <button className="xm-card-cover" data-xm-menu="song" style={{ backgroundImage: `url(${api.coverUrl(s.id)})` }} onClick={() => play(s.id)} title={s.title}>
                 {s.kind === 'original' ? <span className="xm-card-tag">原唱</span> : null}
                 <span className="xm-play">▶</span>
               </button>
@@ -178,6 +210,37 @@ export function Library({ heroImage, onOpenNow, onOpenLearn, onOpenStudio, onOpe
           ))}
         </div>
       )}
+
+      {menu ? (
+        <>
+          <div className="xm-ctxmenu" data-xm-menu="ctx" style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 170) }}>
+            {menu.confirm ? (
+              <div className="xm-ctx-confirm">
+                <div className="xm-ctx-warn">
+                  {menu.confirm === 'relearn'
+                    ? `重唱《${menu.s.title}》会用新版本覆盖现在这版。`
+                    : `只保留《${menu.s.title}》的歌曲、歌词和封面，会删掉修音用的 edit 分轨。`}
+                </div>
+                <div className="xm-ctx-actions">
+                  <button onClick={() => setMenu({ ...menu, confirm: undefined })}>取消</button>
+                  <button className="xm-ctx-ok" onClick={() => {
+                    const s = menu.s; setMenu(null);
+                    if (menu.confirm === 'relearn') void relearn(s); else void slim(s);
+                  }}>{menu.confirm === 'relearn' ? '重唱' : '只保留'}</button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <button onClick={() => setMenu({ ...menu, confirm: 'relearn' })}><span className="xm-ctx-ico">↻</span>重唱一遍</button>
+                <button className="is-danger" onClick={() => { setMenu(null); void del(menu.s); }}><span className="xm-ctx-ico">🗑</span>删除整首歌曲</button>
+                <button onClick={() => setMenu({ ...menu, confirm: 'slim' })}><span className="xm-ctx-ico">🧹</span>只保留歌曲/歌词/封面</button>
+                <div className="xm-ctx-sep" />
+                <button onClick={() => { setMenu(null); void api.openSongDir(menu.s.id).catch(() => {}); }}><span className="xm-ctx-ico">📁</span>去歌曲目录</button>
+              </>
+            )}
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }

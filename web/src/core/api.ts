@@ -64,7 +64,10 @@ export const api = {
   editSave: (id: string, f0: string, key: number, ops: import('../editor').EditOp[]) => post<{ sec: number; editedAt: number }>('edit-save', { id, f0, key, ops }),
   jobs: (after = 0) => get<{ jobs: Job[]; missing: string | null; commands: Array<{ id: number; type: 'play' | 'edited' | 'pause' | 'resume' | 'stop' | 'next' | 'prev' | 'seek' | 'volume'; songId?: string; value?: number }> }>(`jobs?after=${after}`),
   cancel: (id: string) => post<{ ok: boolean }>('cancel', { id }),
+  removeJob: (id: string) => post<{ ok: boolean }>('job-remove', { id }),
+  openSongDir: (id: string) => post<{ ok: boolean; dir?: string }>('open-song-dir', { id }),
   songDelete: (id: string) => post<{ ok: boolean }>('song-delete', { id }),
+  songSlim: (id: string) => post<{ ok: boolean; removed?: number }>('song-slim', { id }),
   /** add a local audio file to the library as an original track (no processing) */
   songImport: (file: string, title?: string) => post<{ ok: boolean; id: string }>('song-import', { file, title }),
   /** two-track cover: a vocal track + an accompaniment, only conversion and mixing (no separation) */

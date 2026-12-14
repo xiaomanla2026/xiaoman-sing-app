@@ -145,8 +145,11 @@ export class Library {
   async audioPath(id: string): Promise<string | null> {
     const dir = await this.locate(id);
     if (!dir) return null;
-    const file = join(dir, 'mix.mp3');
-    if (await stat(file).then((s) => s.isFile(), () => false)) return file;
+    // 成品可能是 mp3（默认）或 flac（本地无损源）
+    for (const name of ['mix.flac', 'mix.mp3', 'mix.wav']) {
+      const file = join(dir, name);
+      if (await stat(file).then((s) => s.isFile(), () => false)) return file;
+    }
     // an original track: play the file it was imported from
     const names = await readdir(dir).catch(() => [] as string[]);
     const orig = names.find((n) => /^original\.(wav|mp3|flac|m4a|aac|ogg)$/i.test(n));

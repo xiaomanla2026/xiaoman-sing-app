@@ -249,6 +249,16 @@ export class Learner {
     return true;
   }
 
+  /** remove one finished job record (right-click → 删除); running/queued ones must be cancelled first */
+  remove(id: string): boolean {
+    const job = this.jobs.find((j) => j.id === id);
+    if (!job) return false;
+    if (job.state === 'running' || job.state === 'queued') return false;
+    this.jobs = this.jobs.filter((j) => j !== job);
+    this.save();
+    return true;
+  }
+
   close(): void {
     this.stopRunning?.();
   }
@@ -284,7 +294,7 @@ export class Learner {
     const lack = await this.options.check();
     if (lack) throw new Error(lack);
     const final = join(this.options.songsDir, job.id);
-    const learned = existsSync(join(final, 'song.json')) && existsSync(join(final, 'mix.mp3'));
+    const learned = existsSync(join(final, 'song.json')) && (existsSync(join(final, 'mix.mp3')) || existsSync(join(final, 'mix.flac')));
     if (learned && !job.relearn) throw Object.assign(new Error('这首以前学过，没重学（要重学就跟我说「重学」）'), { skipped: true }); // already learned
     // relearn: learn into the adjacent .relearn-<id> first (the library doesn't list dot-prefixed directories), then swap out the old one; if learning fails the old one remains
     const out = learned ? join(this.options.songsDir, `.relearn-${job.id}`) : final;
@@ -295,9 +305,12 @@ export class Learner {
     const plan = await this.options.plan(out);
     const audio = job.ytId ? join(out, 'source.wav') : join(out, 'source.m4a');
     let meta: { title: string; artist: string; source: string; who: string };
+    let lossless = false;
     if (job.file) {
       // 2026-11-29 fork: local files (wav/mp3/flac/m4a all work; ffmpeg converts later)
       if (!existsSync(job.file)) throw new Error(`找不到这个文件：${job.file}`);
+      // 本地无损源：成品也存无损（flac），MP3 只在 QQ 点歌侧需要时再转
+      lossless = /\\.(flac|wav|ape|aiff)$/i.test(job.file);
       this.patch(job, { who: '本地', cover: '' });
       if (!existsSync(audio)) copyFileSync(job.file, audio);
       meta = { title: job.title, artist: job.artist, source: job.file, who: '本地' };
@@ -329,10 +342,11 @@ export class Learner {
     else {
       await this.runPrepare(job, plan.python, [this.options.script, '--config', plan.config, '--audio', audio, '--out', out,
         '--title', meta.title, '--artist', meta.artist, '--source', meta.source, '--who', meta.who, '--max-sec', String(maxSec), '--no-lyrics',
+        '--out-format', lossless ? 'flac' : 'mp3',
         ...(plan.key !== null ? ['--key', String(plan.key)] : [])], plan.env);
     }
     rmSync(audio, { force: true });
-    if (!existsSync(join(out, 'song.json')) || !existsSync(join(out, 'mix.mp3'))) throw new Error('学完了却没有生成歌曲文件');
+    if (!existsSync(join(out, 'song.json')) || (!existsSync(join(out, 'mix.mp3')) && !existsSync(join(out, 'mix.flac')))) throw new Error('学完了却没有生成歌曲文件');
     if (out !== final) {
       for (const name of readdirSync(out)) {
         rmSync(join(final, name), { recursive: true, force: true });
@@ -386,8 +400,8 @@ export class Learner {
     await run('ssh', [...ssh, `mkdir -p ${root}`]);
     await run('scp', [...scp, audio, join(out, 'meta.json'), `${host}:${root}/`]);
     await this.runPrepare(job, 'ssh', [...ssh,
-      `${s.python} ${dir}/prepare.py --config ${s.config} --audio ${root}/source.m4a --out ${root}/out --meta ${root}/meta.json --max-sec ${maxSec}${s.key !== null ? ` --key ${s.key}` : ''}`], s.env);
-    await run('scp', [...scp, `${host}:${root}/out/song.json`, `${host}:${root}/out/mix.mp3`, out]);
+      `${s.python} ${dir}/prepare.py --config ${s.config} --audio ${root}/source.m4a --out ${root}/out --meta ${root}/meta.json --max-sec ${maxSec} --out-format ${lossless ? 'flac' : 'mp3'}${s.key !== null ? ` --key ${s.key}` : ''}`], s.env);
+    await run('scp', [...scp, `${host}:${root}/out/song.json`, `${host}:${root}/out/${lossless ? 'mix.flac' : 'mix.mp3'}`, out]);
     rmSync(join(out, 'meta.json'), { force: true });
     await run('ssh', [...ssh, `rm -rf ${root}`]).catch(() => {});
   }

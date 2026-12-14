@@ -62,6 +62,8 @@ p{color:#8b93a3;font-size:13px;margin:0}
         int w = (int)(wa.Width * 0.72);
         int h = (int)(wa.Height * 0.80);
         ClientSize = new Size(w, h);
+        // 2026-12-13: 按新尺寸重新居中——CenterScreen 是构造时按旧尺寸算的，改完尺寸窗口会偏到右下
+        Location = new Point(wa.X + (wa.Width - Width) / 2, wa.Y + (wa.Height - Height) / 2);
     }
 
     private Icon LoadIcon()
@@ -86,7 +88,9 @@ p{color:#8b93a3;font-size:13px;margin:0}
             var env = await CoreWebView2Environment.CreateAsync(null, dataDir, null);
             await _web.EnsureCoreWebView2Async(env);
 
-            _web.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;   // 页面右键不出浏览器菜单
+            // 2026-12-13: 输入框的剪切/复制/粘贴要靠 WebView2 默认菜单；插件自己的右键菜单在页面里 preventDefault 拦掉，
+            // 普通区域不会冒出浏览器菜单，只有输入框会出原生的剪切/复制/粘贴。
+            _web.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
             _web.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false; // 关掉 Ctrl+F/Ctrl+P 这些
             _web.CoreWebView2.Settings.AreDevToolsEnabled = false;
             _web.CoreWebView2.Settings.IsStatusBarEnabled = false;
