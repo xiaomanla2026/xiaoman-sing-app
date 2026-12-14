@@ -4,22 +4,28 @@
 
 ## 下载（Windows 安装包，约 29MB）
 
-- **ModelScope**（国内直连）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.1-setup.exe
-- **ModelScope 国际站**：https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.1-setup.exe
-- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-0.4.1-setup.exe
+- **ModelScope**（国内直连）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.2-setup.exe
+- **ModelScope 国际站**：https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.2-setup.exe
+- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-0.4.2-setup.exe
 - **GitHub Releases**：https://github.com/xiaomanla2026/xiaoman-sing-app/releases
 
 ## 下载（Linux 版）
 
 Linux 版是绿色压缩包（约 2MB，需要 **Node.js 18+** 和 **Chrome/Chromium**）：
 
-- **GitHub Releases**：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/latest （找 `xiaoman-sing-linux-x64-0.4.1.tar.gz`）
+- **GitHub Releases**：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/latest （找 `xiaoman-sing-linux-x64-0.4.2.tar.gz`）
 
-1. 解压 `xiaoman-sing-linux-x64-0.4.1.tar.gz`
+1. 解压 `xiaoman-sing-linux-x64-0.4.2.tar.gz`
 2. 首次：`chmod +x 启动-linux.sh`
 3. 运行 `./启动-linux.sh`——自动开窗口、起本地服务（默认 `127.0.0.1:17890`）
 
 壳会自动找系统里的 Chrome / Chromium / Edge；如果都没有，先装一个（Debian/Ubuntu：`sudo apt install chromium`）。学歌环境和模型跟 Windows 版一样，在「一键准备」里下载。
+
+## 0.4.2 更新内容（2026-12-15）
+
+**修复自动更新**
+- 0.4.1 点「立即更新」会卡在「正在更新…」：下载完成后，负责退出、静默安装、重新打开的更新助手原来用 PowerShell 脱离父进程启动，起不来也不写日志。现在助手改用 node 运行，日志仍写在同一份 `apply.log`。
+- 更新过程不变：下载安装包 → 软件退出（窗口和托盘）→ 静默安装 → 装完重新打开；歌库、模型和设置不动。
 
 ## 0.4.1 更新内容（2026-12-15）
 

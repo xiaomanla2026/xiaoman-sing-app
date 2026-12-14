@@ -161,7 +161,7 @@ async function pluginCall(path, method = 'GET', body) {
 // 更新源：ModelScope 国内站、ModelScope 国际站（.ai）、GitHub Releases、Hugging Face 四路并行查最新版（缓存 6 小时，force=1 跳过）；
 // 同一版本在几处都有就都记下来，下载时按探测到的响应速度从快到慢逐个试，一个不行换下一个。
 // 更新说明：四处仓库的 CHANGELOG.json 依次取；点「立即更新」后下载安装包、退出、静默装、重启。
-const LOCAL_VERSION = '0.4.1'; // 发版时改这一处
+const LOCAL_VERSION = '0.4.2'; // 发版时改这一处
 const CHANGELOG_URLS = [
   'https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/CHANGELOG.json',
   'https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/CHANGELOG.json',
@@ -256,33 +256,47 @@ async function checkVersion(force = false) {
 // 更新助手：等壳退出 → 关掉软件目录下的窗口/托盘/壳进程 → 静默跑 Inno 安装包 → 装完再启动。
 // 只换程序目录里的文件；歌库/模型/设置在 ~/.dsh/dsh-xiaoman-cover，不在安装目录里。
 const UPDATE_HELPER = String.raw`
-param([int]$ShellPid, [string]$Installer, [string]$AppDir)
-$ErrorActionPreference = 'SilentlyContinue'
-$log = Join-Path $PSScriptRoot 'apply.log'
-function Log([string]$m) { try { Add-Content -LiteralPath $log -Value ("[{0}] {1}" -f (Get-Date -Format o), $m) -Encoding UTF8 } catch {} }
-Log "start pid=$ShellPid installer=$Installer appdir=$AppDir"
-try { Wait-Process -Id $ShellPid -Timeout 30 -ErrorAction SilentlyContinue } catch {}
-Start-Sleep -Milliseconds 600
-for ($i = 0; $i -lt 12; $i++) {
-  $alive = Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($AppDir, [System.StringComparison]::OrdinalIgnoreCase) -and $_.ProcessId -ne $PID }
-  if (-not $alive) { break }
-  foreach ($p in @($alive)) { try { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue } catch {} }
-  Start-Sleep -Milliseconds 500
+import { spawnSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+const argv = process.argv.slice(2);
+const argOf = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : ''; };
+const parentPid = Number(argOf('--pid'));
+const installer = argOf('--installer');
+const appDir = argOf('--app-dir');
+const logFile = path.join(path.dirname(process.argv[1]), 'apply.log');
+const log = (m) => { try { fs.appendFileSync(logFile, '[' + new Date().toISOString() + '] ' + m + '\n', 'utf8'); } catch {} };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+log('start node-helper pid=' + process.pid + ' parent=' + parentPid + ' installer=' + installer + ' appDir=' + appDir);
+// 等壳自己退出（最多 30 秒）
+const t0 = Date.now();
+while (Date.now() - t0 < 30000 && alive(parentPid)) await sleep(200);
+log('parent exited');
+await sleep(600);
+// 关掉软件目录里的窗口（xiaoman-sing.exe）和托盘（tray.exe）——进程名唯一，不会误伤别家 node
+for (const name of ['xiaoman-sing.exe', 'tray.exe']) {
+  try { spawnSync('taskkill', ['/F', '/IM', name], { windowsHide: true, stdio: 'ignore', timeout: 8000 }); } catch {}
 }
-Log "app processes stopped"
-$code = -1
-for ($i = 0; $i -lt 5; $i++) {
-  try { $p = Start-Process -FilePath $Installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait; $code = $p.ExitCode } catch { Log ("installer error: " + $_.Exception.Message); $code = -1 }
-  Log "installer attempt $i exit=$code"
-  if ($code -eq 0) { break }
-  Start-Sleep -Seconds 2
+await sleep(1200);
+let code = -1;
+for (let i = 0; i < 5; i++) {
+  try {
+    const r = spawnSync(installer, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], { windowsHide: true, timeout: 300000 });
+    code = typeof r.status === 'number' ? r.status : -1;
+    log('installer attempt ' + i + ' exit=' + code + ' err=' + (r.error ? r.error.message : ''));
+  } catch (e) { log('installer error: ' + String((e && e.message) || e)); code = -1; }
+  if (code === 0) break;
+  await sleep(2000);
 }
-if ($code -eq 0) {
-  $vbs = Join-Path $AppDir '启动.vbs'
-  if (Test-Path -LiteralPath $vbs) { Start-Process -FilePath 'wscript.exe' -ArgumentList ('"' + $vbs + '"') }
-  else { Start-Process -FilePath (Join-Path $AppDir 'xiaoman-sing.exe') }
-  Log "relaunched"
-} else { Log "update failed code=$code" }
+if (code === 0) {
+  try {
+    const vbs = path.join(appDir, '启动.vbs');
+    if (fs.existsSync(vbs)) spawn('wscript.exe', [vbs], { detached: true, stdio: 'ignore' }).unref();
+    else spawn(path.join(appDir, 'xiaoman-sing.exe'), [], { detached: true, stdio: 'ignore' }).unref();
+    log('relaunched');
+  } catch (e) { log('relaunch error: ' + String((e && e.message) || e)); }
+} else log('update failed code=' + code);
 `;
 
 async function handleApi(req, res, path) {
@@ -336,14 +350,17 @@ async function handleApi(req, res, path) {
         }
         if (!have) return send(502, { ok: false, error: '几个下载源都没下成：' + errs.join('；') });
       }
-      const helper = join(dir, 'apply-update.ps1');
-      fs.writeFileSync(helper, '\ufeff' + UPDATE_HELPER, 'utf8');
-      try {
-        spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', helper, '-ShellPid', String(process.pid), '-Installer', installer, '-AppDir', HERE], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-      } catch (e) {
-        return send(500, { ok: false, error: '启动更新程序失败：' + String((e && e.message) || e) });
-      }
-      console.log(`[shell] 开始更新到 ${v.latest}，安装包 ${installer}，马上退出`);
+            const helper = join(dir, 'apply-update.mjs');
+      fs.writeFileSync(helper, UPDATE_HELPER, 'utf8');
+      // 2026-12-15: 助手也改用 node 跑（powershell.exe 脱离父进程启动后不执行，0.4.1 卡在「正在更新…」的根因）
+      const child = spawn(process.execPath, [helper, '--pid', String(process.pid), '--installer', installer, '--app-dir', HERE], { detached: true, stdio: 'ignore', windowsHide: true });
+      const spawned = await new Promise((resolve) => {
+        child.once('spawn', () => resolve(true));
+        child.once('error', (e) => { console.error('[shell] 更新助手启动失败：', e); resolve(false); });
+      });
+      if (!spawned) return send(500, { ok: false, error: '更新助手没起来，更新没有开始' });
+      child.unref();
+console.log(`[shell] 开始更新到 ${v.latest}，安装包 ${installer}，马上退出`);
       send(200, { ok: true, latest: v.latest });
       setTimeout(() => process.exit(0), 1200);
       return;
