@@ -7,11 +7,19 @@ set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE"
 
+NODE=""
 if command -v node >/dev/null 2>&1; then
   NODE="$(command -v node)"
 elif [ -x "$HERE/runtime/node" ]; then
   NODE="$HERE/runtime/node"
 else
+  # 从桌面菜单启动时 PATH 里可能没有 nvm；兜底找 nvm 最新版和常见路径
+  for c in "$HOME/.nvm/versions/node"/*/bin/node /usr/local/bin/node /usr/bin/node; do
+    if [ -x "$c" ]; then NODE="$c"; fi
+  done
+fi
+
+if [ -z "$NODE" ]; then
   echo "[启动] 没找到 Node.js。先装：sudo apt install nodejs npm（或 nvm 装 20+）"
   exit 1
 fi

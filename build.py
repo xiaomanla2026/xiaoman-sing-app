@@ -7,8 +7,7 @@
   ui/                 界面（插件自带的 ui2 构建产物 + 背景资产）
   plugin/             插件本体（lib / assets / bridge / engine / package.json）
   data/               运行时的数据目录（歌库、设置、模型），首次启动生成
-  启动.vbs            无窗口启动；首次运行顺手在桌面补一个快捷方式
-  小满的歌.bat        备用的启动脚本
+  xiaoman-sing.exe    唯一的启动入口（原生窗口；没起服务会自己拉起 node 壳，并自动带起托盘 tray.exe）
 """
 
 import os
@@ -17,7 +16,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 DIST = HERE / "dist" / "小满的歌"
-PLUGIN_SRC = Path("F:/Xiaoman/tools/dsh-sing-xiaoman")
+PLUGIN_SRC = Path("F:/Xiaoman/xiaoman-pitch-engine/plugin/dsh-sing-xiaoman")  # 2026-12-19: 唯一源码工作区已迁到 xiaoman-pitch-engine
 NODE_SRC = Path(r"F:\Program Files\nodejs\node.exe")
 
 
@@ -39,6 +38,9 @@ def build():
 
     # 2) 壳
     shutil.copy2(HERE / "shell.mjs", DIST / "shell.mjs")
+    # 2b) 自动更新校验模块（shell.mjs 直接 import，缺了整个壳起不来）
+    if (HERE / "update-verify.mjs").exists():
+        shutil.copy2(HERE / "update-verify.mjs", DIST / "update-verify.mjs")
 
     # 3) 界面（ui/app 构建产物 + 背景资产）
     copy_tree(HERE / "ui" / "app", DIST / "ui" / "app")
@@ -69,65 +71,7 @@ def build():
     if (HERE / 'tray.exe').exists():
         shutil.copy2(HERE / 'tray.exe', DIST / 'tray.exe')
 
-    # 6) 启动脚本（GBK + CRLF）
-    bat = DIST / "小满的歌.bat"
-    bat.write_text("\r\n".join([
-        "@echo off",
-        'cd /d "%~dp0"',
-        'start "" "%~dp0node.exe" "%~dp0shell.mjs"',
-        "",
-    ]).replace("\n", "\r\n"), encoding="gbk", newline="")
-
-    # 7) 启动.vbs：无窗口启动 + 首次运行在桌面补快捷方式
-    #    安装程序自己建 .lnk 遇到 junction 桌面会失败（0x800701C0），WScript 写不受影响
-    vbs_lines = [
-        'Set sh = CreateObject("WScript.Shell")',
-        'Set fso = CreateObject("Scripting.FileSystemObject")',
-        'd = Left(WScript.ScriptFullName, InStrRev(WScript.ScriptFullName, "\\"))',
-        'sh.CurrentDirectory = d',
-        'desk = sh.SpecialFolders("Desktop")',
-        'If Not fso.FileExists(desk & "\\小满的歌.lnk") Then',
-        '  On Error Resume Next',
-        '  Set lnk = sh.CreateShortcut(desk & "\\小满的歌.lnk")',
-        '  lnk.TargetPath = d & "启动.vbs"',
-        '  lnk.WorkingDirectory = d',
-        '  lnk.IconLocation = d & "ui\\app\\favicon.ico,0"',
-        '  lnk.Description = "小满的歌"',
-        '  lnk.Save',
-        '  On Error Goto 0',
-        'End If',
-        'sh.Run """" & d & "node.exe"" """ & d & "shell.mjs""", 0, False',
-        'sh.Run """" & d & "tray.exe""", 0, False',
-        'ready = False',
-        'For i = 1 To 30',
-        '  On Error Resume Next',
-        '  Set x = CreateObject("MSXML2.XMLHTTP")',
-        '  x.Open "GET", "http://127.0.0.1:17890/api/health", False',
-        '  x.Send',
-        '  If Err.Number = 0 And x.Status = 200 Then ready = True',
-        '  On Error Goto 0',
-        '  If ready Then Exit For',
-        '  WScript.Sleep 1000',
-        'Next',
-        'sh.Run """" & d & "xiaoman-sing.exe""", 1, False',
-    ]
-    (DIST / "启动.vbs").write_text("\r\n".join(vbs_lines) + "\r\n", encoding="gbk", newline="")
-
-    # 8) 独立的「创建桌面快捷方式.vbs」（备份用，安装程序不依赖它）
-    desk_lines = [
-        'Set sh = CreateObject("WScript.Shell")',
-        'Set fso = CreateObject("Scripting.FileSystemObject")',
-        'd = fso.GetParentFolderName(WScript.ScriptFullName)',
-        'desk = sh.SpecialFolders("Desktop")',
-        'If fso.FileExists(desk & "\\小满的歌.lnk") Then WScript.Quit 0',
-        'Set lnk = sh.CreateShortcut(desk & "\\小满的歌.lnk")',
-        'lnk.TargetPath = d & "\\启动.vbs"',
-        'lnk.WorkingDirectory = d',
-        'lnk.IconLocation = d & "\\ui\\app\\favicon.ico,0"',
-        'lnk.Description = "小满的歌"',
-        'lnk.Save',
-    ]
-    (DIST / "创建桌面快捷方式.vbs").write_text("\r\n".join(desk_lines) + "\r\n", encoding="gbk", newline="")
+    # 2026-12-20 去 VBS：不再生成 启动.vbs / 创建桌面快捷方式.vbs / 小满的歌.bat；安装目录入口只留 xiaoman-sing.exe（安装程序快捷方式也直接指它）
 
     total = sum(p.stat().st_size for p in DIST.rglob("*") if p.is_file())
     print(f"打包完成：{DIST}")

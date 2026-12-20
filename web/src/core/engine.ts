@@ -4,6 +4,7 @@
  */
 
 import { api, type Job, type SongDetail, type SongSummary } from './api';
+import { jobDoneKey } from './jobKeys';
 
 export type Repeat = 'off' | 'all' | 'one';
 
@@ -59,6 +60,9 @@ class Engine {
     jobs: [], learnMissing: null, toast: null, studioAsk: 0, editing: null, edited: null,
   };
   private jobTimer = 0;
+  /** 2026-12-20：/jobs 轮询单飞 + 飞行中被再次触发就本轮结束后立即补一次（避免并发响应互相覆盖、定时器叠加） */
+  private pollBusy = false;
+  private pollSoon = false;
   private seenDone = new Set<string>();
   private jobsLoaded = false;
   private lastCommand = -1;
@@ -94,6 +98,20 @@ class Engine {
     } catch {
       this.ch = null;
     }
+    // 系统媒体控制（媒体键 / 托盘媒体面板）：窗口收托盘时也能暂停、切歌、拖进度
+    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+      try {
+        const ms = navigator.mediaSession;
+        const set = (action: MediaSessionAction, fn: MediaSessionActionHandler) => { try { ms.setActionHandler(action, fn); } catch { /* unsupported */ } };
+        set('play', () => this.toggle());
+        set('pause', () => this.pause());
+        set('stop', () => this.stop());
+        set('previoustrack', () => this.step(-1));
+        set('nexttrack', () => this.step(1));
+        set('seekbackward', () => this.seek(this.time - 10));
+        set('seekforward', () => this.seek(this.time + 10));
+      } catch { /* ignore */ }
+    }
   }
 
   private claim(type: 'play' | 'stop'): void {
@@ -102,6 +120,8 @@ class Engine {
 
   /** Learn status: poll every 1.5 s while something is learning, every 8 s otherwise */
   private pollJobs = async (): Promise<void> => {
+    if (this.pollBusy) { this.pollSoon = true; return; }
+    this.pollBusy = true;
     clearTimeout(this.jobTimer);
     try {
       const { jobs, missing, commands } = await api.jobs(Math.max(0, this.lastCommand));
@@ -112,12 +132,13 @@ class Engine {
         this.lastCommand = Math.max(this.lastCommand, c.id);
       }
       if (this.lastCommand < 0) this.lastCommand = 0;
-      const fresh = jobs.filter((j) => j.state === 'done' && !this.seenDone.has(j.id));
+      // 2026-12-20：按 id+endedAt 判完成事件（重跑/重学沿用歌曲 id，只按 id 会漏掉第二次完成 → 不刷新/不提示/不自动播放）
+      const fresh = jobs.filter((j) => j.state === 'done' && !this.seenDone.has(jobDoneKey(j)));
       // 只提示「刚刚」失败的：jobs.json 里躺着的历史失败记录不该每次打开页面又弹一遍
       const now = Date.now();
-      const failed = jobs.filter((j) => j.state === 'failed' && !this.seenDone.has(j.id)
+      const failed = jobs.filter((j) => j.state === 'failed' && !this.seenDone.has(jobDoneKey(j))
         && now - Number((j as { endedAt?: number }).endedAt ?? 0) < 10 * 60_000);
-      for (const j of [...fresh, ...failed]) this.seenDone.add(j.id);
+      for (const j of [...fresh, ...failed]) this.seenDone.add(jobDoneKey(j));
       this.set({ jobs, learnMissing: missing });
       // the first fetch is old history; do not show a toast
       if (this.jobsLoaded) {
@@ -130,9 +151,13 @@ class Engine {
         }
       }
       this.jobsLoaded = true;
-    } catch { /* ask again next time */ }
+    } catch { /* ask again next time */ } finally {
+      this.pollBusy = false;
+    }
     const active = this.state.jobs.some((j) => j.state === 'running' || j.state === 'queued');
+    clearTimeout(this.jobTimer);
     this.jobTimer = window.setTimeout(this.pollJobs, active ? 1500 : 8000);
+    if (this.pollSoon) { this.pollSoon = false; clearTimeout(this.jobTimer); this.jobTimer = 0; void this.pollJobs(); }
   };
 
   notify(text: string, songId?: string): void {
@@ -164,7 +189,7 @@ class Engine {
     this.set({ queue, index: at });
   }
 
-  async learn(req: { bvid?: string; file?: string; page?: number; title: string; artist?: string; relearn?: boolean }): Promise<void> {
+  async learn(req: { bvid?: string; ytId?: string; file?: string; page?: number; title: string; artist?: string; relearn?: boolean }): Promise<void> {
     try {
       await api.learn({ ...req, autoplay: true });
       this.notify(`开始学《${req.title}》`);
@@ -210,6 +235,17 @@ class Engine {
     }, { once: true });
   }
 
+  /** M4-2：单节点重跑（发起后马上刷新学歌进度，让任务页/工作流页看到新任务） */
+  async rerunStep(id: string, step: string): Promise<{ ok: boolean; error?: string }> {
+    try {
+      await api.rerun(id, step);
+      void this.pollJobs();
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: String((err as Error)?.message ?? err) };
+    }
+  }
+
   async cancelJob(id: string): Promise<void> {
     await api.cancel(id).catch(() => {});
     void this.pollJobs();
@@ -234,7 +270,24 @@ class Engine {
 
   private set(patch: Partial<PlayerState>) {
     this.state = { ...this.state, ...patch };
+    this.syncMediaSession();
     for (const fn of this.listeners) fn();
+  }
+
+  private syncMediaSession(): void {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    try {
+      const ms = navigator.mediaSession;
+      const cur = this.state.current;
+      if (cur && typeof MediaMetadata !== 'undefined') {
+        ms.metadata = new MediaMetadata({
+          title: String(cur.title || '小满的歌'),
+          artist: String(cur.artist || '小满'),
+          album: '小满的歌',
+        });
+      }
+      ms.playbackState = this.state.playing ? 'playing' : 'paused';
+    } catch { /* ignore */ }
   }
 
   get time(): number {
@@ -391,6 +444,13 @@ class Engine {
     this.audio.pause();
     this.seek(0);
     this.claim('stop');
+  }
+
+  /** 关闭播放条：停掉声音并清掉当前曲（歌库和队列不动；底部 Dock 随后收成小导航） */
+  closeBar(): void {
+    this.audio.pause();
+    this.claim('stop');
+    this.set({ current: null, playing: false, loading: false, duration: 0, error: null });
   }
 
   seek(sec: number): void {

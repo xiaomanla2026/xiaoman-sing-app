@@ -11,13 +11,15 @@
  *   PLUGIN_LIB=<path>/lib/index.js node shell.mjs
  */
 import { createServer } from 'node:http';
-import { createReadStream, existsSync, readFileSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, readFileSync, renameSync, statSync, unlinkSync } from 'node:fs';
+import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
-import { execSync } from 'node:child_process';
+import { execSync, execFileSync } from 'node:child_process';
+import { judgeInstallerSecurity, parseUpdateEntry, sha256File } from './update-verify.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 function pickHome() {
@@ -42,12 +44,18 @@ function pickHome() {
 const HOME = pickHome();
 const PORT = Number(process.env.XIAOMAN_SING_PORT || 17890);
 const WINDOW_PROFILE = join(HERE, 'window-profile');
+let winPid = 0;
 const UI_DIR = resolve(process.env.XIAOMAN_UI_DIR || join(HERE, 'ui'));
 const NO_WINDOW = process.argv.includes('--no-window');
+// 2026-12-20：去掉开发机兜底路径——安装包不完整时直接报错退出，不引用别人机器上不存在的路径
 const PLUGIN_LIB = resolve(
   process.env.PLUGIN_LIB
-    || (existsSync(join(HERE, 'plugin', 'lib', 'index.js')) ? join(HERE, 'plugin', 'lib', 'index.js') : 'F:/Xiaoman/tools/dsh-sing-xiaoman/lib/index.js'),
+    || (existsSync(join(HERE, 'plugin', 'lib', 'index.js')) ? join(HERE, 'plugin', 'lib', 'index.js') : join(HERE, 'plugin', 'lib', 'index.js')),
 );
+if (!existsSync(PLUGIN_LIB)) {
+  console.error('[小满的歌] 找不到插件本体（安装包不完整？）：' + PLUGIN_LIB);
+  process.exit(1);
+}
 
 // 插件的数据目录是 <DSH_HOME>/dsh-xiaoman-cover
 process.env.DSH_HOME = HOME;
@@ -96,10 +104,38 @@ const MIME = {
   '.woff2': 'font/woff2', '.map': 'application/json',
 };
 
-async function readBody(req) {
+async function readBody(req, _path) {
+  const limit = 4 * 1024 * 1024; // 2026-12-18：旧上传路由已删，壳只接收小 JSON 请求体
+  const declared = Number(req.headers['content-length'] ?? 0);
+  if (Number.isFinite(declared) && declared > limit) {
+    const e = new Error('请求太大了（超过上限 ' + Math.round(limit / 1e6) + 'MB）'); e.status = 413; throw e;
+  }
   const chunks = [];
-  for await (const c of req) chunks.push(c);
+  let total = 0;
+  for await (const c of req) {
+    total += c.length;
+    if (total > limit) { const e = new Error('请求太大了（超过上限 ' + Math.round(limit / 1e6) + 'MB）'); e.status = 413; throw e; }
+    chunks.push(c);
+  }
   return chunks.length ? Buffer.concat(chunks) : undefined;
+}
+
+/** 本机壳的 /api/*：只接受来自本页面同源的请求，挡住网页 CSRF / DNS rebinding（curl/机器人可继续用） */
+function localApiAllowed(req) {
+  const host = String(req.headers.host || '').toLowerCase();
+  const expectedHosts = [`127.0.0.1:${PORT}`, `localhost:${PORT}`];
+  if (!expectedHosts.includes(host)) return false;
+  const origin = String(req.headers.origin || '').toLowerCase();
+  if (origin && origin !== `http://${host}`) return false;
+  const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  if (site && site !== 'same-origin' && site !== 'none') return false;
+  // 普通 JSON 接口要求 application/json（挡住 no-cors text/plain 表单 CSRF）；/api/quit 无 body 放行，靠上面的 Origin/Host 校验
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(String(req.method || 'GET').toUpperCase())) {
+    const p = String(req.url || '').split('?')[0];
+    const ct = String(req.headers['content-type'] || '').toLowerCase();
+    if (p !== '/api/quit' && !ct.includes('application/json')) return false;
+  }
+  return true;
 }
 
 /** 学歌进度推送（SSE）：客户端连上就不必轮询，状态一变就推。 */
@@ -161,7 +197,7 @@ async function pluginCall(path, method = 'GET', body) {
 // 更新源：ModelScope 国内站、ModelScope 国际站（.ai）、GitHub Releases、Hugging Face 四路并行查最新版（缓存 6 小时，force=1 跳过）；
 // 同一版本在几处都有就都记下来，下载时按探测到的响应速度从快到慢逐个试，一个不行换下一个。
 // 更新说明：四处仓库的 CHANGELOG.json 依次取；点「立即更新」后下载安装包、退出、静默装、重启。
-const LOCAL_VERSION = '0.4.2'; // 发版时改这一处
+const LOCAL_VERSION = '0.4.3'; // 发版时改这一处
 const CHANGELOG_URLS = [
   'https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/CHANGELOG.json',
   'https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/CHANGELOG.json',
@@ -169,9 +205,34 @@ const CHANGELOG_URLS = [
   'https://raw.githubusercontent.com/xiaomanla2026/xiaoman-sing-app/refs/heads/main/CHANGELOG.json',
 ];
 let versionCache = null;
+// 2026-12-20：/api/health 体检缓存（桌面版启动探活只等这个立即返回；studio 冷启动约 2.5 秒，放后台预热）
+let healthCache = null;
+let healthAt = 0;
+let healthWarming = null;
+// 2026-12-19: 与插件 src/version.ts 一致，支持 0.4.4-dev.10 这类预发布号（旧 Number("4-dev")=NaN 会把 dev 版判成比 0.4.2 旧）
 const cmpVer = (a, b) => {
-  const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
-  for (let i = 0; i < 3; i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0); }
+  const parse = (v) => {
+    const clean = String(v || '').trim().replace(/^v/i, '').split('+')[0];
+    const [core, pre = ''] = clean.split('-');
+    const nums = core.split('.').filter((x) => x !== '').map((x) => { const n = Number.parseInt(x, 10); return Number.isFinite(n) ? n : 0; });
+    return { nums, preIds: pre ? pre.split('.') : [] };
+  };
+  const A = parse(a), B = parse(b);
+  const n = Math.max(A.nums.length, B.nums.length, 3);
+  for (let i = 0; i < n; i++) { const d = (A.nums[i] || 0) - (B.nums[i] || 0); if (d) return d > 0 ? 1 : -1; }
+  if (!A.preIds.length && !B.preIds.length) return 0;
+  if (!A.preIds.length) return 1;
+  if (!B.preIds.length) return -1;
+  const m = Math.max(A.preIds.length, B.preIds.length);
+  for (let i = 0; i < m; i++) {
+    if (i >= A.preIds.length) return -1;
+    if (i >= B.preIds.length) return 1;
+    const x = A.preIds[i], y = B.preIds[i];
+    const xn = /^\d+$/.test(x), yn = /^\d+$/.test(y);
+    if (xn && yn) { const d = Number(x) - Number(y); if (d) return d > 0 ? 1 : -1; }
+    else if (xn !== yn) return xn ? -1 : 1;
+    else if (x !== y) return x > y ? 1 : -1;
+  }
   return 0;
 };
 const versionsOf = (files) => files
@@ -214,25 +275,27 @@ async function sourceHuggingFace() {
   return [{ source: 'Hugging Face', version: v, url: `https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-${v}-setup.exe` }];
 }
 
-function notesFor(changelog, version) {
-  if (!changelog || !version) return [];
-  const e = changelog[version];
-  if (!e) return [];
-  if (Array.isArray(e)) return e.map(String);
-  if (Array.isArray(e.notes)) return e.notes.map(String);
-  return [];
-}
-async function fetchUpdateNotes(version) {
+async function fetchUpdateMeta(version) {
   for (const u of CHANGELOG_URLS) {
     try {
       const r = await fetch(u, { signal: AbortSignal.timeout(5000) });
       if (!r.ok) continue;
       const j = await r.json();
-      const n = notesFor(j, version);
-      if (n.length) return n;
+      const meta = parseUpdateEntry(j, version);
+      if (meta.notes.length || meta.sha256) return meta;
     } catch { /* 换下一个源 */ }
   }
-  return [];
+  return { notes: [], sha256: null };
+}
+/** Windows Authenticode status of a file (Valid / NotSigned / HashMismatch / ...); read-only. */
+function authenticodeStatus(file) {
+  if (process.platform !== 'win32') return 'Unsupported';
+  try {
+    const out = execFileSync('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', '(Get-AuthenticodeSignature -LiteralPath $env:XM_UPDATE_FILE).Status'], {
+      env: { ...process.env, XM_UPDATE_FILE: file }, encoding: 'utf8', timeout: 20000, windowsHide: true,
+    });
+    return String(out || '').trim().split(/\r?\n/).pop()?.trim() || 'Unknown';
+  } catch { return 'Error'; }
 }
 async function checkVersion(force = false) {
   if (!force && versionCache && Date.now() - versionCache.at < 6 * 3600_000) return versionCache;
@@ -248,8 +311,9 @@ async function checkVersion(force = false) {
     : [];
   const url = urls.length ? urls[0].url : '';
   let notes = [];
-  if (url) notes = await fetchUpdateNotes(latest);
-  versionCache = { at: Date.now(), local, latest, url, urls, notes };
+  let sha256 = null;
+  if (url) { const meta = await fetchUpdateMeta(latest); notes = meta.notes; sha256 = meta.sha256; }
+  versionCache = { at: Date.now(), local, latest, url, urls, notes, sha256 };
   return versionCache;
 }
 
@@ -305,22 +369,44 @@ async function handleApi(req, res, path) {
     res.end(JSON.stringify(obj));
   };
   try {
+    if (path === '/api/alive') {
+      // 2026-12-20：桌面壳启动探活专用——服务进程活着能响应就行，不等模型货架/显卡体检（studio.status() 冷启动约 2.5 秒）
+      return send(200, { ok: true, service: 'xiaoman-sing', alive: true });
+    }
     if (path === '/api/health') {
-      const st = await pluginCall('studio');
-      const lb = await pluginCall('library').catch(() => ({ data: { songs: [] } }));
-      return send(200, {
-        ok: true, service: 'xiaoman-sing', ready: !!st.data.ready,
-        needs: st.data.needs || [], songs: (lb.data.songs || []).length,
-      });
+      // 体检语义保持准确（ready/needs/songs 来自 studio.status()+library）；结果缓存 15 秒，期间直接返回缓存；
+      // 缓存过期时在后台重新计算并等这一次算完（首个请求仍可能要等冷启动，但不会谎报 ready）。桌面探活走 /api/alive。
+      if (!healthCache || Date.now() - healthAt > 15000) {
+        if (!healthWarming) {
+          healthWarming = (async () => {
+            try {
+              const st = await pluginCall('studio');
+              const lb = await pluginCall('library').catch(() => ({ data: { songs: [] } }));
+              healthCache = { ready: !!st.data.ready, needs: st.data.needs || [], songs: (lb.data.songs || []).length };
+              healthAt = Date.now();
+            } catch { /* 失败不写缓存：下次重试且如实报未就绪 */ }
+          })().finally(() => { healthWarming = null; });
+        }
+        await healthWarming;
+      }
+      if (!healthCache) return send(200, { ok: true, service: 'xiaoman-sing', ready: false, needs: ['体检失败（稍后重试）'], songs: 0 });
+      return send(200, { ok: true, service: 'xiaoman-sing', ...healthCache });
     }
     if (path === '/api/songs') {
       const lb = await pluginCall('library');
       return send(200, { ok: true, songs: lb.data.songs || [] });
     }
+    if (path === '/api/quit' && req.method === 'POST') {
+      if (process.platform !== 'linux') return send(400, { ok: false, error: 'Windows 请在托盘里退出' });
+      send(200, { ok: true });
+      try { if (winPid) process.kill(winPid, 'SIGTERM'); } catch {}
+      setTimeout(() => process.exit(0), 250);
+      return;
+    }
     if (path === '/api/version') {
       const force = new URL(req.url, 'http://127.0.0.1').searchParams.get('force') === '1';
       const v = await checkVersion(force);
-      return send(200, { ok: true, local: v.local, latest: v.latest, update: !!v.url, url: v.url, urls: v.urls || [], notes: v.notes || [], checkedAt: new Date(v.at).toISOString() });
+      return send(200, { ok: true, shell: true, platform: process.platform, local: v.local, latest: v.latest, update: !!v.url, url: v.url, urls: v.urls || [], notes: v.notes || [], sha256: v.sha256 || null, checkedAt: new Date(v.at).toISOString() });
     }
     if (path === '/api/version/install' && req.method === 'POST') {
       if (process.platform !== 'win32') return send(400, { ok: false, error: '自动更新只支持 Windows 安装包' });
@@ -332,23 +418,63 @@ async function handleApi(req, res, path) {
       const dir = join(os.tmpdir(), 'xiaoman-sing-update');
       fs.mkdirSync(dir, { recursive: true });
       const installer = join(dir, `xiaoman-sing-${v.latest}-setup.exe`);
+      const expectedSha = v.sha256 || null;
+      const security = async (file) => {
+        let actual = null;
+        try { actual = await sha256File(file); } catch { /* 读不了就按无摘要处理 */ }
+        const sig = expectedSha ? null : authenticodeStatus(file);
+        return judgeInstallerSecurity({ sha256: expectedSha, actualSha256: actual, signatureStatus: sig });
+      };
       let have = false;
-      try { have = fs.statSync(installer).size > 5_000_000; } catch { /* 还没下过 */ }
+      try {
+        if (statSync(installer).size > 5_000_000) {
+          const j = await security(installer);
+          if (j.ok) have = true;
+          else { console.warn('[shell] 忽略已缓存的安装包：' + j.error); try { unlinkSync(installer); } catch { /* ignore */ } }
+        }
+      } catch { /* 还没下过 */ }
       if (!have) {
         const errs = [];
         for (const c of cands) {
+          const part = installer + '.part';
           try {
-            const r = await fetch(c.url, { signal: AbortSignal.timeout(120000), headers: { 'user-agent': 'xiaoman-sing-updater' } });
+            const r = await fetch(c.url, { signal: AbortSignal.timeout(300000), headers: { 'user-agent': 'xiaoman-sing-updater' } });
             if (!r.ok) { errs.push(c.source + ' HTTP ' + r.status); continue; }
-            const buf = Buffer.from(await r.arrayBuffer());
-            if (buf.length < 5_000_000 || buf[0] !== 0x4d || buf[1] !== 0x5a) { errs.push(c.source + ' 文件不完整'); continue; }
-            fs.writeFileSync(installer, buf);
+            if (!r.body) { errs.push(c.source + ' 没有响应内容'); continue; }
+            const out = createWriteStream(part);
+            const reader = r.body.getReader();
+            let total = 0;
+            let head = Buffer.alloc(0);
+            let closed = false;
+            try {
+              for (;;) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                if (!value || !value.byteLength) continue;
+                const buf = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+                if (head.length < 2) head = Buffer.concat([head, buf]).subarray(0, 2);
+                total += buf.length;
+                if (!out.write(buf)) await once(out, 'drain');
+              }
+              await new Promise((resolve, reject) => { out.once('error', reject); out.end(resolve); });
+              closed = true;
+            } finally {
+              if (!closed) { try { out.destroy(); } catch { /* ignore */ } }
+              try { await reader.cancel(); } catch { /* 已读完 */ }
+            }
+            if (total < 5_000_000 || head[0] !== 0x4d || head[1] !== 0x5a) throw new Error('文件不完整或不是 Windows 安装包');
+            const j = await security(part);
+            if (!j.ok) throw new Error(j.error);
+            renameSync(part, installer);
             have = true;
-            console.log(`[shell] 安装包从 ${c.source} 下好了（${buf.length} 字节）`);
+            console.log(`[shell] 安装包从 ${c.source} 下好了（${total} 字节，校验方式：${j.via}）`);
             break;
-          } catch (e) { errs.push(c.source + ' ' + String((e && e.message) || e)); }
+          } catch (e) {
+            try { unlinkSync(part); } catch { /* 没生成 */ }
+            errs.push(c.source + ' ' + String((e && e.message) || e));
+          }
         }
-        if (!have) return send(502, { ok: false, error: '几个下载源都没下成：' + errs.join('；') });
+        if (!have) return send(502, { ok: false, error: '几个下载源都没下成或校验没通过：' + errs.join('；') });
       }
             const helper = join(dir, 'apply-update.mjs');
       fs.writeFileSync(helper, UPDATE_HELPER, 'utf8');
@@ -366,7 +492,7 @@ console.log(`[shell] 开始更新到 ${v.latest}，安装包 ${installer}，马�
       return;
     }
     if (path === '/api/sing' && req.method === 'POST') {
-      const raw = await readBody(req);
+      const raw = await readBody(req, path);
       const input = JSON.parse(raw ? raw.toString('utf8') : '{}');
       const q = String(input.query || '').trim();
       const file = String(input.file || '').trim();
@@ -501,14 +627,56 @@ console.log(`[shell] 开始更新到 ${v.latest}，安装包 ${installer}，马�
   }
 }
 
+// 2026-12-17: 页面右键菜单的「粘贴/复制」桥。WebView2 里 navigator.clipboard 读剪贴板要权限，走本地壳读系统剪贴板更稳
+function readClipboardText() {
+  if (process.platform === 'win32') {
+    const buf = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw'], { windowsHide: true, timeout: 4000, maxBuffer: 8 * 1024 * 1024 });
+    let s = buf.toString('utf8');
+    if (s.endsWith('\r\n')) s = s.slice(0, -2); else if (s.endsWith('\n')) s = s.slice(0, -1);
+    return s.replace(/\r\n/g, '\n');
+  }
+  try { return execFileSync('wl-paste', ['--no-newline'], { encoding: 'utf8', timeout: 3000 }); } catch { /* try xclip */ }
+  try { return execFileSync('xclip', ['-o', '-selection', 'clipboard'], { encoding: 'utf8', timeout: 3000 }); } catch { return ''; }
+}
+function writeClipboardText(text) {
+  if (process.platform === 'win32') {
+    const b64 = Buffer.from(text, 'utf8').toString('base64');
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$t=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}')); Set-Clipboard -Value $t`], { windowsHide: true, timeout: 5000 });
+    return;
+  }
+  try { execFileSync('wl-copy', [], { input: text, timeout: 3000 }); return; } catch { /* try xclip */ }
+  try { execFileSync('xclip', ['-i', '-selection', 'clipboard'], { input: text, timeout: 3000 }); } catch { /* ignore */ }
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
   const path = url.pathname;
 
   try {
+    if ((path.startsWith('/api/') || path.startsWith('/files/')) && !localApiAllowed(req)) {
+      res.writeHead(403, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, error: '仅允许本机同源页面访问' }));
+      return;
+    }
     if (path === '/api/events') {
       serveEvents(req, res);
       return;
+    }
+    if (path === '/api/xm-clipboard') {
+      const sendJson = (status, obj) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)); };
+      try {
+        if (req.method === 'GET') return sendJson(200, { ok: true, text: readClipboardText() });
+        if (req.method === 'POST') {
+          const body = await readBody(req, path);
+          const data = body ? JSON.parse(body.toString('utf8')) : {};
+          if (typeof data.text !== 'string') return sendJson(400, { ok: false, error: 'text required' });
+          writeClipboardText(data.text);
+          return sendJson(200, { ok: true });
+        }
+        return sendJson(405, { ok: false, error: 'method not allowed' });
+      } catch (e) {
+        return sendJson(500, { ok: false, error: String((e && e.message) || e) });
+      }
     }
     // 静态界面
     if (path === '/' || path.startsWith('/ui/')) {
@@ -534,7 +702,7 @@ const server = createServer(async (req, res) => {
     // 插件路由（精确路径匹配）
     const route = routes.find((r) => r.path === path && (r.methods || []).includes(req.method));
     if (route) {
-      const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req);
+      const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req, path);
       const headers = {};
       for (const [k, v] of Object.entries(req.headers)) {
         if (typeof v === 'string') headers[k] = v;
@@ -562,7 +730,7 @@ const server = createServer(async (req, res) => {
   } catch (e) {
     console.error('[shell]', req.method, path, e);
     if (!res.headersSent) {
-      res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
+      res.writeHead(e && e.status === 413 ? 413 : 500, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ ok: false, error: String((e && e.message) || e) }));
     } else {
       res.end();
@@ -596,8 +764,9 @@ function findBrowser() {
 function appWindowExists() {
   if (process.platform !== 'win32') {
     try {
-      const out = execSync('pgrep -f "window-profile"', { timeout: 3000 }).toString();
-      return out.trim().length > 0;
+      // 不能用 pgrep -f：execSync 的 sh -c 命令行本身就含 window-profile，会永远匹配到自己
+      const out = execSync('ps -eo args=', { timeout: 3000 }).toString();
+      return out.split('\n').some((l) => l.includes('window-profile'));
     } catch { return false; }
   }
   try {
@@ -615,10 +784,12 @@ function openWindow() {
     if (process.platform === 'linux') {
       const b = findBrowser();
       if (b) {
-        spawn(b, [`--app=${url}`, '--window-size=1120,780',
+        const w = spawn(b, [`--app=${url}`, '--window-size=1120,780',
           `--user-data-dir=${WINDOW_PROFILE}`, '--disable-extensions',
           '--disable-component-extensions-with-background-pages'],
-        { detached: true, stdio: 'ignore' }).unref();
+        { detached: true, stdio: 'ignore' });
+        winPid = w.pid || 0;
+        w.unref();
       } else {
         spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
       }
@@ -683,4 +854,13 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(`[shell] 小满的歌 on http://127.0.0.1:${PORT}  data=${HOME}`);
   if (!NO_WINDOW) setTimeout(openWindow, 300);
   if (!NO_WINDOW) setTimeout(startTray, 800);
+  // Linux 没有托盘：窗口关了就把服务一起停掉（X = 直接退出）；--no-window 不启用
+  if (process.platform === 'linux' && !NO_WINDOW) {
+    let seen = false;
+    setInterval(() => {
+      const alive = appWindowExists();
+      if (alive) seen = true;
+      else if (seen) { console.log('[shell] 窗口已关闭，退出'); process.exit(0); }
+    }, 2500).unref();
+  }
 });

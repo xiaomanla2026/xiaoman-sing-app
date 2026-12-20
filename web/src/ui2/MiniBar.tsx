@@ -35,11 +35,27 @@ export function MiniBar({ onOpen }: { onOpen: () => void }) {
         <b>{s.current.title}</b>
         <span>{s.current.artist || '本地'} · {fmtTime(t)} / {fmtTime(dur)}</span>
       </div>
-      <button className="xm-ctl-btn" onClick={() => engine.step(-1)} title="上一首">⏮</button>
-      <button className="xm-ctl-btn" onClick={() => engine.toggle()} title="播放 / 暂停">{s.playing ? '⏸' : '▶'}</button>
-      <button className="xm-ctl-btn" onClick={() => engine.step(1)} title="下一首">⏭</button>
+      <button className="xm-ctl-btn" onClick={() => engine.step(-1)} title="上一首" aria-label="上一首">⏮</button>
+      <button className="xm-ctl-btn" onClick={() => engine.toggle()} title="播放 / 暂停" aria-label={s.playing ? '暂停' : '播放'}>{s.playing ? '⏸' : '▶'}</button>
+      <button className="xm-ctl-btn" onClick={() => engine.step(1)} title="下一首" aria-label="下一首">⏭</button>
       <div
-        className="xm-mini-bar"
+          className={`xm-mini-bar${drag !== null ? ' is-dragging' : ''}`}
+        role="slider"
+        tabIndex={0}
+        aria-label="播放进度"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(p * 100)}
+        aria-valuetext={`${fmtTime(t)} / ${fmtTime(dur)}`}
+          onKeyDown={(e) => {
+            const total = dur || 0;
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
+              e.preventDefault(); e.stopPropagation();
+              const base = t;
+              const next = e.key === 'Home' ? 0 : e.key === 'End' ? total : Math.max(0, Math.min(total, base + (e.key === 'ArrowRight' ? 5 : -5)));
+              engine.seek(next);
+            }
+          }}
         onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); seekAt(e); }}
         onPointerMove={(e) => { if (drag !== null) seekAt(e); }}
         onPointerUp={(e) => {
@@ -47,14 +63,14 @@ export function MiniBar({ onOpen }: { onOpen: () => void }) {
           e.currentTarget.releasePointerCapture?.(e.pointerId);
         }}
       >
-        <div className="xm-bar-track"><div className="xm-bar-fill" style={{ width: `${p * 100}%` }} /></div>
+          <div className="xm-bar-track"><div className="xm-bar-fill" style={{ width: `${p * 100}%` }} /></div>
       </div>
       <span className="xm-ctl-vol">
-        <button className="xm-ctl-btn" onClick={() => engine.setVolume(s.volume > 0 ? 0 : 0.7)} title="静音 / 取消静音">{s.volume > 0 ? "🔊" : "🔇"}</button>
+        <button className="xm-ctl-btn" onClick={() => engine.setVolume(s.volume > 0 ? 0 : 0.7)} title="静音 / 取消静音" aria-label={s.volume > 0 ? "静音" : "取消静音"}>{s.volume > 0 ? "🔊" : "🔇"}</button>
         <input className="xm-vol" type="range" min="0" max="1" step="0.02" value={s.volume} onChange={(e) => engine.setVolume(Number(e.target.value))} aria-label="音量" />
       </span>
-      <button className="xm-ctl-btn" onClick={onOpen} title="打开播放页">⤢</button>
-      <button className="xm-ctl-btn" onClick={() => engine.stop()} title="停止">■</button>
+      <button className="xm-ctl-btn" onClick={onOpen} title="打开播放页" aria-label="打开播放页">⤢</button>
+      <button className="xm-ctl-btn" onClick={() => engine.stop()} title="停止" aria-label="停止">■</button>
     </div>
   );
 }

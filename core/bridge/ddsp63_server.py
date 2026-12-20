@@ -47,7 +47,13 @@ HOP = int(args.data.block_size) * SR / float(args.data.sampling_rate)
 GATE = args.data.cnhubertsoft_gate if "cnhubertsoft_gate" in args.data else 10
 enc = Units_Encoder(args.data.encoder, args.data.encoder_ckpt, args.data.encoder_sample_rate,
                     args.data.encoder_hop_size, cnhubertsoft_gate=GATE, device=DEVICE)
-f0ex = F0_Extractor(args.data.f0_extractor, SR, HOP, float(args.data.f0_min), float(args.data.f0_max))
+# 2026-12-15: honor the plugin's pitchEngine setting (DSVC_PITCH) — before this the engine
+# always used config.yaml's f0_extractor (fcpe), so choosing RMVPE in the UI had no effect.
+PITCH = os.environ.get("DSVC_PITCH") or str(args.data.f0_extractor)
+if PITCH not in ("fcpe", "rmvpe", "crepe", "harvest", "pm"):
+    PITCH = str(args.data.f0_extractor)
+print("[ddsp63-server] f0_extractor=" + PITCH, flush=True)
+f0ex = F0_Extractor(PITCH, SR, HOP, float(args.data.f0_min), float(args.data.f0_max))
 ve = Volume_Extractor(int(HOP))
 print("[ddsp63-server] ready " + CKPT, flush=True)
 
@@ -112,7 +118,7 @@ def memory():
 
 @app.get("/health")
 def health():
-    return {"ok": True, "ckpt": CKPT, "pitch": str(args.data.f0_extractor), "port": PORT, "pid": os.getpid()}
+    return {"ok": True, "ckpt": CKPT, "pitch": str(PITCH), "port": PORT, "pid": os.getpid()}
 
 
 @app.post("/shutdown")

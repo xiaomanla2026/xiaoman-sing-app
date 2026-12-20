@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "prebuild": "node ../../../tools/check-ui2-sync.mjs",
     "build": "vite build"
   },
   "dependencies": {

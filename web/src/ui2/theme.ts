@@ -55,15 +55,6 @@ export function hostTheme(): Theme {
   } catch { return 'night'; }
 }
 
-/** 旧的高点逻辑保留（手动档的「按时间」已不用）。 */
-export const NIGHT_FROM_HOUR = 19;
-export const DAY_FROM_HOUR = 7;
-
-export function byClock(now: Date = new Date()): Theme {
-  const h = now.getHours() + now.getMinutes() / 60;
-  return h >= NIGHT_FROM_HOUR || h < DAY_FROM_HOUR ? 'night' : 'day';
-}
-
 export const fmtTime = (v: number): string => {
   if (!Number.isFinite(v) || v < 0) v = 0;
   return `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`;

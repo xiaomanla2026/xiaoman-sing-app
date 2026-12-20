@@ -1,17 +1,21 @@
 import { TrainCard } from './Studio';
 
-/** 训练音色模型单独一页：歌库工具栏的 🎙 直接开这里，不用再进设置里找证书 */
-export function TrainSheet({ onClose, embedded }: { onClose: () => void; embedded?: boolean }) {
+/** 训练音色模型（2026-12-18 新装）：页头 + 左主卡（步骤）/ 右参数卡（训练参数 + 开始训练） */
+export function TrainSheet({ onClose, embedded, onOpenLearn }: { onClose: () => void; embedded?: boolean; onOpenLearn?: () => void }) {
   return (
     <div className={'xm-overlay' + (embedded ? ' is-embedded' : '')}>
       <div className="xm-scrim" title="点右上角 ✕ 关闭" onClick={onClose} />
       <div className="xm-drawer xm-studio">
-        <div className="xm-drawer-head">
-          <div className="xm-drawer-title">训练音色模型</div>
-          <div className="xm-drawer-sub" style={{ margin: 0 }}>给她一段干净的干声，在这台电脑上训一个她自己的音色</div>
-          <button className="xm-x" onClick={onClose}>✕</button>
+        <div className="xm-page-head xm-learn-head">
+          <div>
+          <div className="xm-page-title">训练我的声音</div>
+            <div className="xm-page-sub">给我一段干净的干声，训出更像我的声音。</div>
+          </div>
+          <div className="xm-page-actions">
+            <button className="xm-btn xm-btn-sm" onClick={onClose}>← 更多</button>
+          </div>
         </div>
-        <TrainCard />
+        <TrainCard onOpenLearn={onOpenLearn} />
       </div>
     </div>
   );

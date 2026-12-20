@@ -44,12 +44,26 @@ export function NowPlaying({ onBack, theme, pref, onTheme, onEdit }: { onBack: (
     if (!cur || lines.length) return;
     if (filledRef.current === cur.id) return;
     filledRef.current = cur.id;
-    void engine.refreshSong(cur.id).then(() => {
+    const songId = cur.id;
+    let cancelled = false;
+    let timer = 0;
+    const poll = async (started: number) => {
+      if (cancelled) return;
+      try { await engine.refreshSong(songId); } catch { /* retry below */ }
+      if (cancelled) return;
       if (engine.getState().current?.lyrics?.length) return;
-      void api.lyricsFill(cur.id).then((r) => {
-        if (r.filling) window.setTimeout(() => void engine.refreshSong(cur.id), 25_000);
-      }).catch(() => {});
-    });
+      if (Date.now() - started < 6 * 60_000) timer = window.setTimeout(() => void poll(started), 5000);
+    };
+    void (async () => {
+      try { await engine.refreshSong(songId); } catch { /* ignore */ }
+      if (cancelled || engine.getState().current?.lyrics?.length) return;
+      try {
+        const r = await api.lyricsFill(songId);
+        if (cancelled || !r.filling) return;
+        timer = window.setTimeout(() => void poll(Date.now()), 5000);
+      } catch { /* leave no-lyrics message; user can revisit */ }
+    })();
+    return () => { cancelled = true; window.clearTimeout(timer); };
   }, [cur?.id, lines.length]);
   const idx = useMemo(() => currentIndex(lines, t), [lines, t]);
   const shown = useMemo(() => {
@@ -71,8 +85,8 @@ export function NowPlaying({ onBack, theme, pref, onTheme, onEdit }: { onBack: (
     <div className="xm-now">
       <div className="xm-scene" style={bg ? { backgroundImage: `url(${bg})` } : undefined} />
       <div className="xm-now-top">
-        <button className="xm-btn xm-btn-sm" onClick={onBack}>← 歌库</button>
-        {cur ? <button className="xm-btn xm-btn-sm" onClick={() => onEdit(cur.id)} title="修音">🎚 修音</button> : null}
+        <button className="xm-btn xm-btn-sm" onClick={onBack}>← 首页</button>
+        {cur ? <button className="xm-btn xm-btn-sm" onClick={() => onEdit(cur.id)} title="修音">修音</button> : null}
         <div className="xm-now-song">
           <b>{cur?.title ?? '还没在放歌'}</b>
           <span>{cur ? (cur.artist || '本地') : '点一首歌开始'}</span>
@@ -94,12 +108,28 @@ export function NowPlaying({ onBack, theme, pref, onTheme, onEdit }: { onBack: (
       </div>
 
       <div className="xm-ctl">
-        <button className="xm-ctl-btn" onClick={() => engine.step(-1)} title="上一首">⏮</button>
-        <button className="xm-ctl-btn xm-ctl-main" onClick={() => engine.toggle()} title="播放 / 暂停">{s.playing ? '⏸' : '▶'}</button>
-        <button className="xm-ctl-btn" onClick={() => engine.step(1)} title="下一首">⏭</button>
+        <button className="xm-ctl-btn" onClick={() => engine.step(-1)} title="上一首" aria-label="上一首">⏮</button>
+        <button className="xm-ctl-btn xm-ctl-main" onClick={() => engine.toggle()} title="播放 / 暂停" aria-label={s.playing ? '暂停' : '播放'}>{s.playing ? '⏸' : '▶'}</button>
+        <button className="xm-ctl-btn" onClick={() => engine.step(1)} title="下一首" aria-label="下一首">⏭</button>
         <span className="xm-ctl-time">{fmtTime(t)}</span>
         <div
-          className="xm-bar"
+          className={`xm-bar${drag !== null ? ' is-dragging' : ''}`}
+          role="slider"
+          tabIndex={0}
+          aria-label="播放进度"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(p * 100)}
+          aria-valuetext={`${fmtTime(t)} / ${fmtTime(dur)}`}
+          onKeyDown={(e) => {
+            const total = dur || 0;
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
+              e.preventDefault(); e.stopPropagation();
+              const base = typeof engine.time === 'number' ? engine.time : t;
+              const next = e.key === 'Home' ? 0 : e.key === 'End' ? total : Math.max(0, Math.min(total, base + (e.key === 'ArrowRight' ? 5 : -5)));
+              engine.seek(next);
+            }
+          }}
           onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); seekAt(e); }}
           onPointerMove={(e) => { if (drag !== null) seekAt(e); }}
           onPointerUp={(e) => {
@@ -111,10 +141,10 @@ export function NowPlaying({ onBack, theme, pref, onTheme, onEdit }: { onBack: (
         </div>
         <span className="xm-ctl-time">{fmtTime(dur)}</span>
         <span className="xm-ctl-vol">
-          <button className="xm-ctl-btn" onClick={() => engine.setVolume(s.volume > 0 ? 0 : 0.7)} title="静音 / 取消静音">{s.volume > 0 ? "🔊" : "🔇"}</button>
+          <button className="xm-ctl-btn" onClick={() => engine.setVolume(s.volume > 0 ? 0 : 0.7)} title="静音 / 取消静音" aria-label={s.volume > 0 ? "静音" : "取消静音"}>{s.volume > 0 ? "🔊" : "🔇"}</button>
           <input className="xm-vol" type="range" min="0" max="1" step="0.02" value={s.volume} onChange={(e) => engine.setVolume(Number(e.target.value))} aria-label="音量" />
         </span>
-        <button className="xm-ctl-btn" onClick={() => engine.stop()} title="停止">■</button>
+        <button className="xm-ctl-btn" onClick={() => engine.stop()} title="停止" aria-label="停止">■</button>
       </div>
     </div>
   );

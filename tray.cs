@@ -13,7 +13,8 @@ class Program
     {
         string dir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
         string icoPath = Path.Combine(dir, "ui", "app", "favicon.ico");
-        string vbs = Path.Combine(dir, "启动.vbs");
+        // 2026-12-20 去 VBS：托盘点击直接启动原生窗口 xiaoman-sing.exe（不再经 wscript 启动脚本）
+        string exe = Path.Combine(dir, "xiaoman-sing.exe");
 
         // 单实例
         bool createdNew;
@@ -32,7 +33,18 @@ class Program
 
         var menu = new ContextMenuStrip();
         var openItem = menu.Items.Add("打开小满的歌");
-        openItem.Click += (s, e) => OpenWindow(vbs);
+        openItem.Click += (s, e) => OpenWindow(exe, dir);
+        var resetCloseItem = menu.Items.Add("关闭窗口时重新询问");
+        resetCloseItem.Click += (s, e) =>
+        {
+            try
+            {
+                var f = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "XiaomanSing", "close-pref.txt");
+                if (File.Exists(f)) File.Delete(f);
+            }
+            catch { }
+            MessageBox.Show("下次点窗口右上角 × 时会重新问：全部退出，还是最小化到托盘。", "小满的歌", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        };
         menu.Items.Add(new ToolStripSeparator());
         var exitItem = menu.Items.Add("退出（关掉服务）");
         exitItem.Click += (s, e) =>
@@ -45,23 +57,24 @@ class Program
         icon.ContextMenuStrip = menu;
         icon.MouseClick += (s, e) =>
         {
-            if (e.Button == MouseButtons.Left) OpenWindow(vbs);
+            if (e.Button == MouseButtons.Left) OpenWindow(exe, dir);
         };
-        icon.DoubleClick += (s, e) => OpenWindow(vbs);
+        icon.DoubleClick += (s, e) => OpenWindow(exe, dir);
 
         icon.ShowBalloonTip(3000, "小满的歌", "在右下角托盘里，点我打开界面", ToolTipIcon.Info);
 
         Application.Run();
+        GC.KeepAlive(mutex); // 防 JIT 提前回收 Mutex 导致托盘单实例失效
     }
 
-    static void OpenWindow(string vbs)
+    static void OpenWindow(string exe, string dir)
     {
         try
         {
-            var psi = new ProcessStartInfo("wscript.exe", "\"" + vbs + "\"");
+            if (!File.Exists(exe)) return;
+            var psi = new ProcessStartInfo(exe);
+            psi.WorkingDirectory = dir;
             psi.UseShellExecute = false;
-            psi.CreateNoWindow = true;
-            psi.WindowStyle = ProcessWindowStyle.Hidden;
             Process.Start(psi);
         }
         catch { }

@@ -8,7 +8,7 @@ export interface Hit { bvid: string; ytId?: string; page: number; title: string;
 /** One directory listing for the in-plugin file picker */
 export interface BrowseList { dir: string; parent: string; dirs: string[]; files: { name: string; path: string; size: number }[]; places?: { name: string; path: string; audios: number; dirs: number }[] }
 
-export type { LyricLine, Section, SongDetail, SongSummary } from '../library';
+export type { SongDetail, SongSummary } from '../library';
 export type { EditOp } from '../editor';
 
 /** Stems produced at each learning step: original → instrumental / vocals (with harmony) → lead / harmony → dry vocals (de-reverbed) */
@@ -60,11 +60,17 @@ export const api = {
   },
   editSpecUrl: (id: string, layer: string) => `${BASE}/edit-spec?id=${encodeURIComponent(id)}&layer=${layer}`,
   editAudioUrl: (id: string, name: Stem | 'accomp' | 'phrase', key: number) => `${BASE}/edit-audio?id=${encodeURIComponent(id)}&name=${name}&key=${key}`,
-  editPhrase: (id: string, start: number, end: number, f0: string, key: number) => post<{ start: number; end: number; renderSec: number }>('edit-phrase', { id, start, end, f0, key }),
+  editPhrase: (id: string, start: number, end: number, f0: string, key: number, ops?: import('../editor').EditOp[]) => post<{ start: number; end: number; renderSec: number }>('edit-phrase', { id, start, end, f0, key, ...(ops ? { ops } : {}) }),
   editSave: (id: string, f0: string, key: number, ops: import('../editor').EditOp[]) => post<{ sec: number; editedAt: number }>('edit-save', { id, f0, key, ops }),
+  editAuto: (id: string, params?: Record<string, unknown>) => post<{ ok: boolean; plan: string; report: any }>('edit-auto', { id, ...(params ? { params } : {}) }),
   jobs: (after = 0) => get<{ jobs: Job[]; missing: string | null; commands: Array<{ id: number; type: 'play' | 'edited' | 'pause' | 'resume' | 'stop' | 'next' | 'prev' | 'seek' | 'volume'; songId?: string; value?: number }> }>(`jobs?after=${after}`),
   cancel: (id: string) => post<{ ok: boolean }>('cancel', { id }),
   removeJob: (id: string) => post<{ ok: boolean }>('job-remove', { id }),
+  /** M4-2：单节点重跑（对已学完且保留分步缓存的歌） */
+  rerun: (id: string, step: string) => post<{ job: Job }>('rerun', { id, step }).then((r) => r.job),
+  /** 2026-12-20：学歌分步缓存（work/）占用 + 一键清理 */
+  cacheStats: () => get<{ bytes: number; count: number; limitBytes: number; keep: number; songs: Array<{ id: string; bytes: number }> }>('cache'),
+  cacheClear: () => post<{ freedBytes: number; removed: string[]; bytes: number; count: number }>('cache-clear', {}),
   openSongDir: (id: string) => post<{ ok: boolean; dir?: string }>('open-song-dir', { id }),
   songDelete: (id: string) => post<{ ok: boolean }>('song-delete', { id }),
   songSlim: (id: string) => post<{ ok: boolean; removed?: number }>('song-slim', { id }),
@@ -74,17 +80,6 @@ export const api = {
   twoTrack: (b: { vocals: string; inst: string; title: string; key?: number }) => post<{ ok: boolean; id: string }>('two-track', b),
   twoTrackStatus: (id: string) => get<{ state: string; label?: string; error?: string }>(`two-track-status?id=${encodeURIComponent(id)}`),
   browse: (path?: string) => get<BrowseList>(`browse?path=${encodeURIComponent(path ?? '')}`),
-  uploadAudio: async (file: File): Promise<string> => {
-    const res = await fetch(`${BASE}/upload-audio`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'x-filename': encodeURIComponent(file.name) },
-      body: file,
-    });
-    const out = await res.json().catch(() => ({}));
-    if (!res.ok || !out.ok) throw new Error(out.error ?? `HTTP ${res.status}`);
-    return out.path as string;
-  },
   imgUrl: (u: string) => `${BASE}/img?u=${encodeURIComponent(u)}`,
   assetUrl: (name: string) => `${BASE}/asset?name=${encodeURIComponent(name)}`,
 };
