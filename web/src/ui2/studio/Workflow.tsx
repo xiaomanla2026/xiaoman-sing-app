@@ -567,8 +567,8 @@ export function Workflow({ s, localUse, setCustom, reload, saveState, saveError 
   };
   const choosePitchEngine = (id: string) => {
     if (!id || savingPend) return;
-    setPendPitch(id === (s.pitchEngine ?? 'rmvpe') ? null : id);
-    setNote(id === (s.pitchEngine ?? 'rmvpe') ? '' : `已选择「${PITCH_ENGINES.find((x) => x.id === id)?.label ?? id}」；点「保存」才换（全局设置）`);
+    setPendPitch(id === (s.pitchEngine ?? 'judge') ? null : id);
+    setNote(id === (s.pitchEngine ?? 'judge') ? '' : `已选择「${PITCH_ENGINES.find((x) => x.id === id)?.label ?? id}」；点「保存」才换（全局设置）`);
   };
   // 第 6 步（03:30 继续推进）：歌词听词线路（全局设置；先待保存，点「保存」才写 settings.lyricsEngine）
   const chooseLyricsEngine = (id: string) => {
@@ -984,12 +984,12 @@ export function Workflow({ s, localUse, setCustom, reload, saveState, saveError 
                   <div className="xm-wf-field">
                     <span className="xm-wf-field-l">音高提取{pendPitch !== null ? <span className="xm-wf-dirty">待保存</span> : null}</span>
                     {editing ? (
-                      <select className="xm-wf-sel" aria-label="换声音高提取" value={pendPitch ?? s.pitchEngine ?? 'rmvpe'} disabled={busy || saveState === 'saving' || savingPend}
+                      <select className="xm-wf-sel" aria-label="换声音高提取" value={pendPitch ?? s.pitchEngine ?? 'judge'} disabled={busy || saveState === 'saving' || savingPend}
                         onChange={(e) => choosePitchEngine(e.target.value)}>
                         {PITCH_ENGINES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
                       </select>
                     ) : (
-                      <span className="xm-wf-field-v">{PITCH_ENGINES.find((x) => x.id === (s.pitchEngine ?? 'rmvpe'))?.label ?? 'RMVPE（稳，默认）'}</span>
+                      <span className="xm-wf-field-v">{PITCH_ENGINES.find((x) => x.id === (s.pitchEngine ?? 'judge'))?.label ?? 'RMVPE（稳，默认）'}</span>
                     )}
                   </div>
                   <div className="xm-wf-globalhint">这两项是全局设置，所有配方共用，改完下一首新学的歌生效；不是只对这个自定义链路生效。{editing ? ' 改动会先进入上方待保存条，点「保存」才生效。' : ''}</div>

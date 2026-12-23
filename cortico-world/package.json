@@ -1,6 +1,6 @@
 {
   "name": "cortico-world-xiaoman-sing",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "type": "module",
   "description": "Cortico World for Coopanion：把小满的歌桌面软件接进桌宠，说「唱 歌名」就学歌并回成品。需先装桌面软件（Windows）：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/latest",
   "author": "xiaomanla2026",
@@ -42,7 +42,9 @@
         "displayName": "Xiaoman Sing",
         "description": "Singing: ask it to sing a song; the Xiaoman Sing app learns and returns the result"
       }
-    }
+    },
+    "webUiClient": "dist/webui.js",
+    "webUiStyle": "dist/webui.css"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
@@ -56,6 +58,10 @@
     "src",
     "LICENSE",
     "README.md",
-    "describe.json"
-  ]
+    "describe.json",
+    "dist"
+  ],
+  "scripts": {
+    "build:webui": "esbuild src/webui-client.ts --bundle --format=esm --minify --outfile=dist/webui.js"
+  }
 }

@@ -2,26 +2,35 @@
 
 在 Windows 或 Linux 上装一个软件，就能点歌、学歌、听翻唱；任何机器人（QQ、AstrBot、NoneBot、DSH……）都能调它。
 
-## 下载（Windows 安装包，约 29MB）
+## 下载（Windows 安装包）
 
-- **ModelScope**（国内直连）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.3-setup.exe
-- **ModelScope 国际站**：https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.3-setup.exe
-- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-0.4.3-setup.exe
+**当前已发布：0.4.4（2026-12-24）**。它是 **Rust 壳**（Tauri 2）单文件 NSIS 安装包 `XiaomanSing_0.4.4_x64-setup.exe`（约 9MB / 8.95 MiB，**随包附带详细说明书**），不需要 Node.js——安装完成页有两个选项：「运行 XiaomanSing（打开软件）」和「查看详细说明书」。
+
+- **ModelScope**（国内直连）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app
+- **ModelScope 国际站**：https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app
+- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app
 - **GitHub Releases**：https://github.com/xiaomanla2026/xiaoman-sing-app/releases
 
 ## 下载（Linux 版）
 
-Linux 版提供绿色压缩包（约 3MB，需要 **Node.js 18+** 和 **Chrome/Chromium/Edge**）和 Debian/Ubuntu 安装包（`.deb`，同一版本号）：
+- **0.4.4（Rust 壳，Ubuntu 24.04 实测）**：`XiaomanSing_0.4.4_amd64.AppImage`（绿色包，加执行权限后直接运行）与 `XiaomanSing_0.4.4_amd64.deb`（`sudo apt install ./XiaomanSing_0.4.4_amd64.deb`，装完在应用菜单找「小满的歌 / XiaomanSing」）。不需要 Node.js、不需要浏览器壳；同一套界面与后端，含接入审核与接入记录。
+- **0.4.3 旧壳**（GitHub Releases 里的 `xiaoman-sing-linux-x64-0.4.3.tar.gz` 与 `xiaoman-sing_0.4.3_amd64.deb`）：需要 Node.js 18+ 和 Chrome/Chromium/Edge；已被 0.4.4 Rust 壳取代。
 
-- **GitHub Releases**：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/latest （找 `xiaoman-sing-linux-x64-0.4.3.tar.gz`）
+学歌环境、模型、音色都在软件的「更多 → 设置 → 一键准备」里下载（不碰你别的 Python 环境）。
 
-1. 解压 `xiaoman-sing-linux-x64-0.4.3.tar.gz`
-2. 首次：`chmod +x 启动-linux.sh`
-3. 运行 `./启动-linux.sh`——自动开窗口、起本地服务（默认 `127.0.0.1:17890`）
+## 0.4.4 更新内容（2026-12-24，正式版）
 
-壳会自动找系统里的 Chrome / Chromium / Edge；如果都没有，先装一个（Debian/Ubuntu：`sudo apt install chromium`）。学歌环境和模型跟 Windows 版一样，在「一键准备」里下载。
+- **Rust 壳 + 内嵌插件**：0.4.4 起桌面版是 Tauri 2 Rust 外壳（Windows NSIS 单文件安装包约 9MB（8.95 MiB，随包附带详细说明书）；Linux AppImage / deb），不用先装 Node.js，也不需要旧版 VBS/批处理脚本。默认数据目录 `%USERPROFILE%\.dsh\dsh-xiaoman-cover`（Linux `~/.dsh/dsh-xiaoman-cover`）。
+- **接入审核 + 接入记录页**（新增）：外部入口（QQ 点歌 / AstrBot / Coopanion / DSH「小满的歌」插件）默认待批准，在「更多 → 接入记录」允许后才能让软件学歌 / 直接播放成品；可拒绝 / 停用 / 重新允许；每次放行或拦截都留痕（来源、歌名、音源、结果、时间；最多 300 条，自动刷新）。本机桌面界面始终允许。
+- **主页来源提示 + 只读工作流**（新增）：QQ 群/私聊、AstrBot、Coopanion 递交的学歌任务进行中，主页显示来源（如「QQ 群「…」递交的任务 · 要翻唱《…》」）和只读工作流，完成/失败自动消失；工作流首步文案按来源变化（本地 →「读取本地音源」；YouTube →「去 YouTube 取这首歌」；否则 →「去 B 站取这首歌」）。
+- **封面按歌手搜**（修复）：本地源学来的歌，从「歌手-歌名.flac」或源目录名推断歌手再搜封面；修好了本地《光芒》（F.I.R.）被配成另一首同名歌封面的问题。
+- **详细说明书重写**：14 章 + 附录、15 张实际界面截图（新增「接入审核与接入记录」「点歌插件」两章），HTML / PDF / Markdown 三份；**随安装包附带**，安装完成页第二个选项「查看详细说明书」直接打开。
+- **点歌插件线 0.4.5（三个插件同步更新）**：
+  - **DSH 的 QQ 点歌插件** `dsh-xiaoman-cover-qq`：带 QQ 接入凭据与来源（群名/群号/点歌人昵称/QQ 号）；「点歌设置」页（群白名单、私聊 QQ 号、连接 QQ 的方式、发出去的方式）；本地无损优先、多版本先列候选。
+  - **AstrBot 点歌插件** `astrbot-plugin-xiaoman-cover`（同 `astrbot-plugin-xiaoman-sing`）：新增「扩展功能 → 点歌设置」页面（与 QQ 点歌设置同款界面，保存立刻生效）；自然语言点歌（「唱 歌名」「唱一首 X」「来一首 X」「点歌 X」「翻唱 X」，不依赖 AstrBot 的 LLM）；本地无损优先；带 AstrBot 接入凭据与来源。
+  - **Coopanion「小满的歌」World 扩展** `cortico-world-xiaoman-sing`：新增「点歌设置」面板（软件地址、学一首最多等多久）；本地同名多首同名歌先列候选让 Coo 问你要哪一个（`choice` 参数）；学完在电脑上直接播放（ffmpeg 转 320k mp3 + Windows MCI）；带 Coopanion 接入凭据与来源；去掉旧「打开小满的歌界面」链接。
+- **Linux 版同步**：新 Rust 核心（接入审核、封面修正等）与新界面，AppImage / deb 已打包（`cargo test` 104 passed / 0 failed / 2 ignored）。
 
-Debian/Ubuntu 也可以直接装 `xiaoman-sing_0.4.3_amd64.deb`（`sudo apt install ./xiaoman-sing_0.4.3_amd64.deb`）：装到 `/opt/xiaoman-sing`，自动创建 `/usr/bin/xiaoman-sing`、桌面菜单项和图标；依赖 `nodejs (>= 18)`、`xdg-utils`，推荐装有 Chrome/Chromium/Edge 之一。
 
 ## 0.4.3 更新内容（2026-12-20）
 
@@ -194,49 +203,50 @@ Debian/Ubuntu 也可以直接装 `xiaoman-sing_0.4.3_amd64.deb`（`sudo apt inst
 
 ## 安装
 
-1. 双击 `xiaoman-sing-0.3.4-setup.exe`
-2. 一路下一步（不需要管理员，装到用户目录）
-3. 开始菜单 / 桌面会有「小满的歌」
+- **Windows**：双击 `XiaomanSing_0.4.4_x64-setup.exe` 一路下一步（当前用户安装，不需要管理员，默认装到 `%LOCALAPPDATA%\XiaomanSing`）；装完开始菜单 / 桌面有「小满的歌 / XiaomanSing」。**完成页两个选项**：「运行 XiaomanSing（打开软件）」和「查看详细说明书」（打开随安装包附带的详细说明书 `bundle-runtime\docs\manual.html`，同目录有 `manual.pdf`、`manual.md`）。
+- **Linux**：AppImage 加执行权限直接运行；deb 用 `sudo apt install ./XiaomanSing_0.4.4_amd64.deb`，装完应用菜单找「小满的歌 / XiaomanSing」（详见 `dsh-xiaoman-cover` 仓库的详细说明书 2.5）。
 
 **系统要求**
 
-- Windows 10 / 11，64 位
-- 学歌要显卡：NVIDIA（CUDA）或 AMD（ROCm）；纯集显能装、能开界面，但学一首要几小时
-- 窗口用系统自带的 Edge（Win10/11 都有）；没有 Edge 会自动用默认浏览器打开
-- 首次「一键准备」要下载约 11.4 GB 模型（学歌环境 5G + 分离 1.8G + 听词 3.6G + 音色 1G）
+- Windows 10 / 11 64 位，或 Linux（Ubuntu 24.04 实测，AppImage / deb）
+- 学歌要显卡：NVIDIA（CUDA）或 AMD（ROCm）独显；显存 8GB 可跑、推荐 12GB+；纯 CPU 能学但很慢
+- 一键准备：推荐链路全新约 13.0 GB 模型/环境（快速约 6.5 GB，轻量约 7.6 GB）；建议磁盘留 20 GB 以上
+
 
 ## 第一次用
 
-1. 打开软件 → 右上角「设置」（或第一次自动弹出「学歌设置」）
-2. 点「一键准备」，等它下完（可以关掉页面，后台继续）
-3. 点「＋ 学一首」，粘贴 B 站链接或歌名，等它学完（几分钟）
-4. 歌库点开就能听；「修音」页可以改某句的音高
+1. 打开软件。未就绪时首页会提示「学歌环境还没准备好 · 去一键准备 →」，点进「更多 → 设置（学歌配置）」
+2. 选链路（推荐 / 快速 / 轻量），点「一键准备」，等它下完（可以切走页面，后台继续）
+3. 点底部「学歌」，输入歌名/歌手、粘贴 B 站链接或选本地音频，等它学完（几分钟到十来分钟）
+4. 「歌库」点封面就能听；「修音」页可以改每句音高
+5. 从外部点歌插件（QQ 点歌 / AstrBot / Coopanion）或 DSH 里点歌前，先到「更多 → 接入记录」点「允许」对应接入
+
 
 ## 给机器人用（不需要界面）
 
-软件启动后开一个本地 HTTP 服务（默认 `127.0.0.1:17890`），任何能发 HTTP 的程序都能调：
+软件启动后在本机开 HTTP 服务（默认 `127.0.0.1:17890`），当前接口在 `/api/dsh-xiaoman-cover/` 下（`studio | library | search | learn | jobs | audio` 等），桌面界面与所有点歌插件用的都是这一套。**外部调用要过接入审核**：QQ 点歌、AstrBot、Coopanion、DSH「小满的歌」插件各有自己的接入凭据（数据目录 `access.json`），要在软件「更多 → 接入记录」里允许；没被批准的调用会被 403 拦下并留痕。
 
-| 接口 | 说明 |
-|---|---|
-| `GET /api/health` | 服务在不在、环境就绪没、歌库几首 |
-| `GET /api/songs` | 歌库列表 |
-| `POST /api/sing {"query":"晴天"}` | 点一首（搜歌 + 学歌一步到位），返回 `jobId` |
-| `GET /api/job/<id>` | 学习进度（state: queued/running/done/failed） |
-| `GET /api/file/<id>` | 成品 mp3 |
-| `GET /api/events` | SSE：学歌状态变化主动推送 |
+现成的三个点歌插件（0.4.5 点歌插件线，都只是调用软件的配套入口，不是软件本体）：
 
-也可以传 `file` 用本地音频：`POST /api/sing {"file":"D:\\歌.flac"}`。
+- **DSH 的 QQ 点歌插件** `dsh-xiaoman-cover-qq`：QQ 群 / 私聊里「唱 歌名」；设置页在 DSH 侧栏「点歌设置」（允许点歌的群、允许私聊的 QQ 号、连接 QQ 的方式、发出去的方式）；保存后重启 DSH 生效。
+- **AstrBot 点歌插件** `astrbot-plugin-xiaoman-cover`（同 `astrbot-plugin-xiaoman-sing`）：在 AstrBot 群 / 私聊直接说「唱 歌名」「唱一首 X」「来一首 X」「点歌 X」「翻唱 X」；设置页在 AstrBot WebUI「扩展功能 → 点歌设置」（群白名单、私聊 QQ 号、软件地址、发出去的方式），保存立刻生效；本地无损优先。
+- **Coopanion「小满的歌」World 扩展** `cortico-world-xiaoman-sing`：在 Coopanion 里对 Coo 说「唱 歌名」；「World 扩展 → 小满的歌 → 点歌设置」（软件地址、学一首最多等多久，1–60 分钟，默认 15）；本地无损优先，同名多首先列候选让 Coo 问你要哪个；学完在这台电脑上直接播放（Windows）。
 
-AstrBot 用户直接装「小满的歌」插件（astrbot_plugin_xiaoman_sing），它是这个软件的客户端。
+三个插件都会带自己的接入凭据和来源（QQ 群名/点歌人、AstrBot、Coopanion 等）；详细操作见 `dsh-xiaoman-cover` 仓库的详细说明书（安装包里也随带）。
+
 
 ## 数据在哪
 
-- 歌库、设置、模型都在安装目录的 `data\` 下
-- 卸载走 Windows 设置 → 应用；卸载时可选保留 `data`
+- 歌库、设置、模型、接入凭据 `access.json` 都在数据目录：Windows 默认 `%USERPROFILE%\.dsh\dsh-xiaoman-cover`，Linux 默认 `~/.dsh/dsh-xiaoman-cover`；可用环境变量 `XIAOMAN_DATA_DIR` 精确指定
+- 日志：Windows `%LOCALAPPDATA%\XiaomanSingData\rust-shell.log`
+- 卸载默认保留数据目录（要彻底删干净需手动删它）
+
 
 ## 卸载
 
-控制面板 → 程序和功能 → 小满的歌。
+- Windows：「设置 → 应用 → 已安装的应用」找「小满的歌 / XiaomanSing」卸载；或开始菜单/安装目录的卸载项。卸载默认不删数据目录。
+- Linux（deb）：用系统包管理器卸载；AppImage 直接删文件即可。
+
 
 ## 许可
 
@@ -248,4 +258,7 @@ AstrBot 用户直接装「小满的歌」插件（astrbot_plugin_xiaoman_sing）
 
 ## 版本规则
 
-语义化版本：修 bug 升 PATCH（0.3.0 → 0.3.1），加功能升 MINOR（0.4.0），不兼容/推翻重做升 MAJOR（1.0.0）。发版打 tag `vX.Y.Z`，附件名带版本号；桌面软件和插件共用同一个版本号（从 0.4.0 起统一）；QQ 层 / AstrBot 插件 / Coopanion 扩展三个也共用同一个号。
+语义化版本：修 bug 升 PATCH (0.3.0 → 0.3.1)，加功能升 MINOR (0.4.0)，不兼容/推翻重做升 MAJOR (1.0.0)。发版打 tag `vX.Y.Z`，附件名带版本号。
+
+- **主程序线**：桌面软件（Windows / Linux）与 DSH 主插件「小满的歌」（`dsh-xiaoman-cover`）。线上最新正式版 **0.4.4（2026-12-24）**。
+- **点歌插件线**（独立版本线，不和主程序强行统一）：DSH 的 QQ 点歌插件 `dsh-xiaoman-cover-qq`、AstrBot 点歌插件 `astrbot-plugin-xiaoman-cover` / `astrbot-plugin-xiaoman-sing`、Coopanion「小满的歌」World 扩展 `cortico-world-xiaoman-sing`，这条线当前版本 **0.4.5**。

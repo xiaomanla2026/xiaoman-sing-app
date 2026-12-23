@@ -186,7 +186,7 @@ export function TrainCard({ onOpenLearn }: { onOpenLearn?: () => void } = {}) {
           <>
             <div className="xm-tstep">
               <div className="xm-tstep-h">
-                <i>1</i><b>准备干声</b><i className="xm-i" title={dMode === 'song' ? '走推荐链路：六轨分离 → 拆主唱 → 去混响，再切成 2–12 秒的小段。一首约 3 分钟，显卡越好越快。' : dMode === 'clean' ? '给自己录的干声：先去掉房间混响，再切段。房混重、有回声的录音用它。' : '录音已经够干净：只按 2–12 秒切段，不做任何处理。'}>i</i>
+                <i>1</i><b>准备干声</b><i className="xm-i" title={dMode === 'song' ? '走推荐链路：Kim 人声分离 → 拆主唱 → 去混响，再切成 2–12 秒的小段。一首约 3 分钟，显卡越好越快。' : dMode === 'clean' ? '给自己录的干声：先去掉房间混响，再切段。房混重、有回声的录音用它。' : '录音已经够干净：只按 2–12 秒切段，不做任何处理。'}>i</i>
                 <button type="button" style={{ display: 'none' }} className="xm-tertiary" onClick={() => setCorpusOpen((v) => !v)}>{corpusOpen ? '收起' : '展开'}</button>
               </div>
               {true || corpusOpen ? (

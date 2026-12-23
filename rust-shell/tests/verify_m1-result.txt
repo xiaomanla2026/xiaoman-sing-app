@@ -1,0 +1,6 @@
+[1] 首页可交互: PASS
+[2] 歌库（全部歌曲）可交互: PASS (clicked: 全部 1 首 →)
+[3] 学歌页可交互: PASS (clicked: 学歌)
+[4] 学歌进度（只读工作流）可交互: PASS (clicked: 看学歌进度)
+[5] 返回首页: PASS (clicked: 歌库)
+RESULT: 5/5 PASS

@@ -7,18 +7,93 @@
  * 这里只读取并在回复里带上当前参数，不另存一份默认值。
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import type { Language } from 'cortico/core/language.ts';
 import type { Logger, ToolDef, ToolOutcome, World, WorldHost, WorldWebUiDecl } from 'cortico/core/types.ts';
-import { XIAOMAN_ID, worldLabel, type XiaomanConfigSection } from './config.ts';
+import { XIAOMAN_DEFAULTS, XIAOMAN_ID, worldConfigGroup, worldLabel, type XiaomanConfigSection } from './config.ts';
 import { XIAOMAN_TOOL_DECLS } from './tools.ts';
+
+/** 2026-12-24 接入审核：读小满的歌 access.json 里「coopanion」这个接入的凭据（同机 dataDir）；旧版软件/没有文件就不带。 */
+function accessHeaders(): Record<string, string> {
+  try {
+    const root = process.env.XIAOMAN_HOME || process.env.DSH_HOME || join(homedir(), '.dsh');
+    const dd = process.env.XIAOMAN_DATA_DIR || process.env.XIAOMAN_SING_HOME || process.env.DSH_SING_HOME || join(root, 'dsh-xiaoman-cover');
+    const j = JSON.parse(readFileSync(join(dd, 'access.json'), 'utf8'));
+    const c = (j.clients || []).find((x: any) => x && x.id === 'coopanion' && x.token);
+    if (c) return { 'x-xiaoman-client': 'coopanion', 'x-xiaoman-token': String(c.token) };
+  } catch { /* 还没生成 access.json：不带 */ }
+  return {};
+}
 
 export interface XiaomanWorldOptions {
   cfg: XiaomanConfigSection;
   dataDir: string;
   log?: Logger;
+}
+
+/**
+ * 2026-12-24：本地无损优先（与 QQ 点歌 localAudio / AstrBot _local_audio 同一套规则）。
+ * 曲库目录沿用同机 QQ 点歌插件 settings.json 的 localDirs（一份曲库配置多处共用）；按文件名像歌名匹配，最多翻 4 层，取名字最短的。
+ */
+const AUDIO_EXT = /\.(flac|wav|mp3|m4a|ogg|aac|ape)$/i;
+function flatName(s: string): string {
+  // 2026-12-24：去掉空白和连字符等分隔符 → 「张靓颖 光芒」也能对上「张靓颖-光芒.flac」
+  return String(s || '').replace(/\s+/g, '').replace(/[-_·'’]/g, '').toLowerCase();
+}
+function localAudioDirs(): string[] {
+  try {
+    const p = join(homedir(), '.dsh', 'dsh-xiaoman-sing-qq', 'settings.json');
+    const j = JSON.parse(readFileSync(p, 'utf8'));
+    const arr = j.localDirs;
+    if (Array.isArray(arr)) return arr.map((x) => String(x || '').trim()).filter(Boolean);
+  } catch { /* 没配本地库就当没有 */ }
+  return [];
+}
+function localAudioList(dirs: string[], want: string, depth = 0): string[] {
+  const q = flatName(want);
+  if (!q || !dirs.length) return [];
+  const found: string[] = [];
+  for (const d of dirs) {
+    let names: string[] = [];
+    try { names = readdirSync(d); } catch { continue; }
+    for (const name of names) {
+      const p = join(d, name);
+      let isDir = false;
+      try { isDir = statSync(p).isDirectory(); } catch { continue; }
+      if (isDir) {
+        if (depth < 4) for (const sub of localAudioList([p], want, depth + 1)) found.push(sub);
+        continue;
+      }
+      if (!AUDIO_EXT.test(name)) continue;
+      const stem = flatName(name.replace(/\.[^.]+$/, ''));
+      if (stem === q || stem.includes(q) || q.includes(stem)) found.push(p);
+    }
+  }
+  // 去重 + 排序（文件名最短优先；同长按路径）
+  const uniq = Array.from(new Set(found));
+  uniq.sort((a, b) => basename(a).length - basename(b).length || a.localeCompare(b));
+  return uniq;
+}
+
+/** 2026-12-24：给「多首同名歌」的候选列表猜个歌手名用于展示（文件名「歌手-歌名.flac」或所在目录名「137 F.I.R. - F.I.R. 2004」）。 */
+function guessArtist(p: string): string {
+  const stem = basename(p).replace(/\.[^.]+$/, '');
+  for (const sep of ['-', '–', '—', '_']) {
+    const i = stem.indexOf(sep);
+    if (i > 0) {
+      const a = stem.slice(0, i).replace(/^\d+[\s.]*/, '').trim();
+      if (a && a.length <= 20) return a;
+      break;
+    }
+  }
+  const parts = p.split(/[\\/]/);
+  const dir = parts.length >= 2 ? parts[parts.length - 2] : '';
+  const d = dir.replace(/^\d+[\s._]*/, '');
+  const head = d.split(' - ')[0].trim();
+  if (head && head.length <= 20 && !/[\[\]()（）]/.test(head) && !/群|公众号|合集|合辑/.test(head)) return head;
+  return '';
 }
 
 const BASE = '/api/dsh-xiaoman-cover';
@@ -61,6 +136,65 @@ function runConvert(ffmpeg: string, args: string[]): Promise<boolean> {
   });
 }
 
+/** 2026-12-24：Coopanion 自己不会播放 world 返回的音频附件（界面只把 image/* 画缩略图，音频只当附件/文字），
+ *  所以成品由 world 在这台电脑上真的放出来：写临时 mp3 → 新开一个隐藏 PowerShell，走 Windows 自带的 MCI（winmm mciSendString）。
+ *  新歌先停上一首；播完自动关设备、退出、删临时文件。只支持 Windows（Coopanion 扩展本身也只声明 win32）。 */
+let currentPlayer: { pid?: number; file: string } | null = null;
+const MCI_PLAY_PS = [
+  "$ErrorActionPreference='SilentlyContinue'",
+  "Add-Type -Namespace Win32 -Name Mci -MemberDefinition @'",
+  '[DllImport("winmm.dll", CharSet=CharSet.Unicode)] public static extern int mciSendString(string command, System.Text.StringBuilder returnValue, int returnLength, System.IntPtr hwndCallback);',
+  "'@",
+  "$f=$env:XM_PLAY_FILE",
+  "$rc=[Win32.Mci]::mciSendString(('open \"'+$f+'\" alias xm'),$null,0,[IntPtr]::Zero)",
+  "if($rc -ne 0){ exit 1 }",
+  "[Win32.Mci]::mciSendString('play xm',$null,0,[IntPtr]::Zero) | Out-Null",
+  "$sb=New-Object System.Text.StringBuilder 64",
+  "while($true){ Start-Sleep -Milliseconds 400; [Win32.Mci]::mciSendString('status xm mode',$sb,64,[IntPtr]::Zero) | Out-Null; if($sb.ToString() -ne 'playing'){ break } }",
+  "[Win32.Mci]::mciSendString('close xm',$null,0,[IntPtr]::Zero) | Out-Null",
+].join('\n');
+
+function playAudioOnPc(mp3: Uint8Array): boolean {
+  if (process.platform !== 'win32' || !mp3 || mp3.length < 1024) return false;
+  try {
+    if (currentPlayer) {
+      try { if (currentPlayer.pid) process.kill(currentPlayer.pid); } catch { /* 已经放完了 */ }
+      try { rmSync(currentPlayer.file, { force: true }); } catch { /* ignore */ }
+      currentPlayer = null;
+    }
+    const file = join(tmpdir(), `xm-coopanion-${Date.now()}.mp3`);
+    writeFileSync(file, Buffer.from(mp3));
+    const enc = Buffer.from(MCI_PLAY_PS, 'utf16le').toString('base64');
+    const p = spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc], {
+      windowsHide: true, stdio: 'ignore', env: { ...process.env, XM_PLAY_FILE: file },
+    });
+    currentPlayer = { pid: p.pid, file };
+    p.on('exit', () => {
+      if (currentPlayer && currentPlayer.pid === p.pid) currentPlayer = null;
+      try { rmSync(file, { force: true }); } catch { /* ignore */ }
+    });
+    p.on('error', () => { try { rmSync(file, { force: true }); } catch { /* ignore */ } });
+    p.unref?.();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 找软件自带的 ffmpeg（Coopanion 进程的 PATH 里通常没有 ffmpeg；找不到再退回 PATH）。 */
+function ffmpegCandidates(): string[] {
+  const out: string[] = [];
+  try {
+    const root = process.env.XIAOMAN_HOME || process.env.DSH_HOME || join(homedir(), '.dsh');
+    const dd = process.env.XIAOMAN_DATA_DIR || process.env.XIAOMAN_SING_HOME || process.env.DSH_SING_HOME || join(root, 'dsh-xiaoman-cover');
+    for (const c of [join(dd, 'engine', 'bin', 'ffmpeg.exe'), join(homedir(), '.dsh', 'dsh-xiaoman-cover', 'engine', 'bin', 'ffmpeg.exe')]) {
+      if (existsSync(c) && !out.includes(c)) out.push(c);
+    }
+  } catch { /* ignore */ }
+  out.push('ffmpeg', 'ffmpeg.exe');
+  return out;
+}
+
 /** 把软件 /audio 返回的成品字节整理成 QQ/模型好用的格式：0.4.3 默认无损 flac；有 ffmpeg 就转 320k mp3，没有就保留 flac 并如实标 mime/文件名。 */
 async function audioBlob(bytes: Uint8Array, contentType: string, title: string): Promise<{ bytes: Uint8Array; mime: string; ext: string }> {
   const magic = bytes.length >= 4 ? String.fromCharCode(...Array.from(bytes.subarray(0, 4))) : '';
@@ -77,7 +211,7 @@ async function audioBlob(bytes: Uint8Array, contentType: string, title: string):
     const src = join(dir, 'song.flac');
     const dst = join(dir, 'song.mp3');
     writeFileSync(src, Buffer.from(bytes));
-    for (const ff of ['ffmpeg', 'ffmpeg.exe']) {
+    for (const ff of ffmpegCandidates()) {
       const ok = await runConvert(ff, ['-y', '-hide_banner', '-loglevel', 'error', '-i', src, '-c:a', 'libmp3lame', '-b:a', '320k', dst]);
       if (ok && existsSync(dst)) {
         const mp3 = new Uint8Array(readFileSync(dst));
@@ -108,15 +242,39 @@ export class XiaomanSingWorld implements World {
     return [{ ...decl, handler: (args) => this.sing(args) }];
   }
 
+  /** 2026-12-24：Coopanion 的「小满的歌」页加上「点歌设置」面板——和 DSH 的 QQ 点歌设置、AstrBot 的点歌设置
+   *  是同一个意思（三个点歌插件各自的设置页）。面板实现见 src/webui-client.ts（打包成 dist/webui.js），
+   *  这里声明面板 id + 数据面 invoke（load 返回当前软件地址/最长等待）+ 配置组（保存走 ctx.setConfig）。
+   *  之前那条「打开小满的歌界面」的 links 去掉了：这个页面只是点歌插件的设置页，不是软件本体界面。 */
   webUi(language: Language = 'zh'): WorldWebUiDecl {
+    const zh = String(language || 'zh').toLowerCase().startsWith('zh');
+    const base = String(this.opts.cfg.serverUrl || XIAOMAN_DEFAULTS().serverUrl).replace(/\/+$/, '');
     return {
       label: worldLabel(language),
-      lamps: [{ label: 'SING', state: 'online', hint: this.opts.cfg.serverUrl }],
-      panels: [],
-      invoke: async () => ({ ok: true }),
+      lamps: [{ label: 'SING', state: this.stopped ? 'offline' : 'online', hint: base }],
+      panels: [{
+        id: 'settings',
+        title: zh ? '点歌设置' : 'Order settings',
+        description: zh ? '谁能在哪儿点歌，就在这里改' : 'Xiaoman Sing order settings',
+      }],
+      invoke: async (panel: string, method: string, args: unknown[]) => this.webuiInvoke(panel, method, args),
       promptDocs: [],
-      config: [],
+      config: [worldConfigGroup(language)],
     };
+  }
+
+  /** 「点歌设置」面板的数据面：load 返回当前生效的软件地址、学一首最多等多久（保存由面板走框架的 ctx.setConfig）。 */
+  private webuiInvoke(panel: string, method: string, _args: unknown[]): Promise<unknown> {
+    if (panel === 'settings' && method === 'load') {
+      const d = XIAOMAN_DEFAULTS();
+      const cfg: any = this.opts.cfg || {};
+      const wait = Number(cfg.maxWaitMinutes);
+      return Promise.resolve({
+        serverUrl: String(cfg.serverUrl || d.serverUrl),
+        maxWaitMinutes: Number.isFinite(wait) && wait >= 1 && wait <= 60 ? Math.round(wait) : d.maxWaitMinutes,
+      });
+    }
+    return Promise.resolve({ ok: true });
   }
 
   async start(host: WorldHost): Promise<void> {
@@ -146,12 +304,25 @@ export class XiaomanSingWorld implements World {
       return r.json();
     };
     const sendAudio = async (id: string, title: string, extra: string): Promise<ToolOutcome> => {
+      // 2026-12-24：直接播放已有成品也过接入审核并留痕（/access/serve；旧版软件没有这个接口 404 就照常放）
+      try {
+        const sr0 = await fetch(`${base}/access/serve`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', ...accessHeaders() },
+          body: JSON.stringify({ songId: id, title }), signal: AbortSignal.timeout(15000),
+        });
+        if (sr0.status === 403) {
+          const j0: any = await sr0.json().catch(() => null);
+          return { text: `放不了《${title}》：${j0?.error || '接入没有获批准'}`, failed: true };
+        }
+      } catch { /* 网络/旧版异常：不影响放歌 */ }
       const ar = await fetch(`${base}/audio?id=${encodeURIComponent(id)}`);
       if (!ar.ok) return { text: `《${title}》音频下载失败（HTTP ${ar.status}）。`, failed: true };
       const raw = new Uint8Array(await ar.arrayBuffer());
       const b = await audioBlob(raw, ar.headers.get('content-type') || '', title);
+      // 2026-12-24：真的在这台电脑上放出来（只播 mp3；没转成 mp3 就如实说没放）
+      const played = b.ext === 'mp3' ? playAudioOnPc(b.bytes) : false;
       return {
-        text: `唱好了：《${title}》。${extra}若现在在 QQ 群/私聊聊天，请用 qq_send（voice=true）把这段音频发到当前会话。`,
+        text: `唱好了：《${title}》。${extra}${played ? '成品已经在这台电脑上放出来了，直接听就好。' : '（这台电脑上没能自动播放，成品在下面的音频附件里。）'}若现在在 QQ 群/私聊聊天，请用 qq_send（voice=true）把这段音频发到当前会话。`,
         blobs: [{ bytes: b.bytes, mime: b.mime, name: `${title}.${b.ext}`, fallbackText: `（小满唱的成品，${b.ext}）` }],
       };
     };
@@ -180,40 +351,72 @@ export class XiaomanSingWorld implements World {
         if (hit) return await sendAudio(String(hit.id), String(hit.title || query), `（歌库已有）${pLine}。`);
       } catch { /* 查库失败就照常去搜 */ }
 
-      // 3) 搜歌：挑最像的一首（标题命中查询词 + 时长合理）
-      let hits: SongHit[] = [];
-      try {
-        const sr = await (await fetch(`${base}/search`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: query }), signal: AbortSignal.timeout(45000),
-        })).json() as { ok?: boolean; hits?: SongHit[]; error?: string };
-        hits = (sr.hits || []).filter((h) => !!h.bvid);
-      } catch (e) {
-        return { text: `搜歌失败：${e instanceof Error ? e.message : String(e)}`, failed: true };
+      // 3) 2026-12-24：本地无损优先（与 QQ / AstrBot 同一套规则）；本地有就用本地音源学，没有才去 B 站搜
+      let learnBody: Record<string, unknown> | null = null;
+      let title = query;
+      const choiceRaw = typeof args.choice === 'string' || typeof args.choice === 'number' ? String(args.choice).trim() : '';
+      let localCands: string[] = [];
+      try { localCands = localAudioList(localAudioDirs(), query); } catch { localCands = []; }
+      let localFile: string | null = localCands.length === 1 ? localCands[0] : null;
+      if (localCands.length > 1) {
+        // 2026-12-24：本地有多首同名歌（如《光芒》有 F.I.R. 和张靓颖两个版本）→ 不替用户挑，列出来让 Coo 问；
+        // 用户选定后再带 choice（编号或歌手名）调一次 xiaoman_sing，再学那一首。
+        if (choiceRaw) {
+          const c = choiceRaw.replace(/^#/, '');
+          if (/^\d+$/.test(c)) {
+            const idx = Number(c) - 1;
+            if (idx >= 0 && idx < localCands.length) localFile = localCands[idx];
+          }
+          if (!localFile) {
+            const cq = flatName(c);
+            const hitsC = localCands.filter((p) => flatName(basename(p)).includes(cq) || flatName(guessArtist(p)).includes(cq));
+            if (hitsC.length === 1) localFile = hitsC[0];
+          }
+        }
+        if (!localFile) {
+          const lines = localCands.map((p, i) => `  ${i + 1}. ${guessArtist(p) || '未知歌手'} —— ${basename(p)}`);
+          return { text: `本地曲库里有 ${localCands.length} 首「${query}」：\n${lines.join('\n')}\n先别学——把这几首告诉用户，问清楚要哪一个；用户选定后再调用一次 xiaoman_sing（query 不变，choice 填编号或歌手名/文件名关键字）。` };
+        }
       }
-      const tokens = query.split(/\s+/).filter(Boolean);
-      const score = (h: SongHit): number => {
-        const t = norm(h.title);
-        let sc = 0;
-        for (const tk of tokens) if (tk && t.includes(norm(tk))) sc += 2;
-        if (norm(h.title).includes(target)) sc += 3;
-        if (/伴奏|纯音乐|instrumental|karaoke|教学|翻唱/.test(String(h.title || ''))) sc -= 3;
-        const d = Number(h.durationSec ?? h.duration ?? 0);
-        if (d >= 120 && d <= 420) sc += 1;
-        return sc;
-      };
-      const good = hits.map((h) => ({ h, s: score(h) })).sort((a, b) => b.s - a.s);
-      if (!good.length || good[0].s <= 0) {
-        return { text: `没搜到像「${query}」的歌${hits[0]?.title ? `（最接近的是《${hits[0].title}》）` : ''}。说「唱 歌名 歌手」更准。`, failed: true };
+      if (localFile) {
+        learnBody = { file: localFile, title: query, artist: '', autoplay: false, origin: { via: 'coopanion' } };
+      } else {
+        // 3b) 搜歌：挑最像的一首（标题命中查询词 + 时长合理）
+        let hits: SongHit[] = [];
+        try {
+          const sr = await (await fetch(`${base}/search`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: query }), signal: AbortSignal.timeout(45000),
+          })).json() as { ok?: boolean; hits?: SongHit[]; error?: string };
+          hits = (sr.hits || []).filter((h) => !!h.bvid);
+        } catch (e) {
+          return { text: `搜歌失败：${e instanceof Error ? e.message : String(e)}`, failed: true };
+        }
+        const tokens = query.split(/\s+/).filter(Boolean);
+        const score = (h: SongHit): number => {
+          const t = norm(h.title);
+          let sc = 0;
+          for (const tk of tokens) if (tk && t.includes(norm(tk))) sc += 2;
+          if (norm(h.title).includes(target)) sc += 3;
+          if (/伴奏|纯音乐|instrumental|karaoke|教学|翻唱/.test(String(h.title || ''))) sc -= 3;
+          const d = Number(h.durationSec ?? h.duration ?? 0);
+          if (d >= 120 && d <= 420) sc += 1;
+          return sc;
+        };
+        const good = hits.map((h) => ({ h, s: score(h) })).sort((a, b) => b.s - a.s);
+        if (!good.length || good[0].s <= 0) {
+          return { text: `没搜到像「${query}」的歌${hits[0]?.title ? `（最接近的是《${hits[0].title}》）` : ''}。说「唱 歌名 歌手」更准。`, failed: true };
+        }
+        const hit = good[0].h;
+        title = String(hit.title || query);
+        learnBody = { bvid: hit.bvid, page: hit.page || 1, title, artist: hit.up || hit.author || '', autoplay: false, origin: { via: 'coopanion' } };
       }
-      const hit = good[0].h;
-      const title = String(hit.title || query);
 
       // 4) 开始学（参数全部用软件当前设置）
       let lr: any;
       try {
         lr = await (await fetch(`${base}/learn`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ bvid: hit.bvid, page: hit.page || 1, title, artist: hit.up || hit.author || '', autoplay: false }),
+          method: 'POST', headers: { 'Content-Type': 'application/json', ...accessHeaders() },
+          body: JSON.stringify(learnBody),
           signal: AbortSignal.timeout(60000),
         })).json();
       } catch (e) {

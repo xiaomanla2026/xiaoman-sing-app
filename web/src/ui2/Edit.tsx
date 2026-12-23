@@ -4,7 +4,7 @@
  * singinglab（选一段上下拖动移调 / 画线 / 擦除），颜色全部走主题变量。
  * 数据仍走 /edit 接口（raw + plan + ops 合成 f0），手动操作记成 ops，保存后整首重唱。
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { api, type EditData, type EditOp } from '../core/api';
 import type { LyricLine } from '../library';
 import { compose, midiOf, hzOf, noteName, notesOf, FPS, HER_LOW, HER_HIGH } from '../pitch';
@@ -98,6 +98,11 @@ type RollDrag =
   | { kind: 'erase'; a0: number; a: number; b: number };
 
 export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () => void; embedded?: boolean }) {
+  // 2026-12-23 Batch 45：大肥鱼/工具在对话里改了这首歌的音高时，已打开的修音页要重新拉服务端数据（否则再用页面上的旧 f0+ops 保存会把改动覆盖掉）。
+  const engStore = getEngine();
+  const engState = useSyncExternalStore(engStore.subscribe, engStore.getState);
+  const editedAt = engState.edited && engState.edited.songId === id ? engState.edited.at : 0;
+  useEffect(() => { if (editedAt) { setNote('在对话里改过这首歌的音高，已重新载入'); setTick((t) => t + 1); } }, [editedAt, id]);
   const [d, setD] = useState<EditData | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [ops, setOps] = useState<EditOp[]>([]);
@@ -114,9 +119,12 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
   const [planDirty, setPlanDirty] = useState(false);
   const [saveSec, setSaveSec] = useState(0);
   const [tuneOpen, setTuneOpen] = useState(false);
-  const [tolerance, setToleranceValue] = useState(20);
-  const [maxCorr, setMaxCorr] = useState(100);
-  const [strength, setStrength] = useState(0.6);
+  const [tolerance, setToleranceValue] = useState(10); // 2026-12-23 Batch 51：默认容差按哥哥定版 20→10 音分（其余默认：最大修正 100 / 强度 0.6 / 自动升 3 / 最多降 3）
+  const [maxCorr, setMaxCorr] = useState(30);
+  const [strength, setStrength] = useState(0.2);
+  // 2026-12-22：自动定调（引擎按她的舒适音域 A#3–E5 整首移调）的上下限，单位半音
+  const [autoUp, setAutoUp] = useState(0);
+  const [autoDown, setAutoDown] = useState(0);
   const [drag, setDrag] = useState<RollDrag | null>(null);
   const [playFrame, setPlayFrame] = useState<number | null>(null);
   const savedOps = useRef('[]');
@@ -154,6 +162,17 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
   const raw = useMemo(() => (d ? decode(d.raw) : null), [d]);
   const plan = useMemo(() => (d?.plan ? decode(d.plan) : null), [d]);
   const f0 = useMemo(() => (raw ? compose(raw, plan, ops) : null), [raw, plan, ops]);
+  // 2026-12-23 Batch 50：拖动移调的实时预览——按住上下拖时，音符块与目标曲线一起按 delta 实时移动；
+  // 之前只移动了音符块且符号写反（向上拖显示向下），蓝线原地不动，松开鼠标才跳回正确方向/位置。
+  const f0Shown = useMemo(() => {
+    if (!f0) return null;
+    if (!drag || drag.kind !== 'shift' || !drag.delta) return f0;
+    const out = new Float32Array(f0);
+    const g = Math.pow(2, drag.delta / 12);
+    const a = Math.max(0, drag.a), b = Math.min(out.length, drag.b);
+    for (let f = a; f < b; f++) if (out[f] > 0) out[f] *= g;
+    return out;
+  }, [f0, drag]);
   const notes = useMemo(() => (f0 ? notesOf(f0) : []), [f0]);
 
   const rows = useMemo(() => {
@@ -194,6 +213,12 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
   )), [rows, sel, f0, key]);
 
   const dirty = JSON.stringify(ops) !== savedOps.current || key !== savedKey.current || planDirty;
+  // 2026-12-23：有没保存的改动时，关闭/返回/Esc 先确认，别直接丢改动
+  const requestClose = () => {
+    if (dirty && !window.confirm('还有没保存的改动，关了就会丢。确定关闭吗？')) return;
+    onClose();
+  };
+  const noteIsErr = !!note && /^(没存上|自动修音失败|试听失败)/.test(note);
   useEffect(() => {
     if (busy !== '保存') { setSaveSec(0); return; }
     const timer = setInterval(() => setSaveSec((s) => s + 1), 1000);
@@ -269,6 +294,13 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
       const r = await api.editSave(id, encode(f0), key, ops);
       savedOps.current = JSON.stringify(ops); savedKey.current = key;
       setPlanDirty(false);
+      if (r.started) {
+        // 2026-12-22：整首重唱改成后台任务；这里立刻返回，跳到首页看只读工作流（和学歌进度同一套节点图，完成自动消失）
+        finishReSing(id, undefined, false); // 清掉编辑页的全局徽标，进度由首页的只读工作流显示
+        setNote('已开始整首重唱（换声 + 伴奏移调/混音，约 2–3 分钟），回到首页能看到只读工作流（完成自动消失）；完成后点「听听」就是新成品。');
+        window.dispatchEvent(new CustomEvent('xm:open-home'));
+        return;
+      }
       finishReSing(id, r.sec, true);
       setNote('保存好了，整首已重唱完（用时 ' + r.sec + ' 秒），播放器会自动换成新的');
     } catch (e: any) {
@@ -281,17 +313,28 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
     if (!d) return;
     setBusy('自动修音');
     try {
-      const r = await api.editAuto(id, { tuning: { toleranceCents: tolerance, maxCorrectionCents: maxCorr, strength } });
-      setD((prev) => (prev ? { ...prev, plan: r.plan } : prev));
+      const r = await api.editAuto(id, {
+        tuning: { toleranceCents: tolerance, maxCorrectionCents: maxCorr, strength },
+        // 2026-12-22 Batch 21（哥哥）：原调好听、+3 偏尖——自动定调「尽量不要移调，除非实在唱不了才移」；别的/用户声音模型不自动移调。
+        // 引擎按当前声音档案（settings.voice → voices/<id>/voice.json range，带实测沙哑率表的小满才参与）判断；Rust 的 edit-auto 以当前 plan 为底做 50 cents 保护。
+        range: { autoShift: { enabled: true, maxUp: autoUp, maxDown: autoDown } }, // 2026-12-23 Batch 52：默认 maxUp/maxDown=0 → 不移调
+      });
+      const shift = Number(r.report?.autoKeyShift || 0);
+      // 2026-12-22 Batch 15：Rust 的 auto_tune_with_engine 已把引擎移调后的 plan 还原为「未移调基准」再写盘/返回（pitch-report.json 仍记 autoKeyShift），
+      // 这里直接用 r.plan；只把整首 key 设成自动定调值（保存/试听时引擎 f0_t = f0 × 2^(key/12) 只移一次、伴奏同步移）。
+      const plan = r.plan;
+      setD((prev) => (prev ? { ...prev, plan, state: { ...prev.state, autoKey: shift } } : prev));
+      if (shift) setKey(shift);
       setPlanDirty(true);
       const s = r.report?.summary;
       const fx = r.report?.fixes || {};
       const fixText = [['octaveDip', '八度掉落'], ['quietLow', '静音低音'], ['extremeGlide', '极端滑落'], ['fastRebound', '快速回弹'], ['glitch', '硬跳刺']]
         .map(([k, name]) => (Array.isArray(fx[k]) && fx[k].length ? `${name}${fx[k].length}` : ''))
         .filter(Boolean).join(' / ');
+      const shiftText = shift ? `；自动定调 ${shift > 0 ? '+' : ''}${shift} 半音（实在唱不了才移调，伴奏跟着移）` : '；保持原调（能唱就不自动移调）';
       setNote(s
-        ? `自动修音好了：修正 ${s.notesCorrected} 个音，容差内 ${s.notesWithinTolerance} 个，保留 ${s.notesOutOfRange} 个${fixText ? `；修复 ${fixText}` : ''}；点「保存并重唱」生效`
-        : '自动修音好了；点「保存并重唱」生效');
+        ? `自动修音好了：修正 ${s.notesCorrected} 个音，容差内 ${s.notesWithinTolerance} 个，保留 ${s.notesOutOfRange} 个${fixText ? `；修复 ${fixText}` : ''}${shiftText}；点「保存并重唱」生效`
+        : `自动修音好了${shiftText}；点「保存并重唱」生效`);
     } catch (e: any) {
       setNote('自动修音失败：' + (e?.message ?? e));
     } finally { setBusy(null); }
@@ -355,7 +398,19 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
   const setDragBoth = (x: RollDrag | null) => { dragRef.current = x; setDrag(x); };
   const commitShift = (a: number, b: number, semis: number) => {
     if (!semis) return;
-    apply({ a, b, kind: 'shift', semitones: semis });
+    // 2026-12-23 Batch 50b：同一选区连续上下拖时合并进上一条同范围 shift（只保留最终偏移量），不再每松一次手就多一条 op；
+    // 只是改页面内存里的待保存 ops（不写盘、不重唱，仍要等点「保存并重唱」）。
+    setOps((o) => {
+      const last = o[o.length - 1];
+      if (last && last.kind === 'shift' && last.a === a && last.b === b) {
+        const sum = Number(last.semitones || 0) + semis;
+        if (!sum) return o.slice(0, -1);
+        return [...o.slice(0, -1), { ...last, semitones: sum }];
+      }
+      return [...o, { a, b, kind: 'shift', semitones: semis }];
+    });
+    setRedo([]);
+    setNote(null);
     setSelRange({ a, b });
   };
 
@@ -492,7 +547,7 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
       setNote('已把选中范围恢复到自动修音结果');
       return;
     }
-    if (k === ' ') { e.preventDefault(); void shuffle(); }
+    if (k === ' ') { e.preventDefault(); e.stopPropagation(); void shuffle(); }
   };
 
   const selInView = selRange && view ? {
@@ -503,15 +558,15 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
 
   return (
     <div className={'xm-overlay' + (embedded ? ' is-embedded' : '')}>
-      <div className="xm-scrim" onClick={onClose} />
+      <div className="xm-scrim" onClick={requestClose} />
       <div className="xm-drawer xm-edit">
-        {embedded ? <button className="xm-btn xm-btn-sm" style={{ marginBottom: 8 }} onClick={onClose} aria-label="返回上一页">← 返回</button> : null}
+        {embedded ? <button className="xm-btn xm-btn-sm" style={{ marginBottom: 8 }} onClick={requestClose} aria-label="返回上一页">← 返回</button> : null}
         <div className="xm-drawer-head">
           <div>
             <div className="xm-drawer-title">修音{d ? ' · ' + d.title : ''}</div>
             <div className="xm-drawer-sub" style={{ margin: '2px 0 0' }}>{d ? `${d.artist || '本地'} · ${clock(d.durationSec)} · 拖动音符或选区上下移调` : '……'}</div>
           </div>
-          <button className="xm-x" onClick={onClose} title="关闭" aria-label="关闭修音">✕</button>
+          <button className="xm-x" data-xm-close onClick={requestClose} title="关闭" aria-label="关闭修音">✕</button>
         </div>
 
         {err ? (
@@ -548,7 +603,7 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
             </div>
             {tuneOpen ? (
               <div className="xm-warn is-tip" style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-                <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>容差(cents)
+                <label style={{ display: 'flex', gap: 6, alignItems: 'center' }} title="默认轻修、不移调；调大强度/上限会修得更多">容差(cents)
                   <input className="xm-input xm-num" type="number" min={0} max={50} step={1} value={tolerance}
                     aria-label="修音容差 cents" onChange={(e) => setToleranceValue(Math.max(0, Math.min(50, Number(e.target.value) || 0)))} />
                 </label>
@@ -560,8 +615,19 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
                   <input className="xm-input xm-num" type="number" min={0} max={1} step={0.05} value={strength}
                     aria-label="修音强度 0 到 1" onChange={(e) => setStrength(Math.max(0, Math.min(1, Number(e.target.value) || 0)))} />
                 </label>
-                <button className="xm-btn xm-btn-sm" onClick={() => { setToleranceValue(20); setMaxCorr(100); setStrength(0.6); }}>重置默认</button>
+                <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>自动移调最多升
+                  <input className="xm-input xm-num" type="number" min={0} max={6} step={1} value={autoUp}
+                    aria-label="自动移调最多升几个半音" onChange={(e) => setAutoUp(Math.max(0, Math.min(6, Math.round(Number(e.target.value) || 0))))} />
+                </label>
+                <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>最多降
+                  <input className="xm-input xm-num" type="number" min={0} max={6} step={1} value={autoDown}
+                    aria-label="自动移调最多降几个半音" onChange={(e) => setAutoDown(Math.max(0, Math.min(6, Math.round(Number(e.target.value) || 0))))} />
+                </label>
+                <button className="xm-btn xm-btn-sm" onClick={() => { setToleranceValue(10); setMaxCorr(30); setStrength(0.2); setAutoUp(0); setAutoDown(0); }}>重置默认</button>
               </div>
+            ) : null}
+            {busy === '试听' ? (
+              <div className="xm-warn is-tip" role="status" aria-live="polite">正在渲染试听…（第一次要等换声模型加载，约 20–30 秒；之后通常 1 秒内）</div>
             ) : null}
             {busy === '保存' ? (
               <div className="xm-warn is-tip" role="status" aria-live="polite">
@@ -574,7 +640,7 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
                 </div>
               </div>
             ) : null}
-            {note ? <div className="xm-warn is-soft">{note}</div> : null}
+            {note ? <div className={'xm-warn ' + (noteIsErr ? 'is-bad' : 'is-soft')} role={noteIsErr ? 'alert' : 'status'}>{note}</div> : null}
 
             {/* 钢琴卷帘 */}
             {view && f0 && raw ? (
@@ -673,10 +739,10 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
                       {/* 原唱实测曲线 */}
                       <path d={pathOf(raw, view)} className="xm-roll-raw" />
                       {/* 当前目标曲线 */}
-                      <path d={pathOf(f0, view)} className="xm-roll-curve" />
+                      <path d={pathOf(f0Shown, view)} className="xm-roll-curve" />
                       {/* 音符块 */}
                       {notes.filter((n) => n.b > view.a && n.a < view.b).map((n, i) => {
-                        const moved = drag?.kind === 'shift' && n.a >= drag.a && n.b <= drag.b ? -drag.delta : 0;
+                        const moved = drag?.kind === 'shift' && n.a >= drag.a && n.b <= drag.b ? drag.delta : 0;
                         const x1 = xOf(Math.max(view.a, n.a), view);
                         const x2 = xOf(Math.min(view.b, n.b), view);
                         const w = Math.max(3, x2 - x1);

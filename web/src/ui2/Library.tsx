@@ -2,14 +2,15 @@
  * 歌库页（ui2）：一张大图 + 全部歌曲网格。
  * 数据来自 api.library()；点歌走 engine.playSong；删除走 api.songDelete。
  */
-import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useState, useSyncExternalStore , useRef } from 'react';
+import { IcoTrash, IcoBroom, IcoFolder, IcoVolume, IcoMusic, IcoDoc, IcoDisc, IcoCheck } from './icons';
 import { api, type SongSummary } from '../core/api';
 import { getEngine } from '../core/engine';
 import type { ThemePref } from './theme';
 
 type Sort = 'recent' | 'name';
 
-export function Library({ heroImage, onHome, onOpenNow, onOpenLearn, onOpenTrain, onEdit, pref, onTheme }: { heroImage: string | null; onHome: () => void; onOpenNow: () => void; onOpenLearn: (tab: 'bili' | 'local' | 'jobs') => void; onOpenTrain: () => void; onEdit?: (id: string) => void; pref: ThemePref; onTheme: () => void }) {
+export function Library({ heroImage, onHome, onOpenNow, onOpenLearn, onEdit, pref, onTheme }: { heroImage: string | null; onHome: () => void; onOpenNow: () => void; onOpenLearn: (tab: 'bili' | 'local' | 'jobs') => void; onEdit?: (id: string) => void; pref: ThemePref; onTheme: () => void }) {
   const engine = getEngine();
   const st = useSyncExternalStore(engine.subscribe, engine.getState);
   const [songs, setSongs] = useState<SongSummary[] | null>(null);
@@ -27,7 +28,9 @@ export function Library({ heroImage, onHome, onOpenNow, onOpenLearn, onOpenTrain
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
   // 歌库封面右键：重唱 / 删除 / 去歌曲目录
   const [menu, setMenu] = useState<{ s: SongSummary; x: number; y: number; confirm?: 'relearn' | 'slim' | 'delete' } | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   // 点别处关菜单：不用全屏遮罩——遮罩会挡住右键，右键落到遮罩上时会弹出全局菜单
+  // 2026-12-23：补 Esc 关闭、方向键移动、打开时焦点移入第一项
   useEffect(() => {
     if (!menu) return;
     const close = (e: MouseEvent) => {
@@ -35,14 +38,27 @@ export function Library({ heroImage, onHome, onOpenNow, onOpenLearn, onOpenTrain
       if (t && t.closest?.('.xm-ctxmenu')) return;
       setMenu(null);
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMenu(null); return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('button:not([disabled])') ?? []);
+        if (!items.length) return;
+        e.preventDefault();
+        const i = items.indexOf(document.activeElement as HTMLElement);
+        items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+      }
+    };
     window.addEventListener('mousedown', close, true);
-    return () => window.removeEventListener('mousedown', close, true);
+    window.addEventListener('keydown', onKey);
+    const timer = window.setTimeout(() => menuRef.current?.querySelector<HTMLElement>('button:not([disabled])')?.focus(), 0);
+    return () => { window.removeEventListener('mousedown', close, true); window.removeEventListener('keydown', onKey); window.clearTimeout(timer); };
   }, [menu]);
 
   const load = () => {
     setErr(null);
+    // 2026-12-23 Batch 47：首次加载失败保持 songs=null（显示「正在读歌库…」+ 错误条与重试），不再伪装成「歌库还是空的」新手引导。
     api.library().then((list) => { setSongs(list); setErr(null); }).catch((e) => {
-      setErr(String(e?.message ?? e)); setSongs((prev) => prev ?? []);
+      setErr(String(e?.message ?? e));
     });
   };
   useEffect(load, []);
@@ -109,12 +125,21 @@ export function Library({ heroImage, onHome, onOpenNow, onOpenLearn, onOpenTrain
     }
   };
 
+  // 2026-12-23 Batch 45：轮询/超时定时器存 ref，离开页面时清掉；重学请求带上 page/ytId（B 站分 P 之前重学会落成 P1）。
+  const redoPoll = useRef<{ timer: number; timeout: number } | null>(null);
+  const clearRedoPoll = () => {
+    if (redoPoll.current) { window.clearInterval(redoPoll.current.timer); window.clearTimeout(redoPoll.current.timeout); redoPoll.current = null; }
+  };
+  useEffect(() => () => clearRedoPoll(), []);
   const relearn = async (s: SongSummary) => {
     if (redoId || busyIds.has(s.id)) return;
     setRedoId(s.id);
     setErr(`正在重新学《${s.title}》…可以关掉这页，学完会回来`);
+    const pg = Number((s.id.match(/-p(\d+)$/) || s.source.match(/[?&]p=(\d+)/) || [])[1]) || 1;
+    const yt = !s.bvid ? (s.source.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([\w-]{11})/) || [])[1] : undefined;
+    const src = s.bvid ? { bvid: s.bvid, page: pg } : yt ? { ytId: yt } : { file: s.source };
     try {
-      const r = await api.learn({ ...(s.bvid ? { bvid: s.bvid } : { file: s.source }), title: s.title, artist: s.artist, relearn: true });
+      const r = await api.learn({ ...src, title: s.title, artist: s.artist, relearn: true });
       if (r && (r as { ok?: boolean }).ok === false) throw new Error((r as { error?: string }).error ?? '排不上队');
     } catch (e) {
       setRedoId(null);
@@ -122,19 +147,21 @@ export function Library({ heroImage, onHome, onOpenNow, onOpenLearn, onOpenTrain
       return;
     }
     // 学习是后台队列，接口立刻返回：轮询到这条任务结束再放开按钮，防止重复开任务
-    const timer = window.setInterval(() => {
-      api.jobs().then((x) => {
-        const active = (x.jobs ?? []).some((j) => (j.state === 'queued' || j.state === 'running') && j.title === s.title);
-        if (!active) done();
-      }).catch(() => { /* 接口抖一下继续等 */ });
-    }, 4000);
+    clearRedoPoll();
     const done = () => {
-      window.clearInterval(timer);
+      clearRedoPoll();
       setRedoId((v) => (v === s.id ? null : v));
       setErr(null); // 学完了，横幅收掉
       load();
     };
-    window.setTimeout(done, 25 * 60 * 1000);
+    const timer = window.setInterval(() => {
+      api.jobs().then((x) => {
+        const active = (x.jobs ?? []).some((j) => (j.state === 'queued' || j.state === 'running') && (j.title === s.title || j.id === s.id));
+        if (!active) done();
+      }).catch(() => { /* 接口抖一下继续等 */ });
+    }, 4000);
+    const timeout = window.setTimeout(done, 25 * 60 * 1000);
+    redoPoll.current = { timer, timeout };
   };
 
   const first = songs?.[0];
@@ -196,7 +223,8 @@ export function Library({ heroImage, onHome, onOpenNow, onOpenLearn, onOpenTrain
         <div className="xm-grid">
           {shown.map((s) => (
             <div key={s.id} className="xm-card" data-xm-menu="song"
-              onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ s, x: e.clientX, y: e.clientY }); }}>
+              onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ s, x: e.clientX, y: e.clientY }); }}
+              onKeyDown={(e) => { if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ s, x: Math.max(8, Math.min(window.innerWidth - 200, r.left + Math.min(140, r.width / 2))), y: Math.max(8, Math.min(window.innerHeight - 170, r.top + 8)) }); } }}>
               <button className="xm-card-cover" data-xm-menu="song" style={{ backgroundImage: `url(${api.coverUrl(s.id)})` }} onClick={() => play(s.id)} title={s.title} aria-label={`播放《${s.title}》`}>
                 {s.kind === 'original' ? <span className="xm-card-tag">原唱</span> : null}
                 <span className="xm-play">▶</span>
@@ -212,7 +240,7 @@ export function Library({ heroImage, onHome, onOpenNow, onOpenLearn, onOpenTrain
 
       {menu ? (
         <>
-          <div className="xm-ctxmenu" data-xm-menu="ctx" style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 170) }}>
+          <div className="xm-ctxmenu" data-xm-menu="ctx" role="menu" aria-label="歌曲操作菜单" ref={menuRef} style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 170) }}>
             {menu.confirm ? (
               <div className="xm-ctx-confirm">
                 <div className="xm-ctx-warn">
@@ -236,10 +264,10 @@ export function Library({ heroImage, onHome, onOpenNow, onOpenLearn, onOpenTrain
                   <button onClick={() => { const s = menu.s; setMenu(null); onEdit(s.id); }}><span className="xm-ctx-ico">♫</span>修音</button>
                 ) : null}
                 <button onClick={() => setMenu({ ...menu, confirm: 'relearn' })}><span className="xm-ctx-ico">↻</span>重唱一遍</button>
-                <button className="is-danger" onClick={() => setMenu({ ...menu, confirm: 'delete' })}><span className="xm-ctx-ico">🗑</span>删除整首歌曲</button>
-                <button onClick={() => setMenu({ ...menu, confirm: 'slim' })}><span className="xm-ctx-ico">🧹</span>只保留歌曲/歌词/封面</button>
+                <button className="is-danger" onClick={() => setMenu({ ...menu, confirm: 'delete' })}><span className="xm-ctx-ico"><IcoTrash /></span>删除整首歌曲</button>
+                <button onClick={() => setMenu({ ...menu, confirm: 'slim' })}><span className="xm-ctx-ico"><IcoBroom /></span>只保留歌曲/歌词/封面</button>
                 <div className="xm-ctx-sep" />
-                <button onClick={() => { setMenu(null); void api.openSongDir(menu.s.id).catch(() => {}); }}><span className="xm-ctx-ico">📁</span>去歌曲目录</button>
+                <button onClick={() => { setMenu(null); void api.openSongDir(menu.s.id).catch(() => {}); }}><span className="xm-ctx-ico"><IcoFolder /></span>去歌曲目录</button>
               </>
             )}
           </div>

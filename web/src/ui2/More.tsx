@@ -3,7 +3,7 @@
  */
 import React from 'react';
 
-type MoreTarget = 'models' | 'train' | 'settings' | 'about';
+type MoreTarget = 'models' | 'train' | 'settings' | 'about' | 'access';
 
 const ITEMS: Array<{ id: MoreTarget; title: string; sub: string; icon: React.ReactNode }> = [
   {
@@ -13,6 +13,10 @@ const ITEMS: Array<{ id: MoreTarget; title: string; sub: string; icon: React.Rea
   {
     id: 'train', title: '训练我的声音', sub: '给我一段干净的干声，唱起来会更像本人',
     icon: <path d="M3 12h2l2.5-7 4 14 3-9 2 3h4.5" />,
+  },
+  {
+    id: 'access', title: '接入记录', sub: '谁在远端点了歌、是不是被批准的接入',
+    icon: <><path d="M12 3 5 6v6c0 4.2 2.9 7.4 7 9 4.1-1.6 7-4.8 7-9V6l-7-3z" /><path d="m9 12 2 2 4-4" /></>,
   },
   {
     id: 'settings', title: '设置', sub: '我的声音、一键准备、路径、主题',

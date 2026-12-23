@@ -74,8 +74,9 @@ export const CSS = `
   backdrop-filter: blur(10px); font-size: 13px; font-weight: 600; white-space: nowrap;
   transition: background .2s var(--ease), transform .2s var(--ease);
 }
-.xm-btn:hover { background: color-mix(in srgb, var(--accent) 30%, var(--glass)); }
-.xm-btn:active { transform: scale(.97); }
+.xm-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 30%, var(--glass)); }
+.xm-btn:active:not(:disabled) { transform: scale(.97); }
+.xm-btn:disabled, .xm-vchip-main:disabled, .xm-vchip-x:disabled, .xm-seg button:disabled { opacity: .5; cursor: default; }
 .xm-btn-primary { color: #fff; background: var(--accent); box-shadow: 0 8px 18px -12px var(--accent-glow); }
 .xm-btn-sm { height: 30px; padding: 0 12px; font-size: 12px; }
 .xm-btn-ghost { background: transparent; box-shadow: none; }
@@ -136,19 +137,17 @@ export const CSS = `
 .xm-card-sub { margin-top: 3px; font-size: 11px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xm-card-tag { position: absolute; left: 8px; top: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(10,16,38,.55); color: #dbe9ff; font-size: 10px; font-weight: 600; backdrop-filter: blur(6px); }
 .xm-card-del {
-  position: absolute; right: 8px; top: 8px; width: 24px; height: 24px; border-radius: 50%;
-  display: none; place-items: center; font-size: 13px; line-height: 1;
-  background: rgba(10,16,38,.6); color: #fff; backdrop-filter: blur(6px);
+  position: absolute; right: 8px; top: 8px; width: 32px; height: 32px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 15px; line-height: 1;
+  background: rgba(10,16,38,.62); color: #fff; backdrop-filter: blur(6px);
 }
-.xm-card:hover .xm-card-del, .xm-card:focus-within .xm-card-del { display: grid; }
-.xm-card-del:hover { background: #e5484d; }
+.xm-card-del:hover, .xm-card-del:focus-visible { background: #e5484d; }
 .xm-card-redo {
-  position: absolute; right: 38px; top: 8px; width: 24px; height: 24px; border-radius: 50%;
-  display: none; place-items: center; font-size: 13px; line-height: 1;
-  background: rgba(10,16,38,.6); color: #fff; backdrop-filter: blur(6px);
+  position: absolute; right: 46px; top: 8px; width: 32px; height: 32px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 15px; line-height: 1;
+  background: rgba(10,16,38,.62); color: #fff; backdrop-filter: blur(6px);
 }
-.xm-card:hover .xm-card-redo, .xm-card:focus-within .xm-card-redo { display: grid; }
-.xm-card-redo:hover { background: var(--accent); }
+.xm-card-redo:hover, .xm-card-redo:focus-visible { background: var(--accent); }
 .xm-play {
   position: absolute; right: 8px; bottom: 8px; width: 34px; height: 34px; border-radius: 50%;
   display: grid; place-items: center; color: #fff; background: rgba(10,16,38,.55); backdrop-filter: blur(8px);
@@ -342,7 +341,7 @@ export const CSS = `
 .xm-night .xm-job-cover { background-color: #131d3a; }
 .xm-job-text { flex: 1; min-width: 0; }
 .xm-job-title { font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.xm-job-sub { font-size: 11px; color: var(--ink-2); margin-top: 2px; }
+.xm-job-sub { font-size: 11px; color: var(--ink-2); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xm-job-bar { margin-top: 6px; height: 4px; border-radius: 999px; background: rgba(128,160,220,.25); overflow: hidden; }
 .xm-job-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent-2), var(--accent)); transition: width .3s var(--ease); }
 .xm-field { display: block; margin-bottom: 12px; }
@@ -1135,8 +1134,16 @@ export const CSS = `
 @media (prefers-reduced-motion: reduce) {
   .xm-root *, .xm-root *::before, .xm-root *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
-.xm-toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 80; max-width: min(86vw, 560px); padding: 10px 16px; border-radius: 999px; color: #fff; background: var(--accent); box-shadow: 0 14px 30px -14px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.18); font-size: 13px; font-weight: 600; text-align: center; pointer-events: none; }
+.xm-toasts { position: fixed; left: 50%; bottom: 106px; transform: translateX(-50%); z-index: 80; display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(560px, calc(100vw - 32px)); pointer-events: none; }
+.xm-root .xm-toasts .xm-toast { position: static; left: auto; bottom: auto; transform: none; max-width: 100%; pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; animation: none; }
+.xm-toast { position: fixed; left: 50%; bottom: 106px; transform: translateX(-50%); z-index: 80; max-width: min(86vw, 560px); padding: 10px 16px; border-radius: 999px; color: #fff; background: var(--accent); box-shadow: 0 14px 30px -14px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.18); font-size: 13px; font-weight: 600; text-align: center; pointer-events: none; }
 .xm-night .xm-toast { background: #e9f1ff; color: #10162a; }
+.xm-toast.is-error { background: #b3262c; }
+.xm-night .xm-toast.is-error { background: #ffb4b6; color: #2a0b0d; }
+.xm-toast-x { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 12px; line-height: 1; color: inherit; background: rgba(255,255,255,.22); cursor: pointer; pointer-events: auto; }
+.xm-toast-x:hover { background: rgba(255,255,255,.34); }
+.xm-night .xm-toast-x { background: rgba(0,0,0,.1); }
+.xm-night .xm-toast-x:hover { background: rgba(0,0,0,.18); }
 @media (max-width: 760px) { .xm-engine-tab-sub { display:none; } .xm-engine-tabs { gap:2px; padding:3px; } .xm-engine-tab { padding:8px 9px; } .xm-engine-tab-count { font-size:11px; } .xm-mdrawer-meta { display:none; } }
 
 /* ===== 2026-12-18 效果图落地：底部 Dock + 极简首页 + 更多页 ===== */
@@ -1189,9 +1196,9 @@ export const CSS = `
 .xm-now-song b { font-size:14px; font-weight:800; }
 .xm-now-song span { font-size:11.5px; opacity:1; color:var(--ink-2); }
 .xm-night .xm-now-song span { color:rgba(222,234,255,.66); }
-.xm-line { color:rgba(30,52,102,.5); text-shadow:0 1px 2px rgba(255,255,255,.55); }
+.xm-line { color:var(--ink-2); text-shadow:0 1px 2px rgba(255,255,255,.55); }
 .xm-line.is-current { color:var(--ink); transform:translateX(4px); text-shadow:0 2px 18px rgba(255,255,255,.7); }
-.xm-night .xm-line { color:rgba(200,222,255,.5); text-shadow:0 1px 2px rgba(0,10,30,.6); }
+.xm-night .xm-line { color:var(--ink-2); text-shadow:0 1px 2px rgba(0,10,30,.6); }
 .xm-night .xm-line.is-current { color:#fff; text-shadow:0 0 6px rgba(120,220,255,.9), 0 0 18px rgba(60,160,255,.75); }
 .xm-lyrics { padding-bottom:92px; }
 .xm-now .xm-ctl { display:none; }
@@ -1219,7 +1226,7 @@ export const CSS = `
 @media (max-width: 760px) { .xm-dock { gap:8px; padding:0 10px; } .xm-dock-now { width:44px; } .xm-dock-text { display:none; } .xm-dock-time { display:none; } .xm-dock-item { width:50px; } .xm-dock-sep { margin:0; } }
 
 /* 极简首页 */
-.xm-home { position:absolute; inset:0; z-index:3; overflow:hidden; }
+.xm-home { position:absolute; inset:0; z-index:3; overflow-y:auto; overflow-x:hidden; padding:0 0 130px; }
 .xm-view-home:not(.xm-night) .xm-bg::after { background:linear-gradient(90deg, rgba(244,249,255,.55) 0%, rgba(244,249,255,.2) 40%, rgba(244,249,255,0) 62%), linear-gradient(0deg, rgba(236,244,255,.4) 0%, rgba(236,244,255,0) 28%); }
 .xm-home-top { position:absolute; left:36px; right:36px; top:24px; z-index:5; display:flex; align-items:center; justify-content:space-between; }
 .xm-home-brand { display:flex; align-items:center; gap:9px; padding:5px 16px 5px 5px; border-radius:999px; background:rgba(255,255,255,.5); backdrop-filter:blur(14px); box-shadow:inset 0 0 0 1px rgba(255,255,255,.6), 0 8px 20px -14px rgba(30,52,102,.35); font-size:15px; font-weight:800; letter-spacing:.02em; }
@@ -1227,9 +1234,9 @@ export const CSS = `
 .xm-home-round { width:38px; height:38px; border-radius:50%; display:grid; place-items:center; color:var(--ink); background:rgba(255,255,255,.5); backdrop-filter:blur(14px); box-shadow:inset 0 0 0 1px rgba(255,255,255,.6), 0 8px 20px -14px rgba(30,52,102,.35); cursor:pointer; }
 .xm-home-round svg { width:17px; height:17px; }
 .xm-night .xm-home-brand, .xm-night .xm-home-round { background:rgba(14,24,50,.5); box-shadow:inset 0 0 0 1px rgba(160,200,255,.18); }
-.xm-home-hero { position:absolute; left:72px; top:158px; max-width:640px; z-index:4; }
+.xm-home-hero { position:relative; margin:132px 72px 0; max-width:640px; z-index:4; }
 .xm-home-hello { font-size:14px; font-weight:700; letter-spacing:.1em; color:var(--ink-2); margin-bottom:14px; }
-.xm-home-hero h1 { margin:0; font-size:58px; font-weight:900; letter-spacing:.01em; line-height:1.1; color:var(--ink); text-shadow:0 2px 24px rgba(255,255,255,.55); }
+.xm-home-hero h1 { margin:0; font-size:clamp(32px, 6vh, 58px); font-weight:900; letter-spacing:.01em; line-height:1.1; color:var(--ink); text-shadow:0 2px 24px rgba(255,255,255,.55); }
 .xm-night .xm-home-hero h1 { text-shadow:0 2px 24px rgba(0,0,0,.5); }
 .xm-home-actions { margin-top:34px; display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
 .xm-home-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:52px; padding:0 26px; border-radius:999px; font-size:15px; font-weight:700; white-space:nowrap; cursor:pointer; max-width:100%; }
@@ -1242,7 +1249,16 @@ export const CSS = `
 .xm-night .xm-home-btn-glass { background:rgba(20,32,64,.55); box-shadow:inset 0 0 0 1.5px rgba(160,200,255,.22); }
 .xm-home-note { margin-top:22px; font-size:13px; color:var(--ink-2); letter-spacing:.01em; }
 .xm-home-note b { color:var(--ink); font-weight:800; }
-.xm-home-shelf { position:absolute; left:68px; bottom:128px; z-index:4; }
+/* 2026-12-24：主页正在进行的学歌（含 QQ 群点歌）——来源提示 + 只读工作流，放在主文字与最近学会之间、底部 Dock 上方的空白区，不压文字不挡导航 */
+.xm-home-live { position:relative; margin:14px 68px 0; z-index:4; max-width:860px; text-align:left; }
+.xm-home-live-head { display:flex; align-items:center; flex-wrap:wrap; gap:2px 8px; margin:0 2px 2px; font-size:12.5px; line-height:1.5; color:var(--ink-2); }
+.xm-home-live-dot { width:7px; height:7px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); animation:xm-live-pulse 1.6s ease-in-out infinite; flex:none; }
+.xm-home-live-from { font-weight:800; color:var(--ink); }
+.xm-home-live-song { font-weight:700; color:var(--ink); }
+.xm-home-live-sub { color:var(--ink-3); }
+.xm-home-live .xm-mini-flow { margin-top:4px; }
+@keyframes xm-live-pulse { 0%,100% { opacity:1 } 50% { opacity:.35 } }
+.xm-home-shelf { position:relative; margin:40px 68px 0; z-index:4; }
 .xm-home-shelf-h { display:flex; align-items:baseline; gap:12px; margin-bottom:12px; }
 .xm-home-shelf-h b { font-size:13px; font-weight:800; letter-spacing:.04em; }
 .xm-home-shelf-h button { font-size:12px; color:var(--ink-2); cursor:pointer; }
@@ -2070,7 +2086,7 @@ export const CSS = `
 
 
 /* 2026-12-20：学歌进度里的只读迷你工作流（缩小的节点图，只读不可编辑） */
-.xm-mini-flow { margin-top:8px; padding:7px 10px 6px; border-radius:12px; background:color-mix(in srgb, var(--glass) 62%, transparent); box-shadow:inset 0 0 0 1px var(--line); max-width:860px; pointer-events:none; user-select:none; -webkit-user-select:none; }
+.xm-mini-flow { margin-top:8px; padding:7px 10px 6px; border-radius:12px; background:color-mix(in srgb, var(--glass) 62%, transparent); box-shadow:inset 0 0 0 1px var(--line); max-width:860px; pointer-events:auto; user-select:none; -webkit-user-select:none; }
 .xm-mini-flow-tag { display:flex; align-items:center; gap:5px; font-size:10px; line-height:1.4; color:var(--ink-3); margin:0 0 1px 2px; letter-spacing:.03em; }
 .xm-mini-flow-tag i { width:5px; height:5px; border-radius:50%; background:color-mix(in srgb, var(--ink) 30%, transparent); }
 .xm-mini-flow svg { display:block; width:100%; height:auto; max-height:280px; overflow:visible; }
@@ -2342,6 +2358,55 @@ export const CSS = `
   .xm-learn-hint { animation: none; }
 }
 
+/* 2026-12-23 Batch 46：统一键盘焦点可见样式（之前只有迷你播放器有 focus-visible，主界面按钮/输入键盘操作看不到焦点）。 */
+.xm-root button:focus-visible, .xm-root a:focus-visible, .xm-root input:focus-visible, .xm-root select:focus-visible,
+.xm-root textarea:focus-visible, .xm-root [role="button"]:focus-visible, .xm-root [tabindex]:focus-visible {
+  outline: 2px solid #6f8cff; outline-offset: 2px;
+}
+.xm-day .xm-root button:focus-visible, .xm-day button:focus-visible { outline-color: #3f63e8; }
+.xm-body button:focus-visible, .xm-body a:focus-visible { outline: 2px solid #6f8cff; outline-offset: 2px; }
+
+/* 2026-12-23 Batch 53：哥哥说首页封面/卡片上的常驻「⋯」小点多余、挡封面——已全部撤回（只保留右键菜单与原有按钮）；下面只留菜单图标/焦点样式。 */
+.xm-ctx-ico { display:inline-flex; align-items:center; justify-content:center; font-size:15px; }
+.xm-ctxmenu button[role="menuitem"]:focus-visible, .xm-ctxmenu button:focus-visible { outline:2px solid #6f8cff; outline-offset:-2px; }
+
+/* 2026-12-23 Batch 50：钢琴卷帘拖动更跟手（禁止触摸滚动/文字选择抢手势；拖动中不做过渡动画）。 */
+.xm-roll { touch-action: none; user-select: none; -webkit-user-select: none; }
+.xm-roll-note, .xm-roll-curve, .xm-roll-sel { transition: none !important; }
+
+/* 2026-12-23 Batch 52：多人/双人合唱提示条（播放页悬浮在歌词上方） + 任务卡警告 */
+.xm-multi-warn { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); z-index: 8; width: max-content; max-width: min(720px, 92%); text-align: center; pointer-events: auto; box-shadow: 0 10px 30px -14px rgba(0,0,0,.5); }
+.xm-job-warning { font-size: 12px; line-height: 1.55; }
+
+/* 2026-12-24 接入记录页 */
+.xm-access-card { margin-top: 14px; }
+.xm-access-tip { font-size: 11.5px; color: var(--ink-2); opacity: .85; }
+.xm-access-err { margin-top: 8px; padding: 10px 14px; border-radius: 12px; font-size: 13px; color: #b02a37; background: rgba(220, 80, 90, .12); box-shadow: inset 0 0 0 1px rgba(220, 80, 90, .3); }
+.xm-access-list { margin-top: 8px; display: flex; flex-direction: column; }
+.xm-access-row { display: flex; align-items: center; gap: 12px; padding: 11px 2px; border-top: 1px solid var(--line); }
+.xm-access-row:first-child { border-top: none; }
+.xm-access-main { min-width: 0; flex: 1; }
+.xm-access-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 14.5px; font-weight: 800; color: var(--ink); line-height: 1.5; }
+.xm-access-note { margin-top: 2px; font-size: 12.5px; color: var(--ink-2); line-height: 1.5; word-break: break-word; }
+.xm-access-ops { display: flex; align-items: center; gap: 6px; flex: none; }
+.xm-access-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0; }
+.xm-access-badge.is-approved { color: #157347; background: rgba(60, 190, 130, .16); box-shadow: inset 0 0 0 1px rgba(60, 190, 130, .42); }
+.xm-access-badge.is-pending { color: #8a5a00; background: rgba(240, 170, 40, .16); box-shadow: inset 0 0 0 1px rgba(240, 170, 40, .42); }
+.xm-access-badge.is-blocked { color: #a12b3a; background: rgba(220, 80, 90, .14); box-shadow: inset 0 0 0 1px rgba(220, 80, 90, .36); }
+.xm-access-state { flex: none; font-size: 12px; font-weight: 800; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+.xm-access-state.is-ok { color: #157347; background: rgba(60, 190, 130, .16); }
+.xm-access-state.is-run { color: #0b6fb8; background: rgba(0, 120, 212, .12); }
+.xm-access-state.is-bad { color: #a12b3a; background: rgba(220, 80, 90, .14); }
+.xm-access-state.is-muted { color: var(--ink-2); background: rgba(120, 120, 130, .12); }
+.xm-access-log { margin-top: 8px; display: flex; flex-direction: column; }
+.xm-access-logrow { display: flex; align-items: flex-start; gap: 12px; padding: 10px 2px; border-top: 1px solid var(--line); }
+.xm-access-logrow:first-child { border-top: none; }
+.xm-access-logmain { min-width: 0; flex: 1; }
+.xm-access-logside { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.xm-access-src { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 700; color: var(--ink-2); background: rgba(120, 120, 130, .12); }
+.xm-access-time { font-size: 11.5px; color: var(--ink-2); opacity: .8; white-space: nowrap; }
+.xm-access-empty { padding: 16px 2px 6px; font-size: 13px; color: var(--ink-2); }
+
 `;
 
 export const TOOLCARD_CSS = `
@@ -2369,5 +2434,4 @@ export const TOOLCARD_CSS = `
   .xm-toolcard, .xm-toolcard-go, .xm-toolcard-more, .xm-ctxmenu button { transition: none; }
 }
 .xm-toolcard-dots::after { content: '…'; animation: sl-dots 1.2s steps(3) infinite; display: inline-block; width: 1em; overflow: hidden; vertical-align: bottom; }
-
 `;

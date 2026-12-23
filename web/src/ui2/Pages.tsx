@@ -91,10 +91,11 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
   const [drawerDown, setDrawerDown] = useState(false);
   const [toast, setToast] = useState('');
   const [picking, setPicking] = useState('');
+  const [dlBusy, setDlBusy] = useState('');
   const [msg, setMsg] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [stamp, setStamp] = useState('');
-  const [pitch, setPitch] = useState('rmvpe');
+  const [pitch, setPitch] = useState('judge');
   const [current, setCurrent] = useState<{
     engine: 'msst' | 'uvr6'; separate?: string; karaoke?: string; dereverb?: string;
     msstSeparate?: string | null; msstKaraoke?: string | null; msstDereverb?: string | null;
@@ -106,7 +107,7 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
   const load = () => fetch(BASE + '/studio').then((r) => r.json()).then((r) => {
     if (r.ok) {
       setModels(r.models ?? []);
-      setPitch(r.pitchEngine ?? 'rmvpe');
+      setPitch(r.pitchEngine ?? 'judge');
       const use = r.recipe?.use ?? {};
       // 有保存中的配方时不要用轮询旧值覆盖本地乐观状态
       if (pendingRecipe.current === 0) { recipeRef.current = { id: r.recipe?.id ?? 'recommended', use }; setRecipe(recipeRef.current); }
@@ -282,6 +283,17 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
     }
     if (current.engine === 'uvr6') chooseUvr6For(m, selRole); else chooseMsst(m, selRole);
   };
+  // 2026-12-23：下载按钮加防连点 + 失败提示（3 秒轮询刷新前不再能重复点）
+  const startDownload = (m: ModelStatus) => {
+    if (dlBusy) return;
+    setDlBusy(m.id);
+    setMsg('');
+    void post('model', { id: m.id }).then((r) => {
+      if (!r || r.ok === false) { setMsg('下载没开始：' + String((r && r.error) || '稍后再试')); setDlBusy(''); return; }
+      // 后台下载开始后轮询会显示进度；这里多留两秒防连点
+      window.setTimeout(() => { setDlBusy(''); void load(); }, 2000);
+    });
+  };
   const renderModel = (m: ModelStatus, engineView: boolean) => {
     const sepUse = m.step === 'separate' || m.step === 'uvr6-separate' ? 'separate'
       : m.step === 'karaoke' || m.step === 'uvr6-karaoke' ? 'karaoke'
@@ -297,7 +309,7 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
     const isCurrentMsst = !!sepUse && current.engine === 'msst' && chosenMsst === m.id;
     // 共用模型标「共用」，只属于一个引擎的标「仅 MSST / 仅 UVR6」
     const onlyTag = m.shared ? 'shared' : sepUse && isMsstCapable && !isUvr6Capable ? 'msst' : sepUse && isUvr6Capable && !isMsstCapable ? 'uvr6' : '';
-    const download = () => { void post('model', { id: m.id }).then(() => void load()); };
+    const download = () => { startDownload(m); };
     const chooseUvr6 = () => {
       if (!pick || !sepUse || picking) return;
       setPicking(m.id);
@@ -334,7 +346,7 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
     } else if (m.step === 'pitch-engine') {
       action = !m.installed
         ? (m.downloading ? dlProgress(m)
-          : <button className="xm-btn xm-btn-sm" onClick={download}>下载</button>)
+          : <button className="xm-btn xm-btn-sm" disabled={!!dlBusy} onClick={download}>{dlBusy === m.id ? '开始下载…' : '下载'}</button>)
         : pitch === m.id ? curTag
           : <button className="xm-btn xm-btn-sm" disabled={busy} onClick={() => { setPicking(m.id); void post('settings', { pitchEngine: m.id }).then((r) => { setPicking(''); if (r.ok) { setPitch(m.id); notify('已选「' + cleanName(m.name) + '」，下一首换声生效'); } else { setMsg(r.error ?? '没设上'); notify('没设上：' + (r.error ?? '请稍后再试')); } }); }}>{busy ? '设置中…' : '选用'}</button>;
     } else if (m.installed) {
@@ -356,7 +368,7 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
     } else if (m.downloading) {
       action = dlProgress(m);
     } else {
-      action = <button className="xm-btn xm-btn-sm" onClick={download}>下载</button>;
+      action = <button className="xm-btn xm-btn-sm" disabled={!!dlBusy} onClick={download}>{dlBusy === m.id ? '开始下载…' : '下载'}</button>;
     }
     const fullNote = m.desc ? m.desc + ' · ' + m.license : m.note + ' · ' + m.license;
     return (
@@ -481,9 +493,9 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
     finally { setEngineBusy(false); }
   };
   const recommendedId = (role: ModelRole): string | null => {
-    if (role === 'pitch-engine') return 'rmvpe';
+    if (role === 'pitch-engine') return 'judge';
     if (current.engine === 'uvr6') {
-      const want = role === 'separate' ? 'Kim Vocal 2' : role === 'karaoke' ? 'UVR-MDX-NET Karaoke' : 'UVR-DeEcho-DeReverb';
+      const want = role === 'separate' ? 'MB-Roformer-Kim' : role === 'karaoke' ? 'mel_band_roformer_karaoke_becruily.ckpt' : 'dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt';
       const hit = allModels.find((m) => { const pk = uvr6Pick(m); return !!pk && pk.model === want; });
       return hit?.id ?? null;
     }
@@ -515,7 +527,7 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
           <button className="xm-btn xm-btn-sm" disabled={refreshing} onClick={() => { setRefreshing(true); void load().finally(() => { setRefreshing(false); setStamp('已刷新 ' + new Date().toLocaleTimeString()); window.setTimeout(() => setStamp(''), 4000); }); }}>{refreshing ? '刷新中…' : '刷新'}</button>
         </div>
       </div>
-      {msg ? <div className="xm-warn is-bad">{msg}</div> : null}
+      {msg ? <div className="xm-warn is-bad" role="alert">{msg}</div> : null}
       {models === null ? <div className="xm-sub">正在读模型…</div> : (
         <div className="xm-mc-cols">
           <aside className="xm-mc-left">
@@ -589,7 +601,7 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
                     </div>
                     <div className="xm-mc-item-act">
                       {m.installed ? (isCur ? <span className="xm-model-ok">当前使用</span> : <button type="button" className="xm-btn xm-btn-sm" disabled={!!picking} onClick={() => useCandidate(m)}>{picking === m.id ? '设置中…' : '选用'}</button>)
-                        : (m.downloading ? dlProgress(m) : <button type="button" className="xm-btn xm-btn-sm" onClick={() => { void post('model', { id: m.id }).then(() => void load()); }}>下载</button>)}
+                        : (m.downloading ? dlProgress(m) : <button type="button" className="xm-btn xm-btn-sm" disabled={!!dlBusy} onClick={() => startDownload(m)}>{dlBusy === m.id ? '开始下载…' : '下载'}</button>)}
                     </div>
                   </div>
                 );
@@ -631,10 +643,13 @@ export function UpdateDialog({ info, onClose }: { info: UpdateInfo; onClose: () 
     if (!r.ok) { setBusy(false); setErr(r.error || '更新没启动起来'); }
   };
   return (
-    <div className="xm-tour" role="dialog" aria-modal="true">
+    <div className="xm-tour" role="dialog" aria-modal="true" aria-label="更新提示">
       <div className="xm-tour-card">
-        <div className="xm-tour-h">{info.latest ? `有新版本 v${info.latest}` : '有新版本'}</div>
-        <p className="xm-tour-lead">{isApp ? '小满的歌' : 'DSH 插件 dsh-xiaoman-cover'} 现在是 v{info.local}。</p>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+          <div className="xm-tour-h">{info.latest ? `有新版本 v${info.latest}` : '有新版本'}</div>
+          <button type="button" className="xm-x" aria-label="关闭" title="关闭" disabled={busy} autoFocus onClick={onClose}>✕</button>
+        </div>
+        <p className="xm-tour-lead">{isApp ? '小满的歌' : 'DSH 插件 dsh-xiaoman-cover'} 现在{info.local ? `是 v${info.local}` : '版本号没读到'}。</p>
         {info.notes.length ? (
           <>
             <div className="xm-tour-sec">这一版有什么</div>
@@ -666,8 +681,8 @@ export function AboutPage({ onClose }: { onClose?: () => void }) {
   const check = (force = false) => {
     setChecking(true);
     checkUpdate(force)
-      .then((u) => { if (u) setVer(u); })
-      .catch(() => {})
+      .then((u) => { if (u) { setVer(u); setErr(''); } else if (force) setErr('检查更新失败（连不上更新服务，或这个版本没有更新接口）'); })
+      .catch(() => { if (force) setErr('检查更新失败（连不上更新服务）'); })
       .finally(() => { setChecking(false); setCheckedAt('上次检查 ' + new Date().toLocaleTimeString()); });
   };
   useEffect(() => { check(false); }, []);

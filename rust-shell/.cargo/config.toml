@@ -1,0 +1,3 @@
+# 2026-12-22: rsproxy 镜像下载 crate 报 502/504，改用官方 crates.io（实测 static.crates.io 8.1 MB/s）
+[net]
+git-fetch-with-cli = true

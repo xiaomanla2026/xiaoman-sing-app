@@ -19,10 +19,13 @@ export function Dock({ nav, onNav, onOpen, pulseLearn }: { nav: string; onNav: (
   const [drag, setDrag] = useState<number | null>(null);
   const [collapsed, setCollapsed] = useState(false);
 
+  // 2026-12-23 Batch 48：只在播放时 500ms 刷新进度；暂停/停止时停表。
   useEffect(() => {
+    setT(engine.time);
+    if (!s.playing) return;
     const id = window.setInterval(() => setT(engine.time), 500);
     return () => window.clearInterval(id);
-  }, [engine]);
+  }, [engine, s.playing, s.current?.id]);
 
   const cur = s.current;
   // 每次「开始播放」都自动展开（换歌、停止/收起后再点歌、暂停→播放）；播放中手动点 × 后保持收起

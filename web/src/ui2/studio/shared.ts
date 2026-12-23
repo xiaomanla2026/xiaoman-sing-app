@@ -15,8 +15,8 @@ export const cleanName = (n: string) => n
 
 export type PitchEngine = 'fcpe' | 'rmvpe' | 'swiftf0' | 'pesto' | 'pitchy-sing' | 'judge';
 export const PITCH_ENGINES: Array<{ id: PitchEngine; label: string; note: string }> = [
-  { id: 'rmvpe', label: 'RMVPE（稳，默认）', note: '整体最稳、八度错少；一键准备会下 368MB 模型。' },
-  { id: 'judge', label: '三裁判 F0（实验，3 位裁判投票）', note: '默认 RMVPE；RMVPE 与 FCPE 差 >300 音分时，由 SwiftF0、Pitchy-Sing、PESTO 多数投票选一条；裁判不出音高。首次选用会自动装依赖并下 19.6MB Pitchy 模型。' },
+  { id: 'judge', label: '三裁判 F0（默认）', note: '默认提取器：RMVPE + FCPE 先粗测，差 >300 音分时才由 SwiftF0、Pitchy-Sing、PESTO 三位裁判多数投票（裁判自己的音高不进结果）；首次用自动装依赖并下约 20MB Pitchy 模型。' },
+  { id: 'rmvpe', label: 'RMVPE（稳）', note: '整体最稳、八度错少；一键准备会下 368MB 模型。可手动选。' },
   { id: 'fcpe', label: 'FCPE（快）', note: '速度快、模型随依赖包自带；部分歌高音转音会破音或有小瑕疵。' },
   { id: 'swiftf0', label: 'SwiftF0（又快又稳，实验）', note: '很小很快、抗噪好；多数歌干净，个别字后可能跟一点很短的尾音。' },
   { id: 'pesto', label: 'PESTO（低延迟，实验）', note: '为实时低延迟设计；离线精度一般，部分歌音色略暗。' },

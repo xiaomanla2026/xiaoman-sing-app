@@ -1,6 +1,7 @@
 /**
- * 2026-12-20：常用设置里的「学歌分步缓存」卡片——显示 work/ 占用（上限 5GB、保留最近 3 首）和一键清理。
- * 清理只删各歌曲目录下的 work/ 分步缓存，不删歌曲/成品；清掉后单节点重跑要整首重学一次。
+ * 2026-12-20：常用设置里的「学歌分步缓存」卡片——显示 work/ 占用和一键清理。
+ * 2026-12-22（哥哥）：学完自动整理——只保留最新一首的完整中间产物（work/ + edit/ 全，供修音和单节点重跑）；
+ * 更早的歌只留成品、歌词、封面、伴奏 inst.mp3、干声 dry.flac（不转码：无损保持无损、MP3 保持 MP3）。
  */
 import React, { useEffect, useState } from 'react';
 import { api } from '../../core/api';
@@ -19,17 +20,24 @@ export function CacheCard() {
   useEffect(() => { load(); }, []);
   return (
     <div className="xm-cfg-cache" style={{ marginTop: 10 }}>
-      <div className="xm-panel-h">学歌分步缓存</div>
-      <div className="xm-sub">{st ? `现在占 ${gbOf(st.bytes)}（${st.count} 首）· 最多保留最近 ${st.keep} 首、上限 ${gbOf(st.limitBytes)}` : '正在看占用…'}</div>
-      <div className="xm-sub" style={{ marginTop: 2 }}>缓存用来做单节点重跑（只重算某个节点）。清掉不影响已经学好的歌，但之后重跑要整首重学一次。</div>
-      <div style={{ marginTop: 6 }}>
+      <div className="xm-panel-h">学歌中间产物</div>
+      <div className="xm-sub">{st ? `分步缓存现在占 ${gbOf(st.bytes)}（${st.count} 首）· 只保留最新 ${st.keep} 首的完整中间产物` : '正在看占用…'}</div>
+      <div className="xm-sub" style={{ marginTop: 2 }}>每学完一首会自动整理：最新那一首保留完整分步缓存（继续修音、单节点重跑用）；更早的歌只留成品、歌词、封面、伴奏和干声（无损仍然是无损、MP3 仍然是 MP3）。</div>
+      <div style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button type="button" className="xm-btn xm-btn-sm" disabled={busy} onClick={() => {
+          if (busy) return;
+          setBusy(true); setNote('');
+          void api.cacheTidy().then((r) => { setNote(`整理好了：释放 ${gbOf(r.freedBytes)}${r.slimmed.length ? `（${r.slimmed.length} 首旧歌）` : ''}`); load(); })
+            .catch((e) => setNote('没整理成：' + String(e?.message ?? e)))
+            .finally(() => setBusy(false));
+        }}>{busy ? '整理中…' : '整理旧歌（立即释放）'}</button>
         <button type="button" className="xm-btn xm-btn-sm" disabled={busy || !st || st.count === 0} onClick={() => {
           if (busy) return;
           setBusy(true); setNote('');
           void api.cacheClear().then((r) => { setNote(`清掉了 ${gbOf(r.freedBytes)}`); load(); })
             .catch((e) => setNote('没清成：' + String(e?.message ?? e)))
             .finally(() => setBusy(false));
-        }}>{busy ? '清理中…' : '清理学歌缓存'}</button>
+        }}>{busy ? '清理中…' : '清空全部分步缓存'}</button>
         {note ? <span className="xm-sub" role="status" style={{ marginLeft: 8 }}>{note}</span> : null}
       </div>
     </div>

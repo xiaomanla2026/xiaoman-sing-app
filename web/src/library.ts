@@ -42,6 +42,8 @@ export interface SongDetail extends SongSummary {
   sections: Section[];
   lyrics: LyricLine[];
   source: string;
+  /** 2026-12-23 Batch 52：多人/双人合唱或副歌叠唱太多（拆主唱失败）提示 */
+  multiSingerWarning?: { detected?: boolean; badFrac?: number | null; message?: string };
 }
 
 const ID = /^[\w\u4e00-\u9fa5-][\w.\u4e00-\u9fa5-]{0,79}$/; // doesn't start with a dot: .relearn-<id> is the temp directory of a song being relearned; Chinese ids are allowed (old song directories are final-晴天 / local-张靓颖-光芒)
@@ -68,6 +70,7 @@ function summarize(id: string, d: any, learnedAt: number): SongDetail {
     downbeats: Array.isArray(d.downbeats) ? d.downbeats : [],
     sections: Array.isArray(d.sections) ? d.sections : [],
     lyrics,
+    ...(d.multiSingerWarning && typeof d.multiSingerWarning === 'object' && d.multiSingerWarning.detected ? { multiSingerWarning: { detected: true, badFrac: typeof d.multiSingerWarning.badFrac === 'number' ? d.multiSingerWarning.badFrac : null, message: String(d.multiSingerWarning.message ?? '') } } : {}),
     source,
   };
 }

@@ -4,7 +4,9 @@
  *   shared.ts 接口与工具；TrainCard.tsx / DirPick.tsx 训练；Advanced.tsx 高级设置；Uvr6Panel.tsx UVR6 说明。
  */
 import React, { useEffect, useRef, useState } from 'react';
+import { IcoTrash, IcoBroom, IcoFolder, IcoVolume, IcoMusic, IcoDoc, IcoDisc, IcoCheck } from './icons';
 import { BASE, post, cleanName, gb, fmtSec, PITCH_ENGINES, type StudioState } from './studio/shared';
+import { checkUpdate } from './updates';
 import { Advanced } from './studio/Advanced';
 import { CacheCard } from './studio/CacheCard';
 import { FineTune } from './studio/FineTune';
@@ -16,7 +18,7 @@ export { TrainCard } from './studio/TrainCard';
 
 /** 2026-12-20：一键准备页也可以先选链路（推荐 / 快速 / 轻量），不用再钻到常用设置里换配方。 */
 const PRESET_META: Record<string, { tag: string; desc: string }> = {
-  recommended: { tag: '质量最好', desc: 'Logic 六轨分离 + 拆主唱 + 去混响 + 听词；全新安装约 13.0 GB' },
+  recommended: { tag: '质量最好', desc: 'Kim 人声分离（Mel-RoFormer）+ becruily 拆主唱 + anvuew 去混响 + 轻修不移调 + 25 步换声 + 三裁判 F0；全新安装约 13.0 GB' },
   fast: { tag: '最快最省', desc: 'deux 双轨直出伴奏；不拆主唱、不去混响、不带歌词；全新安装约 6.5 GB' },
   light: { tag: '低配友好', desc: 'deux 双轨 + frazer 小模型拆主唱 + 去混响；省显存、不带歌词；全新安装约 7.6 GB' },
 };
@@ -53,6 +55,13 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
   const [s, setS] = useState<StudioState | null>(null);
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
+  const [msgBad, setMsgBad] = useState(false);
+  const [recipeBusy, setRecipeBusy] = useState(false);
+  const [voiceBusy, setVoiceBusy] = useState('');
+  const [dirBusy, setDirBusy] = useState(false);
+  // 2026-12-23：错误提示统一走 badMsg（红色 + role=alert），成功/进行中走 okMsg
+  const okMsg = (t: string) => { setMsg(t); setMsgBad(false); };
+  const badMsg = (t: string) => { setMsg(t); setMsgBad(true); };
   const [prepBusy, setPrepBusy] = useState(false);
   // 2026-12-18 设置页重做：默认只显示三块摘要；旧的引擎/配方/链路/路径与声音导入分别收进两个抽屉
   const [panel, setPanel] = useState<'' | 'common' | 'workflow' | 'voice' | 'finetune'>(initialPanel === 'advanced' ? 'workflow' : (initialPanel ?? ''));
@@ -98,12 +107,14 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
   const sRef = useRef<StudioState | null>(null);
   sRef.current = s;
 
-  // 2026-12-14: 版本检查（设置页显示插件有新版本的提示；查 npm 最新版，走插件路由 /update）
+  // 2026-12-23 Batch 47：复用 updates.ts（桌面构建只走 /api/version、不回退 npm 线；插件构建带 __SING_VERSION__ 兜底）。
   const [ver, setVer] = useState<{ local: string; latest: string | null; update: boolean } | null>(null);
   useEffect(() => {
-    fetch(BASE + '/update').then((r) => r.json()).then((r) => {
-      if (r.ok) setVer({ local: String(r.local || ''), latest: r.latest ? String(r.latest) : null, update: !!r.update });
+    let alive = true;
+    void checkUpdate(false).then((u) => {
+      if (alive && u) setVer({ local: u.local, latest: u.latest, update: u.update });
     }).catch(() => {});
+    return () => { alive = false; };
   }, []);
 
   const load = () => fetch(BASE + '/studio').then((r) => r.json()).then((r) => {
@@ -146,29 +157,31 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
     const raw = String(pth ?? '').trim().replace(/^["']|["']$/g, '');
     if (!raw) return;
     setImporting(true);
-    setMsg('正在从本机导入……');
+    okMsg('正在从本机导入……');
     try {
       const chk = await post('voice-check', { path: raw }).catch(() => null);
       const kind = String(chk?.kind ?? 'unknown');
       if (kind === 'rvc' || kind === 'sovits') {
-        setMsg((kind === 'rvc' ? '没导入：这个像 RVC 的模型' : '没导入：这个像 SoVITS 的模型') + '，DDSP 换声引擎加载不了。要用这个音色，得拿它的干声重新训练一版 DDSP-SVC。');
+        badMsg((kind === 'rvc' ? '没导入：这个像 RVC 的模型' : '没导入：这个像 SoVITS 的模型') + '，DDSP 换声引擎加载不了。要用这个音色，得拿它的干声重新训练一版 DDSP-SVC。');
         return;
       }
-      if (kind === 'unreadable') { setMsg('没导入：读不出这个模型的结构，可能不是 DDSP-SVC 的 .pt。'); return; }
+      if (kind === 'unreadable') { badMsg('没导入：读不出这个模型的结构，可能不是 DDSP-SVC 的 .pt。'); return; }
       const r = await post('voice-import', { path: raw });
-      if (!r.ok) { setMsg('导入失败：' + (r.error ?? '路径不对，或者不是 DDSP-SVC 的 .pt')); return; }
-      if (kind === 'unknown') setMsg('导入了，但没认出模型结构，不确定能不能换声；不行就用干声重训一版。');
-      else setMsg('导入好了：' + raw.split(/[\\/]/).pop());
+      if (!r.ok) { badMsg('导入失败：' + (r.error ?? '路径不对，或者不是 DDSP-SVC 的 .pt')); return; }
+      if (kind === 'unknown') okMsg('导入了，但没认出模型结构，不确定能不能换声；不行就用干声重训一版。');
+      else okMsg('导入好了：' + raw.split(/[\\/]/).pop());
       void load();
     } catch (e) {
-      setMsg('导入失败：' + String((e as Error)?.message ?? e));
+      badMsg('导入失败：' + String((e as Error)?.message ?? e));
     } finally {
       setImporting(false);
     }
   };
 
   const needBytes = (s?.needs ?? []).reduce((sum, n) => sum + (n.bytes ?? 0), 0);
-  const downloading = s?.models.filter((m) => m.downloading) ?? [];
+  // 2026-12-23 Batch 36：正在某个准备步骤里下载的模型，进度已写在那一步的 detail 里，别在列表下面再重复一行「下载 xxx」
+  const inlineDl = (s as { inlineDownloads?: string[] } | null)?.inlineDownloads ?? [];
+  const downloading = s?.models.filter((m) => m.downloading && !inlineDl.includes(m.id)) ?? [];
   // 2026-12-19 新用户引导：需求名里自带的「约 X GB」去掉，体积统一用 bytes 显示，免得重复
   const needLabel = (name: string) => String(name)
     .replace(/[，,]\s*约\s*[0-9.]+\s*(?:MB|GB)/gi, '')
@@ -178,21 +191,30 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
     if (prepBusy || sRef.current?.preparing) return;
     setPrepBusy(true);
     onPrepareStart?.(); // 2026-12-20：告诉外层开始盯准备进度，完成后跳主页并脉冲高亮「学歌」
-    void post('prepare', {}).then(() => setTimeout(load, 500));
+    // 2026-12-23 Batch 46：准备请求失败/没启动不再静默（之前不看返回，按钮恢复但页面毫无反应）。
+    void post('prepare', {}).then((r) => {
+      if (!r || r.ok === false) {
+        badMsg((r && r.error) || '准备没开始（可能已经有一个准备在进行，或接口暂时不可用）');
+        setPrepBusy(false);
+        return;
+      }
+      setTimeout(load, 500);
+    });
     setTimeout(() => setPrepBusy(false), 3000);
   };
 
   // 2026-12-20：一键准备页直接换链路；换完重新拉 /studio，缺失清单和约多少 GB 会按新链路重算
-  const pickRecipe = async (id: string) => {
-    if (prepBusy || sRef.current?.preparing) return;
-    setMsg('');
+  const pickRecipe = async (id: string, customUse?: Record<string, unknown>) => {
+    if (prepBusy || sRef.current?.preparing || recipeBusy) return;
+    setRecipeBusy(true);
+    setMsg(''); setMsgBad(false);
     try {
-      const r = await post('recipe', { id });
-      if (!r.ok) { setMsg(r.error ?? '没换成这条链路'); return; }
+      const r = await post('recipe', customUse ? { id, custom: customUse } : { id });
+      if (!r || !r.ok) { badMsg((r && r.error) || '没换成这条链路'); return; }
       await load();
     } catch (e) {
-      setMsg('切换没成：' + String((e as Error)?.message ?? e));
-    }
+      badMsg('切换没成：' + String((e as Error)?.message ?? e));
+    } finally { setRecipeBusy(false); }
   };
 
   // 2026-12-18 一键切换引擎：UVR6 走和 MSST 同一套「推荐」步骤，由它接管分离 / 拆主唱 / 去混响；切换后下一首新学的歌生效
@@ -200,19 +222,58 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
     if (engBusy) return;
     const cur = s?.separatorEngine === 'uvr6' ? 'uvr6' : 'msst';
     if (cur === eng) return;
-    setEngBusy(eng); setMsg('');
+    setEngBusy(eng); setMsg(''); setMsgBad(false);
     try {
       const r = await post('settings', { separatorEngine: eng });
-      if (!r.ok) { setMsg(r.error ?? '引擎没切成'); return; }
+      if (!r || !r.ok) { badMsg((r && r.error) || '引擎没切成'); return; }
       if (eng === 'uvr6' && s?.recipe?.id !== 'recommended') {
         const rr = await post('recipe', { id: 'recommended' });
-        if (!rr.ok) { setMsg('引擎已切到 UVR6，但推荐链路没戴上：' + (rr.error ?? '稍后再试')); load(); return; }
+        if (!rr || !rr.ok) { badMsg('引擎已切到 UVR6，但推荐链路没戴上：' + ((rr && rr.error) || '稍后再试')); void load(); return; }
       }
-      load();
+      void load();
       window.setTimeout(load, 1200);
-      setMsg(eng === 'uvr6' ? '已切到 UVR6：用「推荐」链路，由它接管分离、拆主唱、去混响；下一首新学的歌生效。' : '已切到 MSST：照当前配方跑；下一首新学的歌生效。');
-    } catch (e) { setMsg('切换没成：' + String((e as Error)?.message ?? e)); }
+      okMsg(eng === 'uvr6' ? '已切到 UVR6：用「推荐」链路，由它接管分离、拆主唱、去混响；下一首新学的歌生效。' : '已切到 MSST：照当前配方跑；下一首新学的歌生效。');
+    } catch (e) { badMsg('切换没成：' + String((e as Error)?.message ?? e)); }
     finally { setEngBusy(''); }
+  };
+
+  // 2026-12-23：写操作都带 busy/防重复/失败提示（保存目录、换轻量配方、换/删声音）
+  const saveDir = async () => {
+    if (dirBusy) return;
+    setDirBusy(true);
+    const patch: Record<string, string> = { installDir };
+    if (!s?.paths?.modelsDir) patch.modelsDir = installDir.trim() ? installDir.trim().replace(/[\\/]+$/, '') + '/models' : '';
+    const r = await post('settings', { paths: patch });
+    setDirBusy(false);
+    if (!r || !r.ok) { badMsg((r && r.error) || '没存上'); return; }
+    okMsg('存好了：模型装这里（重启生效）');
+  };
+  const switchLight = async () => {
+    if (recipeBusy) return;
+    setRecipeBusy(true);
+    const r = await post('recipe', { id: 'light' });
+    setRecipeBusy(false);
+    if (!r || !r.ok) { badMsg((r && r.error) || '没换成'); return; }
+    okMsg('已换成「轻量」配方，清单会跟着变，重新点一键准备');
+    void load();
+  };
+  const useVoice = async (v: { id: string; name: string }) => {
+    if (voiceBusy) return;
+    setVoiceBusy(v.id);
+    const r = await post('voice-use', { id: v.id });
+    setVoiceBusy('');
+    if (!r || !r.ok) { badMsg('没换成声音：' + String((r && r.error) || '稍后再试')); return; }
+    okMsg('已换成「' + v.name + '」');
+    void load();
+  };
+  const removeVoice = async (v: { id: string; name: string }) => {
+    if (voiceBusy) return;
+    setVoiceBusy(v.id);
+    const r = await post('voice-remove', { id: v.id });
+    setVoiceBusy('');
+    if (!r || !r.ok) { badMsg('没删掉声音：' + String((r && r.error) || '稍后再试')); return; }
+    okMsg('已删掉「' + v.name + '」');
+    void load();
   };
 
   return (
@@ -228,17 +289,17 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
             <button type="button" className="xm-btn xm-btn-sm" onClick={onClose}>← 更多</button>
           </div>
         </div>
-        {err ? <div className="xm-warn is-bad">{err}</div> : null}
+        {err ? <div className="xm-warn is-bad" role="alert">{err} <button className="xm-btn xm-btn-sm" onClick={() => { setErr(''); void load(); }}>重试</button></div> : null}
         {ver?.update ? (
           <div className="xm-warn is-tip" style={{ marginTop: 0, marginBottom: 10 }}>
             插件有新版本 <b>{ver.latest}</b>（当前 {ver.local}）：去插件市场点更新，或用 npm 装最新版（npm install dsh-xiaoman-cover）。
           </div>
         ) : null}
 
-        {msg ? <div className="xm-sub xm-set-msg" role="status">{msg}</div> : null}
+        {msg ? <div className={msgBad ? 'xm-warn is-bad xm-set-msg' : 'xm-sub xm-set-msg'} role={msgBad ? 'alert' : 'status'}>{msg}</div> : null}
         {panel === 'finetune' && s ? (
           <div className="xm-advpage">
-            <FineTune s={s} reload={load} onNote={setMsg} onBack={() => setPanel('')} />
+            <FineTune s={s} reload={load} onNote={(m: string) => { setMsg(m); setMsgBad(/失败|没存上|没换成|不能关|没连上|没存|不对|错误/.test(m)); }} onBack={() => setPanel('')} />
           </div>
         ) : null}
         {(panel === 'common' || panel === 'workflow') && s ? (
@@ -265,22 +326,18 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
               <div className="xm-install">
                 <span className="xm-install-label">装到</span>
                 <input className="xm-input" value={installDir} placeholder="留空 = 数据目录" onChange={(e) => setInstallDir(e.target.value)} onBlur={normalizeDir} aria-label="安装目录" />
-                <button className="xm-btn xm-btn-sm" onClick={() => {
-                  const patch: Record<string, string> = { installDir };
-                  if (!s?.paths?.modelsDir) patch.modelsDir = installDir.trim() ? installDir.trim().replace(/[\\/]+$/, '') + '/models' : '';
-                  void post('settings', { paths: patch }).then((r) => setMsg(r.ok ? '存好了：六轨/听词装这里，其他模型也放这（重启生效）' : (r.error ?? '没存上')));
-                }}>保存</button>
+                <button className="xm-btn xm-btn-sm" disabled={dirBusy} onClick={() => { void saveDir(); }}>{dirBusy ? '在存…' : '保存'}</button>
               </div>
-              <div className="xm-sub" style={{ marginTop: 4 }}>大模型最多约 15G：建议放在空间充足的分区。只填目录（如 /home/用户）会自动建「DSH-唱歌」文件夹，下次准备装这里。</div>
+              <div className="xm-sub" style={{ marginTop: 4 }}>模型目录最多约 15G（推荐配方约 13GB）：建议放在空间充足的分区。只填目录（如 /home/用户）会自动建「DSH-唱歌」文件夹，下次准备装这里。</div>
               {(s.separatorEngine ?? 'msst') !== 'uvr6' ? (
                 <div className="xm-prep-presets">
                   <div className="xm-preset-pick-h">准备哪条链路 <span>（切换后清单和大小跟着变）</span></div>
-                  <RecipePresetPicker s={s} disabled={s.preparing || prepBusy} onPick={(id) => void pickRecipe(id)} />
+                  <RecipePresetPicker s={s} disabled={s.preparing || prepBusy || recipeBusy} onPick={(id) => void pickRecipe(id)} />
                 </div>
               ) : null}
               <div className="xm-needs">
                 {s.needs.length ? s.needs.map((n, i) => (
-                  <div key={n.kind + (n.id ?? String(i))} className="xm-need"><i />{n.name}{n.bytes ? <em>{gb(n.bytes)}</em> : null}</div>
+                  <div key={n.kind + (n.id ?? String(i))} className="xm-need"><i />{needLabel(n.name)}{n.bytes ? <em>{gb(n.bytes)}</em> : null}</div>
                 )) : <div className="xm-need">该有的都有，可以学歌了</div>}
               </div>
               {!s.ready ? <button className="xm-btn xm-btn-primary xm-big" disabled={s.preparing || prepBusy} onClick={startPrepare}>
@@ -308,22 +365,22 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
           <div className="xm-cfg-eng">
             <div className="xm-panel-h">学歌与引擎方案</div>
             <div className="xm-seg">
-              <button className={(s.separatorEngine ?? 'msst') === 'msst' ? 'is-on' : ''} onClick={() => { if ((s.separatorEngine ?? 'msst') !== 'msst') void post('settings', { separatorEngine: 'msst' }).then((r) => { if (r.ok) load(); else setMsg(r.error ?? '没存上'); }); }}>MSST（默认）</button>
-              <button className={(s.separatorEngine ?? 'msst') === 'uvr6' ? 'is-on' : ''} onClick={() => { if ((s.separatorEngine ?? 'msst') !== 'uvr6') void post('settings', { separatorEngine: 'uvr6' }).then((r) => { if (r.ok) load(); else setMsg(r.error ?? '没存上'); }); }}>UVR6（内置）</button>
+              <button className={(s.separatorEngine ?? 'msst') === 'msst' ? 'is-on' : ''} disabled={!!engBusy || s.preparing} onClick={() => void switchEngine('msst')}>MSST（默认）</button>
+              <button className={(s.separatorEngine ?? 'msst') === 'uvr6' ? 'is-on' : ''} disabled={!!engBusy || s.preparing} onClick={() => void switchEngine('uvr6')}>UVR6（内置）</button>
             </div>
             <div className="xm-sub">{(s.separatorEngine ?? 'msst') === 'msst' ? 'MSST：负责主分离、拆主唱、去混响。' : '主分离、拆主唱、去混响用 UVR6；听词、修音高、换声共用。'}</div>
             {(s.separatorEngine ?? 'msst') === 'msst' ? (<>
               <div className="xm-seg">
                 {s?.recipes.map((r) => (
-                  <button key={r.id} className={r.id === s?.recipe.id ? 'is-on' : ''} onClick={() => { void post('recipe', r.id === 'custom' ? { id: 'custom', custom: r.use } : { id: r.id }).then(load); }} title={r.note}>{r.name}</button>
+                  <button key={r.id} className={r.id === s?.recipe.id ? 'is-on' : ''} disabled={!!recipeBusy || s.preparing || prepBusy} onClick={() => void pickRecipe(r.id, r.id === 'custom' ? r.use : undefined)} title={r.note}>{r.name}</button>
                 ))}
               </div>
               <div className="xm-sub">{s?.recipe.id === 'recommended' ? '推荐路线：质量最好，分离最干净。' : s?.recipe.id === 'fast' ? '快速：学得快一些，伴奏可能略残留。' : s?.recipe.id === 'light' ? '轻量：最省显存，音质降一档。' : '自定义：按你自己选的链路走。'}</div>
               {!s.env.gpu ? (
                 <div className="xm-warn" style={{ marginTop: 8 }}>
-                  没检测到独立显卡（只有核显或没有）。推荐配方最多要下约 15GB，分离和换声都会走 CPU，一首歌要很久。
+                  没检测到独立显卡（只有核显或没有）。推荐配方大约要下 13GB，分离和换声都会走 CPU，一首歌要很久。
                   {s.recipe.id !== 'light' ? (
-                    <button className="xm-btn xm-btn-sm" style={{ marginLeft: 8 }} onClick={() => { void post('recipe', { id: 'light' }).then((r) => { if (r.ok) { setMsg('已换成「轻量」配方，清单会跟着变，重新点一键准备'); void load(); } else setMsg(r.error ?? '没换成'); }); }}>换成轻量配方</button>
+                    <button className="xm-btn xm-btn-sm" style={{ marginLeft: 8 }} disabled={!!recipeBusy || s.preparing || prepBusy} onClick={() => void switchLight()}>换成轻量配方</button>
                   ) : null}
                 </div>
               ) : s.env.gpu.vendor === 'amd' && /6\d{3}/.test(s.env.gpu.name) ? (
@@ -332,8 +389,8 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
                 </div>
               ) : s.env.gpu.memoryMB < 8000 && s.recipe.id !== 'light' ? (
                 <div className="xm-warn is-tip" style={{ marginTop: 8 }}>
-                  显卡是 {s.env.gpu.name}（{Math.round(s.env.gpu.memoryMB / 1024)} GB 显存），推荐配方的六轨分离和换声会吃紧；换成「轻量」更稳（换声 75 秒一段）。
-                  <button className="xm-btn xm-btn-sm" style={{ marginLeft: 8 }} onClick={() => { void post('recipe', { id: 'light' }).then((r) => { if (r.ok) { setMsg('已换成「轻量」配方，清单会跟着变，重新点一键准备'); void load(); } else setMsg(r.error ?? '没换成'); }); }}>换成轻量配方</button>
+                  显卡是 {s.env.gpu.name}（{Math.round(s.env.gpu.memoryMB / 1024)} GB 显存），推荐配方的分离/拆主唱/去混响和换声会吃紧；换成「轻量」更稳（换声 75 秒一段）。
+                  <button className="xm-btn xm-btn-sm" style={{ marginLeft: 8 }} disabled={!!recipeBusy || s.preparing || prepBusy} onClick={() => void switchLight()}>换成轻量配方</button>
                 </div>
               ) : null}
             </>) : (<>
@@ -347,7 +404,7 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
         ) : null}
           </div>
         ) : null}
-        {(panel === 'common' || panel === 'workflow' || panel === 'finetune') ? null : !s ? <div className="xm-sub">正在读设置…</div> : (
+        {(panel === 'common' || panel === 'workflow' || panel === 'finetune') ? null : !s ? (err ? <div className="xm-sub">没读到设置，点上面的「重试」</div> : <div className="xm-sub">正在读设置…</div>) : (
           <div className="xm-set">
             {(!s.ready || s.preparing) ? (
               <section className={'xm-onboard' + (s.preparing ? ' is-busy' : '')} aria-label="准备学歌环境">
@@ -355,8 +412,8 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
                 <div className="xm-onboard-title">{s.preparing ? '正在准备学歌环境…' : prepBusy ? '正在开始准备…' : `还差 ${s.needs.length} 项，点一下就能准备好`}</div>
                 {(s.separatorEngine ?? 'msst') !== 'uvr6' ? (
                   <>
-                    <div className="xm-preset-pick-h">选哪条链路？<span>{s.preparing || prepBusy ? '正在准备中，等这次装完再换' : s.recipe?.id === 'custom' ? '当前是自定义链路；点任一预设会换成预置链路' : '切换后下面的清单和大小会跟着变'}</span></div>
-                    <RecipePresetPicker s={s} disabled={s.preparing || prepBusy} onPick={(id) => void pickRecipe(id)} />
+                    <div className="xm-preset-pick-h">选哪条链路？<span>{s.preparing || prepBusy || recipeBusy ? '正在准备中，等这次装完再换' : s.recipe?.id === 'custom' ? '当前是自定义链路；点任一预设会换成预置链路' : '切换后下面的清单和大小会跟着变'}</span></div>
+                    <RecipePresetPicker s={s} disabled={s.preparing || prepBusy || recipeBusy} onPick={(id) => void pickRecipe(id)} />
                   </>
                 ) : null}
                 {s.preparing ? (
@@ -417,7 +474,7 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
               <div className="xm-set-sub">{s.recipe?.id === 'recommended' || !s.recipe?.id
                 ? (s.separatorEngine === 'uvr6'
                   ? 'UVR6 接管分离、拆主唱、去混响；后面照旧修音高 → 定调 → 换声 → 对歌词。'
-                  : 'Logic 六轨分离 → becruily 拆主唱 → anvuew 去混响 → 修音高 → 定调 → 换声 → 对歌词。')
+                  : 'Kim 人声分离（Mel-RoFormer）→ becruily 拆主唱 → anvuew 去混响 → 修音高（轻修、三裁判 F0、不自动移调）→ 25 步换声 → 节拍/歌词。')
                 : s.recipe?.id === 'fast'
                   ? '快速：deux 双轨直出伴奏（不拆主唱、不去混响）→ 修音高 → 定调 → 换声；不带歌词，最快最省。'
                   : s.recipe?.id === 'light'
@@ -448,7 +505,7 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
                 <div>
                 <div className="xm-setdrawer-t">换声音</div>
                 </div>
-                <button type="button" className="xm-rp-close" aria-label="关闭" title="关闭" onClick={() => setPanel('')}>✕</button>
+                <button type="button" className="xm-rp-close" aria-label="关闭" title="关闭" autoFocus onClick={() => setPanel('')}>✕</button>
               </div>
         <section className="xm-vset">
           {s?.bridgeCkpt ? (() => {
@@ -462,16 +519,17 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
             <div className="xm-vset-chips">
               {s.voices.map((v) => (
                 <span key={v.id} className={'xm-vchip' + (v.id === s.voice ? ' is-on' : '')}>
-                  <button type="button" className="xm-vchip-main" onClick={() => { void post('voice-use', { id: v.id }).then(load); }}>{v.name}{v.id === s.voice ? <em>正在用</em> : null}</button>
+                  <button type="button" className="xm-vchip-main" disabled={!!voiceBusy} onClick={() => void useVoice(v)}>{v.name}{v.id === s.voice ? <em>正在用</em> : null}</button>
                   <button
                     type="button"
                     className="xm-vchip-x"
                     aria-label={'删掉「' + v.name + '」'}
                     title="删掉这个声音（模型文件一起删）"
+                    disabled={!!voiceBusy}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (!confirm('删掉「' + v.name + '」？模型文件（约 1GB）会一起删掉，删了要重新训练或导入。')) return;
-                      void post('voice-remove', { id: v.id }).then(load);
+                      void removeVoice(v);
                     }}
                   >×</button>
                 </span>
@@ -482,7 +540,7 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
           <div className="xm-vset-div" />
           <div className="xm-vset-label">换声音 / 导入新声音<span>选 .pt 或 .pth 文件</span></div>
           <div className="xm-vset-file">
-            <span className="xm-vset-file-ico">{ckptPath.trim() ? '🎵' : '📄'}</span>
+            <span className="xm-vset-file-ico">{ckptPath.trim() ? <IcoMusic /> : <IcoDoc />}</span>
             <div className="xm-vset-file-text">
               {ckptPath.trim()
                 ? (<><b>{ckptPath.split(/[\\/]/).pop()}</b><small title={ckptPath}>{ckptPath.replace(/[\\/][^\\/]*$/, '') || '根目录'}</small></>)
@@ -492,7 +550,7 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
             <button type="button" className="xm-btn xm-btn-sm xm-btn-primary" disabled={!ckptPath.trim()} onClick={() => void useBridgeCkpt()}>确定</button>
           </div>
           {ckptNote ? <div className="xm-set-sub" style={{ marginTop: 6 }}>{ckptNote}</div> : null}
-          {msg ? <div className="xm-set-sub">{msg}</div> : null}
+          {msg ? <div className={msgBad ? 'xm-warn is-bad' : 'xm-sub'} role={msgBad ? 'alert' : 'status'}>{msg}</div> : null}
         </section>
             </div>
           </div>

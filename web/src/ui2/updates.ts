@@ -3,6 +3,9 @@
  *  - 独立桌面软件：/api/version（ModelScope 上最新的安装包 + CHANGELOG.json）
  *  - DSH 插件：没有 /api/version，退回插件自己的 /api/dsh-xiaoman-cover/update（npm）
  */
+// 构建时注入的本插件版本号（DSH 插件 build.mjs 里 define；桌面 vite 构建没有这个常量）
+declare const __SING_VERSION__: string;
+
 export type UpdateInfo = {
   kind: 'app' | 'plugin';
   local: string;
@@ -13,32 +16,41 @@ export type UpdateInfo = {
 
 export async function checkUpdate(force = false): Promise<UpdateInfo | null> {
   const q = force ? '?force=1' : '';
-  // 1) 独立桌面软件
-  try {
-    const r = await fetch('/api/version' + q);
-    if (r.ok && (r.headers.get('content-type') || '').includes('application/json')) {
-      const j = await r.json();
-      if (j && j.ok && typeof j.local === 'string' && j.local) {
-        return {
-          kind: 'app',
-          local: j.local,
-          latest: j.latest ? String(j.latest) : null,
-          update: !!j.update,
-          notes: Array.isArray(j.notes) ? j.notes.map(String) : [],
-        };
+  // 2026-12-23 Batch 47：桌面构建没有注入 __SING_VERSION__（DSH 插件 build.mjs 才有）→ 只走桌面线；
+  // Rust 壳已删 /api/version*（一律 404），绝不能再回退到 npm 插件线（会显示成「DSH 插件 dsh-xiaoman-cover 有新版本」、点更新 404）。
+  const isPluginBuild = typeof __SING_VERSION__ !== 'undefined';
+  if (!isPluginBuild) {
+    try {
+      const r = await fetch('/api/version' + q);
+      if (r.ok && (r.headers.get('content-type') || '').includes('application/json')) {
+        const j = await r.json();
+        if (j && j.ok && typeof j.local === 'string' && j.local) {
+          return {
+            kind: 'app',
+            local: j.local,
+            latest: j.latest ? String(j.latest) : null,
+            update: !!j.update,
+            notes: Array.isArray(j.notes) ? j.notes.map(String) : [],
+          };
+        }
       }
-    }
-  } catch { /* 不是独立软件：继续试插件 */ }
-  // 2) DSH 插件
+    } catch { /* 桌面壳无更新接口：当作没有更新信息 */ }
+    return null;
+  }
+  // DSH 插件线
   try {
     const r = await fetch('/api/dsh-xiaoman-cover/update' + q);
     const j = await r.json();
     if (j && j.ok) {
+      // 2026-12-23：local 兜底——后端读不到版本（bundle-runtime/plugin/package.json 缺）时以前返回空串，
+      // 「latest > ''」会误弹「有新版本」且显示「现在是 v。」；这里退回构建时注入的版本号，并且两个版本号缺一个就不提示更新。
+      const local = String(j.local || '').trim() || (typeof __SING_VERSION__ !== 'undefined' ? String(__SING_VERSION__) : '');
+      const latest = j.latest ? String(j.latest) : null;
       return {
         kind: 'plugin',
-        local: String(j.local || ''),
-        latest: j.latest ? String(j.latest) : null,
-        update: !!j.update,
+        local,
+        latest,
+        update: !!j.update && !!local && !!latest,
         notes: Array.isArray(j.notes) ? j.notes.map(String) : [],
       };
     }

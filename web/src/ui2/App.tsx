@@ -14,6 +14,7 @@ import { NowPlaying } from './NowPlaying';
 import { Dock } from './Dock';
 import { Home } from './Home';
 import { MorePage } from './More';
+import { AccessPage } from './Access';
 import { LearnSheet, type LearnTab } from './Learn';
 import { StudioSheet } from './Studio';
 import { TrainSheet } from './TrainSheet';
@@ -25,27 +26,46 @@ import { checkUpdate, type UpdateInfo } from './updates';
 function Toast() {
   const engine = getEngine();
   const s = useSyncExternalStore(engine.subscribe, engine.getState);
-  if (!s.toast) return null;
-  return <div className="xm-toast">{s.toast.text}</div>;
+  // 2026-12-23：多个提示改成同一容器里纵向堆叠（以前三条 fixed 同坐标互相盖）；错误用可聚焦的关闭按钮，不只在 div 上挂 onClick。
+  const show = !!s.error || !!s.toast || (!!s.loading && !s.error);
+  if (!show) return null;
+  return (
+    <div className="xm-toasts" aria-live="polite">
+      {s.error ? (
+        <div className="xm-toast is-error" role="alert">
+          <span>{s.error}</span>
+          <button type="button" className="xm-toast-x" aria-label="关闭错误提示" title="关闭" onClick={() => engine.clearError()}>✕</button>
+        </div>
+      ) : null}
+      {s.toast ? <div className="xm-toast" role="status">{s.toast.text}</div> : null}
+      {s.loading && !s.error ? <div className="xm-toast" role="status">正在加载…</div> : null}
+    </div>
+  );
 }
 
 /** 第一次安装后的引导：三步、三条链路怎么选、最容易踩的坑。只在第一次出现。 */
 function TourCard({ onClose }: { onClose: (telemetry?: boolean) => void }) {
   return (
-    <div className="xm-tour" role="dialog" aria-modal="true">
+    <div className="xm-tour" role="dialog" aria-modal="true" aria-label="第一次用引导">
       <div className="xm-tour-card">
-        <div className="xm-tour-h">第一次用，先看这几条</div>
-        <p className="xm-tour-lead">按预设走最省事。下面这些默认值就是调好的，先跑通，再折腾参数。</p>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+          <div className="xm-tour-h">第一次用，先看这几条</div>
+          <button type="button" className="xm-x" aria-label="关闭" title="关闭" autoFocus onClick={() => onClose()}>✕</button>
+        </div>
+        <p className="xm-tour-lead">按预设走最省事。<b>下面这些默认值就是调好的，先跑通，再折腾参数。</b></p>
 
         <div className="xm-tour-sec">三步跑起来</div>
         <ol className="xm-tour-list">
-          <li>点底部「更多」→「设置」（学歌配置）：先在「一键准备」卡片上选链路——<b>推荐 / 快速 / 轻量</b>，再点「一键准备」把学歌环境和模型一次装好（跟着清单一次下齐，后台慢慢下就行）。</li>
-          <li>进「学歌」给歌名、B 站链接或本地音频，等它学完；用时看显卡，推荐链路一首通常几分钟到十来分钟。</li>
-          <li>学会了在「歌库」点开就听；要调哪里，播放页右上角有「修音」。</li>
+          <li>点底部 <b>「更多」→「设置」（学歌配置）</b>：先在「一键准备」卡片上选链路——<b>推荐 / 快速 / 轻量</b>，再点 <b>「一键准备」</b> 把学歌环境和模型一次装好（跟着清单一次下齐，后台慢慢下就行）。</li>
+          <li>进 <b>「学歌」</b> 给歌名、B 站链接或本地音频，等它学完；用时看显卡，推荐链路一首通常<b>几分钟到十来分钟</b>。</li>
+          <li>学会了在 <b>「歌库」</b> 点开就听；要调哪里，播放页右上角有 <b>「修音」</b>。</li>
         </ol>
 
         <div className="xm-tour-sec">第一次先按预设跑通</div>
-        <p className="xm-tour-p"><b>推荐</b>：质量最好（Logic 六轨分离 + becruily 拆主唱 + anvuew 去混响 + 听词），有独立显卡优先选它（全新安装约 13 GB）。<b>快速</b>：最快最省（deux 双轨直出伴奏，不拆主唱、不去混响、不带歌词，约 6.5 GB）。<b>轻量</b>：低配友好、省显存（deux 双轨 + frazer 小模型拆主唱 + 去混响，不带歌词，约 7.6 GB）。三条链路在「一键准备」卡片上直接点，切换后下面的清单和大小会跟着变；链路/参数改了只对下一首新学的歌生效，已经学会的歌要重学才变，第一次先别乱动。</p>
+        <p className="xm-tour-p"><b>推荐</b>：质量最好（<b>Kim 人声分离（Mel-RoFormer）+ becruily 拆主唱 + anvuew 去混响 + 听词</b>；<b>默认轻修、不自动移调、25 步换声、不开降噪/去齿音、音高提取用三裁判 F0</b>），有独立显卡优先选它（全新安装约 13 GB）。<b>快速</b>：最快最省（deux 双轨直出伴奏，不拆主唱、不去混响、不带歌词，约 6.5 GB）。<b>轻量</b>：低配友好、省显存（deux 双轨 + frazer 小模型拆主唱 + 去混响，不带歌词，约 7.6 GB）。三条链路在「一键准备」卡片上直接点，切换后下面的清单和大小会跟着变；<b>链路/参数改了只对下一首新学的歌生效，已经学会的歌要重学才变，第一次先别乱动。</b></p>
+
+        <div className="xm-tour-sec">默认音色先知道</div>
+        <p className="xm-tour-p"><b>默认模型是「小满」女声：唱男声的低音会吃力；如果你翻唱多男声的歌，请自己训练一个模型（在「训练」页）。</b></p>
 
         <div className="xm-tour-sec">它都能干什么</div>
         <ul className="xm-tour-list">
@@ -59,8 +79,8 @@ function TourCard({ onClose }: { onClose: (telemetry?: boolean) => void }) {
         <ul className="xm-tour-list">
           <li><b>显存</b>：学歌时把别的 AI（ComfyUI、生图）先关掉，抢不过会变慢或退回原唱。</li>
           <li><b>别中途重启</b>：任务会显示「上次没跑完」，点「重学」重来，歌不会坏。</li>
-          <li><b>数据目录</b>：默认 <code>~/.dsh/dsh-xiaoman-cover</code>（桌面版可以在安装目录的 <code>home.txt</code> 指到别处，比如一个新的空目录）。环境、模型、歌库都在里面；卸载插件/桌面版前想留着就整个备份，换目录不会自动搬数据。</li>
-          <li><b>换声桥</b>会自动拉起；报「桥不可用」就把小满的歌（桌面版）或 DSH（插件版）整个退出再打开，再学一次。</li>
+          <li><b>数据目录</b>：默认 <code>~/.dsh/dsh-xiaoman-cover</code>（可用环境变量 <code>XIAOMAN_HOME</code> 指到别处，比如一个新的空目录）。<b>环境、模型、歌库都在里面</b>；卸载插件/桌面版前想留着就整个备份，换目录不会自动搬数据。</li>
+          <li><b>换声桥</b>会自动拉起；报「桥不可用」就把小满的歌（桌面版）或 DSH（插件版）<b>整个退出再打开</b>，再学一次。</li>
           <li><b>删歌</b>只删歌库副本，不动原文件。</li>
         </ul>
 
@@ -81,7 +101,7 @@ function TourCard({ onClose }: { onClose: (telemetry?: boolean) => void }) {
   );
 }
 
-type Nav = 'home' | 'library' | 'now' | 'learn' | 'models' | 'train' | 'settings' | 'about' | 'edit' | 'more';
+type Nav = 'home' | 'library' | 'now' | 'learn' | 'models' | 'train' | 'settings' | 'about' | 'access' | 'edit' | 'more';
 
 export function App2() {
   const engine = getEngine();
@@ -109,6 +129,21 @@ export function App2() {
   };
 
   useEffect(() => { void engine.refresh(); engine.startJobs(); }, [engine]);
+  // 2026-12-23 Batch 45：消费 engine 的交互请求——「打开修音页」（DSH 工具卡片/外部调用）与「去准备页」（学歌未准备时）。
+  useEffect(() => {
+    if (s.editing) { setEditId(s.editing); setNav('edit'); engine.consumeEditing(); }
+  }, [s.editing, engine]);
+  useEffect(() => {
+    if (s.studioAsk) { setNav('settings'); engine.consumeStudioAsk(); }
+  }, [s.studioAsk, engine]);
+  // 2026-12-22：修音页「保存并重唱」开始（后台重唱任务）→ 自动跳到**首页**，首页出现只读工作流（MiniWorkflow），完成自动消失
+  useEffect(() => {
+    const onOpenHome = () => setNav('home');
+    const onOpenJobs = () => { setLearnTab('jobs'); setNav('learn'); };
+    window.addEventListener('xm:open-home', onOpenHome);
+    window.addEventListener('xm:open-learn-jobs', onOpenJobs);
+    return () => { window.removeEventListener('xm:open-home', onOpenHome); window.removeEventListener('xm:open-learn-jobs', onOpenJobs); };
+  }, []);
 
   // 准备完成检测：点了「一键准备」后开始盯 /studio；看到 preparing=true 再等到它变 false 且 ready → 回主页高亮「学歌」。
   // 不依赖设置页一直开着——点了准备后就算切去别的页面/关掉设置页，这里也照样能等到完成。
@@ -191,13 +226,42 @@ export function App2() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
+      // 2026-12-23 Batch 49：模态对话框打开时——Esc 关闭、Tab 焦点圈在对话框内、空格不再切播放（之前空格会误触播放/暂停）。
+      const modal = document.querySelector('[role="dialog"][aria-modal="true"]') as HTMLElement | null;
+      if (modal) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          const closeBtn = modal.querySelector('.xm-x, [aria-label="关闭"], [data-xm-close]') as HTMLElement | null;
+          if (closeBtn) closeBtn.click(); else (modal.querySelector('.xm-scrim') as HTMLElement | null)?.click();
+          return;
+        }
+        if (e.key === 'Tab') {
+          const f = Array.from(modal.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+            .filter((x) => (x as HTMLElement).offsetParent !== null) as HTMLElement[];
+          if (f.length) {
+            const first = f[0], last = f[f.length - 1];
+            const act = document.activeElement as HTMLElement | null;
+            if (e.shiftKey) { if (!act || act === first || !modal.contains(act)) { e.preventDefault(); last.focus(); } }
+            else if (!act || act === last || !modal.contains(act)) { e.preventDefault(); first.focus(); }
+          }
+          return;
+        }
+        if (e.code === 'Space') return;
+      }
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
       // 按钮/下拉/滑块的空格是控件自己的操作，不能被全局播放快捷键吞掉
       if (e.code === 'Space' && el && el.closest && el.closest('button,a,select,[role="button"],[role="slider"],[role="checkbox"],[role="switch"]')) return;
       if (e.code === 'Space') { e.preventDefault(); engine.toggle(); }
       else if (e.code === 'ArrowRight' && nav === 'now') engine.seek(engine.time + 5);
       else if (e.code === 'ArrowLeft' && nav === 'now') engine.seek(engine.time - 5);
-      else if (e.code === 'Escape' && (nav === 'now' || nav === 'edit')) setNav('home');
+      else if (e.code === 'Escape' && (nav === 'now' || nav === 'edit')) {
+        if (nav === 'edit') {
+          // 修音页有没保存的改动时它自己的关闭按钮会先问一句，别直接跳走丢改动
+          const eb = document.querySelector('.xm-edit [data-xm-close]') as HTMLElement | null;
+          if (eb) { e.preventDefault(); eb.click(); return; }
+        }
+        setNav('home');
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -218,10 +282,10 @@ export function App2() {
       {nav === 'home' ? <Home pref={pref} onTheme={cycle} onGo={(t) => setNav(t)} onEdit={(id) => { setEditId(id); setNav('edit'); }} /> : null}
       {inShell ? (
         <div className="xm-views">
-          <div className="xm-pane xm-pane-lib" aria-hidden={nav !== 'library'}>
-            <Library heroImage={bg} onHome={() => setNav('home')} pref={pref} onTheme={cycle} onOpenNow={() => setNav('now')} onOpenLearn={(t: LearnTab) => { setLearnTab(t); setNav('learn'); }} onOpenTrain={() => setNav('train')} onEdit={(id) => { setEditId(id); setNav('edit'); }} />
+          <div className="xm-pane xm-pane-lib" aria-hidden={nav !== 'library'} ref={(el) => { if (el) (el as HTMLElement & { inert?: boolean }).inert = nav !== 'library'; }} {...(nav !== 'library' ? ({ inert: '' } as any) : {})}>
+            <Library heroImage={bg} onHome={() => setNav('home')} pref={pref} onTheme={cycle} onOpenNow={() => setNav('now')} onOpenLearn={(t: LearnTab) => { setLearnTab(t); setNav('learn'); }} onEdit={(id) => { setEditId(id); setNav('edit'); }} />
           </div>
-          <div className="xm-pane xm-pane-now" aria-hidden={nav !== 'now'}>
+          <div className="xm-pane xm-pane-now" aria-hidden={nav !== 'now'} ref={(el) => { if (el) (el as HTMLElement & { inert?: boolean }).inert = nav !== 'now'; }} {...(nav !== 'now' ? ({ inert: '' } as any) : {})}>
             <NowPlaying onBack={() => setNav('home')} theme={theme} pref={pref} onTheme={cycle} onEdit={(id) => { setEditId(id); setNav('edit'); }} />
           </div>
         </div>
@@ -231,6 +295,7 @@ export function App2() {
       {nav === 'train' ? <div className="xm-page"><TrainSheet embedded onClose={() => setNav('more')} onOpenLearn={() => setNav('learn')} /></div> : null}
         {nav === 'settings' ? <div className="xm-page"><StudioSheet embedded initialPanel={pendingPanel} onClose={() => { setPendingPanel(''); setNav('more'); }} onPrepareStart={() => { setPrepWatch(true); try { localStorage.setItem('dsh-xiaoman-cover.prep-waiting', '1'); } catch { /* ignore */ } }} /></div> : null}
       {nav === 'about' ? <div className="xm-page"><AboutPage onClose={() => setNav('more')} /></div> : null}
+      {nav === 'access' ? <div className="xm-page"><AccessPage onClose={() => setNav('more')} /></div> : null}
       {nav === 'edit' && editId ? <div className="xm-page"><EditSheet id={editId} embedded onClose={() => { setEditId(null); setNav('now'); }} /></div> : null}
       {nav === 'more' ? <div className="xm-page"><MorePage onGo={(t) => setNav(t)} /></div> : null}
       {/* 底部 Dock 只在主页面出现：首页 / 全部歌曲 / 学歌 / 更多 / 正在播放；模型、训练、设置、关于、修音这些子页不显示，免得挡住内容 */}

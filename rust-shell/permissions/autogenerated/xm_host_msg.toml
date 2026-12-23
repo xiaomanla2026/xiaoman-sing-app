@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-xm-host-msg"
+description = "Enables the xm_host_msg command without any pre-configured scope."
+commands.allow = ["xm_host_msg"]
+
+[[permission]]
+identifier = "deny-xm-host-msg"
+description = "Denies the xm_host_msg command without any pre-configured scope."
+commands.deny = ["xm_host_msg"]

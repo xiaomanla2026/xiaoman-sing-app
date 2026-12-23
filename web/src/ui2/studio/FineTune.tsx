@@ -462,7 +462,7 @@ export function FineTune({ s, reload, onNote, onBack }: FineTuneProps & { onBack
                     fallback={pd.key === 'harmonyMix' ? s.harmonyMix : pd.key === 'accompanimentMix' ? s.accompanimentMix : undefined}
                     onCommit={(v) => changeParam(pd, v)} />
                 ))}
-                <div className="xm-ft-hint">默认值是哥哥定版：容差 20 · 强度 0.6 · 最大修正 100 · 保留颤音开。</div>
+                <div className="xm-ft-hint">默认值：容差 10 · 强度 0.2 · 最大修正 30 · 保留颤音开（默认不移调）。</div>
               </>
             ) : null}
 
@@ -481,11 +481,11 @@ export function FineTune({ s, reload, onNote, onBack }: FineTuneProps & { onBack
                 </div>
                 <div className="xm-ft-field">
                   <div className="xm-ft-field-h"><label>音高提取</label></div>
-                  <select className="xm-ft-select" aria-label="音高提取" value={String(pend.pitchEngine ?? s.pitchEngine ?? 'rmvpe')}
+                  <select className="xm-ft-select" aria-label="音高提取" value={String(pend.pitchEngine ?? s.pitchEngine ?? 'judge')}
                     onChange={(e) => setGlobal('pitchEngine', e.target.value)}>
                     {PITCH_ENGINES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
                   </select>
-                  <div className="xm-ft-hint">{PITCH_ENGINES.find((x) => x.id === (pend.pitchEngine ?? s.pitchEngine ?? 'rmvpe'))?.note ?? ''}</div>
+                  <div className="xm-ft-hint">{PITCH_ENGINES.find((x) => x.id === (pend.pitchEngine ?? s.pitchEngine ?? 'judge'))?.note ?? ''}</div>
                 </div>
                 {selDef?.params.map((pd) => (
                   <ParamField key={pd.key} pd={pd}

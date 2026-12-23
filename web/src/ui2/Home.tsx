@@ -2,9 +2,10 @@
  * 极简首页（2026-12-18 效果图）：小满插画背景 + 一句问候 + 两个大按钮 + 最近学会 + Dock。
  * 完整歌库仍是 Library（点「全部 N 首」进）。
  */
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api, type SongSummary } from '../core/api';
 import { getEngine } from '../core/engine';
+import { MiniWorkflow } from './MiniWorkflow';
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -20,12 +21,26 @@ export function Home({ pref, onTheme, onGo, onEdit }: { pref: 'auto' | 'day' | '
   const engine = getEngine();
   const s = useSyncExternalStore(engine.subscribe, engine.getState);
   const [songs, setSongs] = useState<SongSummary[] | null>(null);
+  // 2026-12-22：翻唱（整首重唱）进行中 → 首页显示只读工作流（和「学歌进度」里同一套 MiniWorkflow）；完成/失败自动消失
+  const resingJob = (s.jobs ?? []).find((j) => j.kind === 'resing' && j.state === 'running');
+  // 2026-12-24：学歌（含 QQ 群/私聊点歌递交的任务）进行中/排队中 → 主页文字下方给出来源提示 + 只读工作流；完成/失败自动消失
+  const liveJob = (s.jobs ?? []).find((j) => j.kind !== 'resing' && (j.state === 'running' || j.state === 'queued'));
+  const liveOrigin = liveJob?.origin;
+  const liveTitle = liveJob ? (liveJob.title || liveJob.songId || '') : '';
+  const liveFrom = liveOrigin?.via === 'qq'
+    ? (liveOrigin.groupId
+      ? `QQ 群${liveOrigin.groupName ? `「${liveOrigin.groupName}」` : ` ${liveOrigin.groupId}`} 递交的任务`
+      : 'QQ 私聊递交的任务')
+    : '正在学';
+  const liveStep = liveJob?.state === 'running' && liveJob.label ? ` · ${liveJob.label}…` : '';
   const [err, setErr] = useState(false);
+  const [tries, setTries] = useState(0); // 2026-12-23 Batch 49：歌库/设置读取失败后的重试计数
   // 2026-12-19 新用户引导：环境还没准备好时，首页也给一个显眼入口，别让人摸不着头脑
   const [setupReady, setSetupReady] = useState<boolean | null>(null);
   const [menu, setMenu] = useState<{ s?: SongSummary; x: number; y: number } | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
-  // 点别处关菜单（和歌库右键菜单一致）
+  // 点别处关菜单（和歌库右键菜单一致）；2026-12-23：补 Esc 关闭、方向键移动、打开时焦点移入第一项
   useEffect(() => {
     if (!menu) return;
     const close = (e: MouseEvent) => {
@@ -33,26 +48,33 @@ export function Home({ pref, onTheme, onGo, onEdit }: { pref: 'auto' | 'day' | '
       if (t && t.closest?.('.xm-ctxmenu')) return;
       setMenu(null);
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMenu(null); return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('button:not([disabled])') ?? []);
+        if (!items.length) return;
+        e.preventDefault();
+        const i = items.indexOf(document.activeElement as HTMLElement);
+        items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+      }
+    };
     window.addEventListener('mousedown', close, true);
-    return () => window.removeEventListener('mousedown', close, true);
+    window.addEventListener('keydown', onKey);
+    const timer = window.setTimeout(() => menuRef.current?.querySelector<HTMLElement>('button:not([disabled])')?.focus(), 0);
+    return () => { window.removeEventListener('mousedown', close, true); window.removeEventListener('keydown', onKey); window.clearTimeout(timer); };
   }, [menu]);
 
   useEffect(() => {
     let alive = true;
     api.library()
-      .then((list) => { if (alive) setSongs(list); })
-      .catch(() => { if (alive) { setSongs([]); setErr(true); } });
-    return () => { alive = false; };
-  }, []);
-
-  useEffect(() => {
-    let alive = true;
+      .then((list) => { if (alive) { setSongs(list); setErr(false); } })
+      .catch(() => { if (alive) setErr(true); });
     fetch('/api/dsh-xiaoman-cover/studio')
       .then((r) => r.json())
       .then((r) => { if (alive && r && typeof r.ready === 'boolean') setSetupReady(!!r.ready); })
       .catch(() => {});
     return () => { alive = false; };
-  }, []);
+  }, [tries]);
 
   const recent = (songs ?? []).slice().sort((a, b) => (b.learnedAt || 0) - (a.learnedAt || 0)).slice(0, 5);
   const first = recent[0] || null;
@@ -117,13 +139,32 @@ export function Home({ pref, onTheme, onGo, onEdit }: { pref: 'auto' | 'day' | '
             <svg {...ico} strokeWidth={2}><path d="M12 5v14M5 12h14" /></svg>学首新歌
           </button>
         </div>
-        <p className="xm-home-note">
-          {songs === null ? '正在看看我会唱什么…'
-            : songs.length ? <>已经会唱 <b>{songs.length}</b> 首 · 随时可以学新的</>
-              : err ? '歌库暂时没读出来，点「学首新歌」可以直接去学'
+        <p className="xm-home-note" role={err ? 'alert' : undefined}>
+          {err ? <>歌库暂时没读出来 <button type="button" className="xm-btn xm-btn-sm" onClick={() => { setErr(false); setTries((t) => t + 1); }}>重试</button></>
+            : songs === null ? '正在看看我会唱什么…'
+              : songs.length ? <>已经会唱 <b>{songs.length}</b> 首 · 随时可以学新的</>
                 : '还不会唱呢 · 点「学首新歌」教我第一首'}
         </p>
+        {resingJob && resingJob.nodes && resingJob.nodes.length ? (
+          <div className="xm-home-resing" data-home-resing-flow="1" style={{ margin: '12px auto 0', maxWidth: 720, textAlign: 'left' }}>
+            <div style={{ fontSize: 12, color: 'var(--ink-3)', margin: '0 0 2px 4px' }}>正在翻唱《{resingJob.title || resingJob.songId || ''}》…（只读工作流 · 完成自动消失）</div>
+            <MiniWorkflow nodes={resingJob.nodes} title={resingJob.title} />
+          </div>
+        ) : null}
       </main>
+
+      {liveJob ? (
+        <section className="xm-home-live" data-home-live-flow="1" aria-label={`正在学《${liveTitle}》的只读工作流`}>
+          <div className="xm-home-live-head">
+            <i className="xm-home-live-dot" aria-hidden="true" />
+            <span className="xm-home-live-from">{liveFrom}</span>
+            <span className="xm-home-live-song">{liveOrigin?.via === 'qq' ? `· 要翻唱《${liveTitle}》` : `《${liveTitle}》`}</span>
+            {liveJob.state === 'queued' ? <span className="xm-home-live-state">· 排队中</span> : liveStep ? <span className="xm-home-live-state">{liveStep}</span> : null}
+            <span className="xm-home-live-sub">只读工作流 · {liveJob.state === 'queued' ? '开始后自动更新' : '完成后自动消失'}</span>
+          </div>
+          {liveJob.nodes && liveJob.nodes.length ? <MiniWorkflow nodes={liveJob.nodes} title={liveJob.title} /> : null}
+        </section>
+      ) : null}
 
       {recent.length ? (
         <section className="xm-home-shelf" aria-label="最近学会">
@@ -133,7 +174,8 @@ export function Home({ pref, onTheme, onGo, onEdit }: { pref: 'auto' | 'day' | '
           </div>
           <div className="xm-home-covers">
             {recent.map((sg) => (
-              <button key={sg.id} className="xm-home-cov" data-song-id={sg.id} onClick={() => onPlay(sg.id)} title={`播放 ${sg.title}（右键可修音）`}>
+              <button key={sg.id} className="xm-home-cov" data-song-id={sg.id} onClick={() => onPlay(sg.id)} title={`播放 ${sg.title}（右键或 Shift+F10 可修音）`} aria-haspopup="menu"
+                onKeyDown={(e) => { if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ s: sg, x: r.left + 8, y: r.bottom - 20 }); } }}>
                 <i style={{ backgroundImage: `url(${api.coverUrl(sg.id)})` }} />
                 <span>{sg.title}</span>
               </button>
@@ -142,7 +184,7 @@ export function Home({ pref, onTheme, onGo, onEdit }: { pref: 'auto' | 'day' | '
         </section>
       ) : null}
       {menu ? (
-        <div className="xm-ctxmenu" data-xm-menu="ctx" role="menu"
+        <div className="xm-ctxmenu" data-xm-menu="ctx" role="menu" ref={menuRef} aria-label="首页操作菜单"
           style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 170) }}>
           {menu.s ? (
             <>

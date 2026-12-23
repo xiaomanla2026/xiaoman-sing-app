@@ -18,6 +18,11 @@
           "hear": {
             "type": "boolean",
             "description": "兼容参数：上游模型支持音频时能听到；无论是否填写，返回里都会附上成品音频供 qq_send 发送。"
+          },
+          "choice": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "本地曲库有多首同名歌时用：候选的编号（如「2」）或歌手/文件名关键字（如「张靓颖」）。先问过用户要哪一首、用户选定后再填。"
           }
         },
         "required": [

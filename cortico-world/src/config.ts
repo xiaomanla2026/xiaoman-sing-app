@@ -23,7 +23,39 @@ export function worldLabel(language: Language): string {
   return language === 'zh' ? '小满的歌' : 'Xiaoman Sing';
 }
 
-/** 配置组（交给框架自带的配置视图）。 */
+/**
+ * 2026-12-24：给 Coopanion 0.2.28 的配置面用的配置组（新形状：schema.properties 的键是 cfg 里的点分路径）。
+ * world.ts 的 webUi().config 返回它 → 页面出现「配置」页签，面板里 ctx.setConfig('world:xiaoman-sing', {...}) 也能写回 config.json。
+ */
+export function worldConfigGroup(language: Language): ConfigGroup {
+  const zh = !language || String(language).toLowerCase().startsWith('zh');
+  const key = (name: string) => `worlds.${XIAOMAN_ID}.${name}`;
+  return {
+    id: `world:${XIAOMAN_ID}`,
+    owner: `world:${XIAOMAN_ID}`,
+    schema: {
+      type: 'object',
+      title: zh ? '小满的歌' : 'Xiaoman Sing',
+      description: zh ? '小满的歌软件地址、学一首最多等多久' : 'Xiaoman Sing app address and max wait time',
+      properties: {
+        [key('serverUrl')]: {
+          type: 'string',
+          title: zh ? '小满的歌软件地址' : 'App URL',
+          description: zh ? '默认 http://127.0.0.1:17890（软件装好打开就是）' : 'Default http://127.0.0.1:17890',
+        },
+        [key('maxWaitMinutes')]: {
+          type: 'number',
+          title: zh ? '学一首最多等多久（分钟）' : 'Max wait (minutes)',
+          description: zh ? '默认 15 分钟；超时先回一句「还在学」' : 'Default 15',
+          minimum: 1,
+          maximum: 60,
+        },
+      },
+    },
+  };
+}
+
+/** 配置组（旧形状，保留不动；目前 world.ts 用的是上面的 worldConfigGroup）。 */
 export function configGroups(language: Language): ConfigGroup[] {
   const zh = language === 'zh';
   return [

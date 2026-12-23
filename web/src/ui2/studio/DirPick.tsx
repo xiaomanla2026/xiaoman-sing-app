@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { IcoTrash, IcoBroom, IcoFolder, IcoVolume, IcoMusic, IcoDoc, IcoDisc, IcoCheck } from '../icons';
 import { BASE } from './shared';
 
 export function DirPick({ start, title, hint, multi, fileMode, ext, onPick, onClose }: { start: string; title: string; hint?: string; multi?: boolean; fileMode?: boolean; ext?: string; onPick: (p: string) => void; onClose: () => void }) {
@@ -6,9 +7,11 @@ export function DirPick({ start, title, hint, multi, fileMode, ext, onPick, onCl
   // 多选：从歌曲拆的时候一次勾几首歌（files 是这个目录里的音频文件）；fileMode：选单个文件（比如声音模型 .pt），点一下文件就选中
   const [sel, setSel] = useState<string[]>([]);
   const [err, setErr] = useState('');
-  const go = (p: string) => fetch(BASE + '/browse?path=' + encodeURIComponent(p) + (ext ? '&ext=' + encodeURIComponent(ext) : '')).then((r) => r.json()).then((r) => {
+  // 2026-12-23 Batch 49：首次读目录/切换目录时显示「正在读…」，不再首帧显示「这里没有子文件夹」。
+  const [loading, setLoading] = useState(true);
+  const go = (p: string) => { setLoading(true); return fetch(BASE + '/browse?path=' + encodeURIComponent(p) + (ext ? '&ext=' + encodeURIComponent(ext) : '')).then((r) => r.json()).then((r) => {
     if (r.ok) { setList({ dir: r.dir ?? '', parent: r.parent ?? '', dirs: r.dirs ?? [], places: r.places, files: r.files ?? [] }); setErr(''); } else setErr(r.error ?? '读不了这个目录');
-  }).catch(() => setErr('连不上插件接口'));
+  }).catch(() => setErr('连不上插件接口')).finally(() => setLoading(false)); };
   useEffect(() => { void go(start || '@drives'); }, []);
   const shortName = (p: string) => String(p ?? '').split(/[\\/]/).filter(Boolean).pop() || String(p ?? '');
   const atPlaces = !list.dir && (list.places?.length ?? 0) > 0;
@@ -25,11 +28,11 @@ export function DirPick({ start, title, hint, multi, fileMode, ext, onPick, onCl
         </div>
         {hint ? <div className="xm-sub" style={{ marginTop: 2 }}>{hint}</div> : null}
         {err ? <div className="xm-warn is-bad">{err}</div> : null}
-        {atPlaces ? (
+        {loading ? <div className="xm-sub">正在读…</div> : atPlaces ? (
           <div className="xm-place-grid">
             {(list.places ?? []).map((p) => (
               <button key={p.path} className="xm-place-card" onClick={() => void go(p.path)}>
-                <span className="xm-place-ico">{p.name === '音乐' ? '🎵' : '💽'}</span>
+                <span className="xm-place-ico">{p.name === '音乐' ? <IcoMusic /> : <IcoDisc />}</span>
                 <span className="xm-place-name">{p.name}</span>
                 <span className="xm-place-sub">{p.audios > 0 ? `${p.audios} 首音频` : p.dirs > 0 ? `${p.dirs} 个文件夹` : '空'}</span>
               </button>
@@ -44,7 +47,7 @@ export function DirPick({ start, title, hint, multi, fileMode, ext, onPick, onCl
             <div className="xm-pick-grid">
               {list.dirs.map((d) => (
                 <button key={d} className="xm-pick-card" onClick={() => void go(d)}>
-                  <span>📁</span>
+                  <span><IcoFolder /></span>
                   <span className="xm-pick-card-name">{shortName(d)}</span>
                 </button>
               ))}
@@ -56,14 +59,14 @@ export function DirPick({ start, title, hint, multi, fileMode, ext, onPick, onCl
                   return (
                     <button key={f.path} className={'xm-pick-item' + (on ? ' is-on' : '')} title={f.path}
                       onClick={() => { if (fileMode) { onPick(f.path); onClose(); return; } setSel((v) => (on ? v.filter((x) => x !== f.path) : [...v, f.path])); }}>
-                      <span className="xm-pick-ico">{fileMode ? '🎵' : on ? '☑' : '☐'}</span>
+                      <span className="xm-pick-ico">{fileMode ? <IcoMusic /> : <IcoCheck on={on} />}</span>
                       <span>{f.name}</span>
                     </button>
                   );
                 })}
               </div>
             ) : null}
-            {!list.dirs.length && !showFiles ? <div className="xm-sub">{multi || fileMode ? '这里没有可用文件' : '这里没有子文件夹'}</div> : null}
+            {!loading && !list.dirs.length && !showFiles ? <div className="xm-sub">{multi || fileMode ? '这里没有可用文件' : '这里没有子文件夹'}</div> : null}
           </>
         )}
         <div className="xm-pick-foot">

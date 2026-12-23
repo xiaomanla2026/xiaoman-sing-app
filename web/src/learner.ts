@@ -23,6 +23,12 @@ export type JobNodeState = 'waiting' | 'running' | 'done' | 'cached' | 'skipped'
 export interface JobNode { id: string; state: JobNodeState; sec?: number; reason?: string; }
 
 export interface Job {
+  /** 2026-12-24：任务来源（QQ 群/私聊点歌时由点歌插件写入 job.origin）；普通学歌没有。桌面主页据此提示「哪个群递交的、要翻唱哪首歌」 */
+  origin?: { via?: string; groupId?: string; groupName?: string; userId?: string; nick?: string };
+  /** 2026-12-22：任务类型；缺省=学歌，'resing'=修音页的整首重唱（后台任务） */
+  kind?: string;
+  /** resing 任务（kind='resing'）：真正对应的歌曲 id（任务 id 是 resing::<歌曲id>） */
+  songId?: string;
   id: string;
   bvid: string;
   page: number;
@@ -40,6 +46,8 @@ export interface Job {
   /** 0..1 */
   progress: number;
   reason?: string;
+  /** 2026-12-23 Batch 52：多人/双人合唱提示（拆主唱没分干净）→ 任务卡显示完整建议 */
+  warning?: string;
   /** play it right away once learned */
   autoplay: boolean;
   /** which DSH session asked for it: when done (or failed), tell her in that session */
@@ -114,6 +122,13 @@ const STEPS: Array<{ step: string; label: string; weight: number }> = [
   { step: 'lyrics', label: '对歌词（成品已出来）', weight: 4 },
 ];
 const TOTAL = STEPS.reduce((s, x) => s + x.weight, 0);
+
+/** 取歌这一步按来源显示：本地文件 / YouTube / B 站（默认）。 */
+export function fetchStepLabel(job?: { file?: string; ytId?: string }): string {
+  if (job?.file) return '读取本地音源';
+  if (job?.ytId) return '去 YouTube 取这首歌';
+  return STEPS[0].label;
+}
 const LEARN_TIMEOUT_MS = 25 * 60_000;
 
 /** 2026-12-03: PolarFormer+PoPE once grew to 44 GB and froze Windows; never let a learn child do that again. Cap at 60% of physical RAM, clamped to 6-24 GB. */
@@ -154,14 +169,14 @@ function killTree(child: ChildProcess): void {
 const KEEP_FINISHED = 30;
 
 /** one line of prepare.py → overall progress and the next step's name; unknown lines return null */
-export function stepProgress(line: { step?: string; state?: string }): { progress: number; label: string } | null {
+export function stepProgress(line: { step?: string; state?: string }, job?: { file?: string; ytId?: string }): { progress: number; label: string } | null {
   const at = STEPS.findIndex((s) => s.step === line.step);
   if (at < 0 || !line.state) return null;
   const passed = STEPS.slice(0, at).reduce((sum, s) => sum + s.weight, 0);
   const finished = line.state === 'done' || line.state === 'cached' || line.state === 'skipped' || line.state === 'report';
   return {
     progress: (passed + (finished ? STEPS[at].weight : STEPS[at].weight * 0.15)) / TOTAL,
-    label: finished ? STEPS[at + 1]?.label ?? '收尾' : STEPS[at].label,
+    label: finished ? STEPS[at + 1]?.label ?? '收尾' : (at === 0 ? fetchStepLabel(job) : STEPS[at].label),
   };
 }
 
@@ -275,7 +290,7 @@ export class Learner {
     const job = this.jobs.find((j) => j.state === 'queued');
     if (!job) return;
     this.busy = true;
-    this.patch(job, { state: 'running', startedAt: Date.now(), label: STEPS[0].label, progress: 0, reason: undefined });
+    this.patch(job, { state: 'running', startedAt: Date.now(), label: fetchStepLabel(job), progress: 0, reason: undefined });
     try {
       await this.work(job);
       this.patch(job, { state: 'done', progress: 1, label: '学会了', endedAt: Date.now() });
@@ -431,7 +446,7 @@ export class Learner {
           try {
             const line = JSON.parse(raw) as { step?: string; state?: string; reason?: string };
             if (line.state === 'failed') reason = line.reason ?? '';
-            const p = stepProgress(line);
+            const p = stepProgress(line, job);
             if (p) this.patch(job, p);
             // once the result (mix) is out, lyrics no longer matter: give out the "learned" perception first; lyrics only fill in the word PV
             if (line.step === 'mix' && line.state === 'done') this.patch(job, { label: '成品出来了，正在补歌词', progress: 0.99 });

@@ -27,8 +27,31 @@ export interface EditData {
 
 const BASE = '/api/dsh-xiaoman-cover';
 
+/** 2026-12-24 接入审核：页面用「桌面界面」这个接入的凭据（/access/ui 只给同源页面）；旧版后端没有这个接口时不带头，照旧工作 */
+let uiCred: { clientId: string; token: string } | null = null;
+let uiCredAt = 0;
+async function credHeaders(force = false): Promise<Record<string, string>> {
+  if (force || !uiCred || Date.now() - uiCredAt > 60_000) {
+    uiCredAt = Date.now();
+    try {
+      const r = await fetch(`${BASE}/access/ui`, { credentials: 'same-origin' });
+      const j = await r.json();
+      if (j && j.ok && j.token) uiCred = { clientId: String(j.clientId || 'desktop'), token: String(j.token) };
+    } catch { /* 旧后端/离线：不带 */ }
+  }
+  return uiCred ? { 'x-xiaoman-client': uiCred.clientId, 'x-xiaoman-token': uiCred.token } : {};
+}
+
+export interface AccessClient { id: string; name: string; via: string; status: 'approved' | 'pending' | 'blocked'; note?: string; createdAt?: number; approvedAt?: number; lastSeenAt?: number }
+export interface AccessRecord {
+  ts: number; outcome: 'allowed' | 'denied'; reason?: string; clientId?: string; name?: string; via?: string;
+  title?: string; source?: string; origin?: Record<string, string> | null; jobId?: string;
+  state?: string; label?: string; progress?: number; songTitle?: string; action?: string;
+}
+
 async function post<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${BASE}/${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const auth = await credHeaders();
+  const res = await fetch(`${BASE}/${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', ...auth }, body: JSON.stringify(body) });
   const out = await res.json();
   if (!out.ok) throw new Error(out.error ?? `HTTP ${res.status}`);
   return out as T;
@@ -61,9 +84,10 @@ export const api = {
   editSpecUrl: (id: string, layer: string) => `${BASE}/edit-spec?id=${encodeURIComponent(id)}&layer=${layer}`,
   editAudioUrl: (id: string, name: Stem | 'accomp' | 'phrase', key: number) => `${BASE}/edit-audio?id=${encodeURIComponent(id)}&name=${name}&key=${key}`,
   editPhrase: (id: string, start: number, end: number, f0: string, key: number, ops?: import('../editor').EditOp[]) => post<{ start: number; end: number; renderSec: number }>('edit-phrase', { id, start, end, f0, key, ...(ops ? { ops } : {}) }),
-  editSave: (id: string, f0: string, key: number, ops: import('../editor').EditOp[]) => post<{ sec: number; editedAt: number }>('edit-save', { id, f0, key, ops }),
+  // 2026-12-22：edit-save 改为后台任务，立刻返回 { ok:true, started:true, jobId }；完成/失败在 /jobs 里看（kind="resing"）
+  editSave: (id: string, f0: string, key: number, ops: import('../editor').EditOp[]) => post<{ ok?: boolean; started?: boolean; jobId?: string; title?: string; sec?: number; editedAt?: number }>('edit-save', { id, f0, key, ops }),
   editAuto: (id: string, params?: Record<string, unknown>) => post<{ ok: boolean; plan: string; report: any }>('edit-auto', { id, ...(params ? { params } : {}) }),
-  jobs: (after = 0) => get<{ jobs: Job[]; missing: string | null; commands: Array<{ id: number; type: 'play' | 'edited' | 'pause' | 'resume' | 'stop' | 'next' | 'prev' | 'seek' | 'volume'; songId?: string; value?: number }> }>(`jobs?after=${after}`),
+  jobs: (after = 0, opts?: { claim?: boolean; origin?: string }) => get<{ jobs: Job[]; missing: string | null; boot?: number; commands: Array<{ id: number; type: 'play' | 'edited' | 'pause' | 'resume' | 'stop' | 'next' | 'prev' | 'seek' | 'volume'; songId?: string; value?: number; origin?: string }> }>(`jobs?after=${after}${opts?.claim ? '&claim=1' : ''}${opts?.origin ? '&origin=' + encodeURIComponent(opts.origin) : ''}`),
   cancel: (id: string) => post<{ ok: boolean }>('cancel', { id }),
   removeJob: (id: string) => post<{ ok: boolean }>('job-remove', { id }),
   /** M4-2：单节点重跑（对已学完且保留分步缓存的歌） */
@@ -71,6 +95,8 @@ export const api = {
   /** 2026-12-20：学歌分步缓存（work/）占用 + 一键清理 */
   cacheStats: () => get<{ bytes: number; count: number; limitBytes: number; keep: number; songs: Array<{ id: string; bytes: number }> }>('cache'),
   cacheClear: () => post<{ freedBytes: number; removed: string[]; bytes: number; count: number }>('cache-clear', {}),
+  /** 2026-12-22：整理旧歌中间产物（最新 1 首保留完整；旧歌只留成品/歌词/封面/伴奏/干声） */
+  cacheTidy: () => post<{ ok: boolean; freedBytes: number; removedWork: string[]; slimmed: Array<{ id: string; freedBytes: number; removed: string[] }>; bytes: number; count: number }>('cache-tidy', {}),
   openSongDir: (id: string) => post<{ ok: boolean; dir?: string }>('open-song-dir', { id }),
   songDelete: (id: string) => post<{ ok: boolean }>('song-delete', { id }),
   songSlim: (id: string) => post<{ ok: boolean; removed?: number }>('song-slim', { id }),
@@ -82,4 +108,8 @@ export const api = {
   browse: (path?: string) => get<BrowseList>(`browse?path=${encodeURIComponent(path ?? '')}`),
   imgUrl: (u: string) => `${BASE}/img?u=${encodeURIComponent(u)}`,
   assetUrl: (name: string) => `${BASE}/asset?name=${encodeURIComponent(name)}`,
+  /** 2026-12-24：接入审核与调用记录 */
+  access: () => get<{ clients: AccessClient[] }>('access').then((r) => r.clients),
+  accessLog: () => get<{ records: AccessRecord[] }>('access/log').then((r) => r.records),
+  accessSet: (id: string, status: 'approved' | 'blocked') => post<{ ok: boolean }>('access/set', { id, status }),
 };

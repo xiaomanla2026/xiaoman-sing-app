@@ -66,6 +66,12 @@ class Engine {
   private seenDone = new Set<string>();
   private jobsLoaded = false;
   private lastCommand = -1;
+  /** 2026-12-23 Batch 34：后端进程启动标识（服务重启后命令 id 从 1 重新开始，游标必须重置） */
+  private svcBoot: number | null = null;
+  /** 后续命令（stop/pause/next…）到来时作废还没落地的异步 play */
+  private cmdSeq = 0;
+  /** 正在执行来自 /jobs 的远端命令：此时不把 stop 再广播回后端，避免自己发给自己/循环 */
+  private remoteCmd = false;
   private toastTimer = 0;
   /** Fetch the whole song as a blob before playing: streaming audio often ignores seeks, a blob can always scrub */
   private blobUrl: string | null = null;
@@ -124,27 +130,53 @@ class Engine {
     this.pollBusy = true;
     clearTimeout(this.jobTimer);
     try {
-      const { jobs, missing, commands } = await api.jobs(Math.max(0, this.lastCommand));
-      // she said "play this one" in the chat: only record the id on the first poll, do not act on older ones
-      const skip = this.lastCommand < 0;
+      // 2026-12-23 Batch 45（P1-1）：首轮（lastCommand<0）不发 claim —— 否则这一轮按设计跳过执行，却已在服务端把待播命令标成已领，别人再也拿不到（刷新/新开页面时点歌没声音）。
+      let skip = this.lastCommand < 0;
+      let after = Math.max(0, this.lastCommand);
+      type JobsResp = Awaited<ReturnType<typeof api.jobs>>;
+      let resp: JobsResp = await api.jobs(after, { claim: !skip, origin: this.tabId });
+      if (this.svcBoot !== null && resp.boot !== undefined && resp.boot !== this.svcBoot) {
+        // 服务换了进程：命令 id 从 1 重新开始。清空已见完成事件（不弹旧 toast），重新按 after=0 拉新进程的命令；
+        // 这些命令是重启后新发的，正常执行（不再走「首轮只记录」的丢弃逻辑）。
+        this.seenDone.clear();
+        this.jobsLoaded = false;
+        this.svcBoot = resp.boot;
+        if (after > 0) resp = await api.jobs(0, { claim: true, origin: this.tabId });
+        this.lastCommand = 0;
+        skip = false;
+      } else if (resp.boot !== undefined) {
+        this.svcBoot = resp.boot;
+      }
+      if (this.lastCommand < 0) this.lastCommand = 0;
+      const { jobs, missing, commands } = resp;
       for (const c of commands) {
         if (!skip) this.runCommand(c);
         this.lastCommand = Math.max(this.lastCommand, c.id);
       }
-      if (this.lastCommand < 0) this.lastCommand = 0;
       // 2026-12-20：按 id+endedAt 判完成事件（重跑/重学沿用歌曲 id，只按 id 会漏掉第二次完成 → 不刷新/不提示/不自动播放）
-      const fresh = jobs.filter((j) => j.state === 'done' && !this.seenDone.has(jobDoneKey(j)));
+      const doneKey = (j: Job) => jobDoneKey(j);
+      const isFresh = (j: Job) => !this.seenDone.has(doneKey(j));
+      // 2026-12-23 Batch 45：重唱（kind=resing）与单节点重跑（j.rerun）不是「学了一首新歌」——分开提示，不自动播放、不当作学会。
+      const fresh = jobs.filter((j) => j.state === 'done' && j.kind !== 'resing' && !(j as { rerun?: unknown }).rerun && isFresh(j));
+      const resingDone = jobs.filter((j) => j.state === 'done' && j.kind === 'resing' && isFresh(j));
+      const rerunDone = jobs.filter((j) => j.state === 'done' && j.kind !== 'resing' && !!(j as { rerun?: unknown }).rerun && isFresh(j));
       // 只提示「刚刚」失败的：jobs.json 里躺着的历史失败记录不该每次打开页面又弹一遍
       const now = Date.now();
-      const failed = jobs.filter((j) => j.state === 'failed' && !this.seenDone.has(jobDoneKey(j))
-        && now - Number((j as { endedAt?: number }).endedAt ?? 0) < 10 * 60_000);
-      for (const j of [...fresh, ...failed]) this.seenDone.add(jobDoneKey(j));
+      const recent = (j: Job) => now - Number((j as { endedAt?: number }).endedAt ?? 0) < 10 * 60_000;
+      const failed = jobs.filter((j) => j.state === 'failed' && j.kind !== 'resing' && !(j as { rerun?: unknown }).rerun && recent(j) && isFresh(j));
+      const resingFailed = jobs.filter((j) => j.state === 'failed' && j.kind === 'resing' && recent(j) && isFresh(j));
+      const rerunFailed = jobs.filter((j) => j.state === 'failed' && j.kind !== 'resing' && !!(j as { rerun?: unknown }).rerun && recent(j) && isFresh(j));
+      for (const j of [...fresh, ...resingDone, ...rerunDone, ...failed, ...resingFailed, ...rerunFailed]) this.seenDone.add(doneKey(j));
       this.set({ jobs, learnMissing: missing });
       // the first fetch is old history; do not show a toast
       if (this.jobsLoaded) {
         for (const j of failed) this.notify(`《${j.title}》没学成：${j.reason ?? ''}`);
+        for (const j of resingFailed) this.notify(`《${j.title}》重唱没成：${j.reason ?? ''}`);
+        for (const j of rerunFailed) this.notify(`《${j.title}》重跑没成：${j.reason ?? ''}`);
+        for (const j of resingDone) this.notify(`《${j.title}》重唱好了`);
+        for (const j of rerunDone) this.notify(`《${j.title}》重跑完成`);
+        if (fresh.length || resingDone.length || rerunDone.length) await this.refresh();
         if (fresh.length) {
-          await this.refresh();
           const last = fresh[fresh.length - 1];
           if (last.autoplay) this.playLearned(last.id, last.title);
           else this.notify(`学会了《${last.title}》`, last.id);
@@ -156,7 +188,8 @@ class Engine {
     }
     const active = this.state.jobs.some((j) => j.state === 'running' || j.state === 'queued');
     clearTimeout(this.jobTimer);
-    this.jobTimer = window.setTimeout(this.pollJobs, active ? 1500 : 8000);
+    // 正在出声时也保持 1.5s 轮询：另一个窗口/页面（桌面版 ↔ DSH 页面不同源，BroadcastChannel 传不过去）点的停止才能很快传过来
+    this.jobTimer = window.setTimeout(this.pollJobs, active || !this.audio.paused ? 1500 : 8000);
     if (this.pollSoon) { this.pollSoon = false; clearTimeout(this.jobTimer); this.jobTimer = 0; void this.pollJobs(); }
   };
 
@@ -206,9 +239,19 @@ class Engine {
     this.set({ studioAsk: Date.now() });
   }
 
+  /** 清除播放/歌库错误提示（用户点掉错误横幅） */
+  clearError(): void {
+    if (this.state.error) this.set({ error: null });
+  }
+
   /** This "open learn settings" request has been handled: without clearing it the panel would pop up again on the next plugin remount */
   consumeStudioAsk(): void {
     if (this.state.studioAsk) this.set({ studioAsk: 0 });
+  }
+
+  /** 2026-12-23 Batch 45：修音页「打开修音」请求已被 App 消费（清掉 editing，避免反复触发/循环）。 */
+  consumeEditing(): void {
+    if (this.state.editing) this.set({ editing: null });
   }
 
   openEditor(id: string | null): void {
@@ -337,6 +380,9 @@ class Engine {
       return;
     }
     try {
+      // Linux 桌面壳（WebKitGTK）：MediaElementSource 在 WebKitGTK+GStreamer 上播放会卡顿，跳过分析器让 <audio> 直出（律动取 0）
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+      if (/AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg\//.test(ua)) return;
       this.ctx = new AudioContext();
       const src = this.ctx.createMediaElementSource(this.audio);
       this.analyser = this.ctx.createAnalyser();
@@ -351,8 +397,20 @@ class Engine {
     }
   }
 
+  /** 广播「停」给另一个窗口/页面（桌面版窗口与 DSH 页面不同源，BroadcastChannel 通不过去）；带 origin=自己，后端不会把这条命令再发回给自己 */
+  private announceStop(): void {
+    try {
+      void fetch('/api/dsh-xiaoman-cover/player', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'stop', origin: this.tabId }),
+      }).catch(() => {});
+    } catch { /* ignore */ }
+  }
+
   /** Start playing from a song; if queue is omitted use the whole library in its current order */
   async playSong(id: string, queue?: string[]): Promise<void> {
+    // 本地点了某首/自动放学会换歌：通知别的窗口/页面先停，避免桌面版与 DSH 页面同时在放
+    this.announceStop();
     // already playing this exact song (e.g. the library mini bar was tapped while it plays): do not restart it
     if (!queue && this.state.current?.id === id && !this.audio.paused) return;
     const order = queue ?? this.state.songs.map((s) => s.id);
@@ -362,6 +420,8 @@ class Engine {
   }
 
   private async load(id: string, autoplay: boolean): Promise<void> {
+    // 2026-12-23 Batch 45：本地点上一首/下一首、继续、自动续播等所有会起播的入口统一先广播 stop，另一个窗口/页面（不同源）也停下来，不再双声。
+    if (autoplay && !this.remoteCmd) this.announceStop();
     const seq = ++this.loadSeq;
     this.wire();
     // 先把这首歌挂上（歌库里有就用它的信息兜底），别让播放条等 song.json 拉回来才更新
@@ -372,17 +432,24 @@ class Engine {
       this.set({ loading: true, error: null });
     }
     const url = api.audioUrl(id);
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(String(res.status));
-      const blob = await res.blob();
-      if (seq !== this.loadSeq) return;
-      if (this.blobUrl) URL.revokeObjectURL(this.blobUrl);
-      this.blobUrl = URL.createObjectURL(blob);
-      this.audio.src = this.blobUrl;
-    } catch {
-      if (seq !== this.loadSeq) return;
+    // Linux 桌面壳（WebKitGTK）：blob 播放会走 WebKit 的拉流环形缓冲（urisourcebin ring-buffer），播放中每 ~64KB / 2.8 秒会混进一段垃圾字节，mpegaudioparse 报 invalid header 后重同步 → 听感一句卡一下。改走直连 HTTP 流（本地服务端支持 Range，seek 照常）；Chromium/WebView2 仍用整首 blob
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+    const directStream = /AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg/.test(ua);
+    if (directStream) {
       this.audio.src = url;
+    } else {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(String(res.status));
+        const blob = await res.blob();
+        if (seq !== this.loadSeq) return;
+        if (this.blobUrl) URL.revokeObjectURL(this.blobUrl);
+        this.blobUrl = URL.createObjectURL(blob);
+        this.audio.src = this.blobUrl;
+      } catch {
+        if (seq !== this.loadSeq) return;
+        this.audio.src = url;
+      }
     }
     if (autoplay) this.audio.play().catch(() => {
       // 刷新后没有用户手势时 Chromium 会拒绝自动播放；静默吞掉会让人以为「学完不放」，给个能点的提示
@@ -413,43 +480,68 @@ class Engine {
       return;
     }
     this.wire();
-    if (this.audio.paused) void this.audio.play().catch(() => {});
+    if (this.audio.paused) { if (!this.remoteCmd) this.announceStop(); void this.audio.play().catch(() => {}); }
     else this.pause();
   }
 
   /** Things like "pause" or "next song" she says: playback commands coming from the chat */
-  private runCommand(c: { type: 'play' | 'edited' | 'pause' | 'resume' | 'stop' | 'next' | 'prev' | 'seek' | 'volume'; songId?: string; value?: number }): void {
-    switch (c.type) {
-      case 'play': if (c.songId) void this.refresh().then(() => this.playSong(c.songId!)); break;
-      case 'edited': if (c.songId) { this.reloadSong(c.songId); this.set({ edited: { songId: c.songId, at: Date.now() } }); } break;
-      case 'pause': this.pause(); break;
-      case 'resume': this.resume(); break;
-      case 'stop': this.stop(); break;
-      case 'next': this.step(1); break;
-      case 'prev': this.step(-1); break;
-      case 'seek': this.seek(c.value ?? 0); break;
-      case 'volume': this.setVolume(c.value ?? 0.6); break;
+  private runCommand(c: { type: 'play' | 'edited' | 'pause' | 'resume' | 'stop' | 'next' | 'prev' | 'seek' | 'volume'; songId?: string; value?: number; origin?: string }): void {
+    if (c.type === 'play') {
+      // 异步 refresh→playSong：若这条命令处理完又来了 stop/pause（同一批或紧接着），作废这次还没落地的 play（以前 stop 先停、play 后到 → 停了又响）
+      const gen = ++this.cmdSeq;
+      if (c.songId) void this.refresh().then(() => { if (gen === this.cmdSeq) void this.playSong(c.songId!); });
+      return;
+    }
+    if (c.type !== 'edited') this.cmdSeq++;
+    // 2026-12-23 Batch 45：play/next/prev/resume 是「领取制」起播命令（只发给一个实例）；执行前广播 stop，把另一个源的播放器停下。
+    if (c.type === 'next' || c.type === 'prev' || c.type === 'resume') this.announceStop();
+    this.remoteCmd = true;
+    try {
+      switch (c.type) {
+        case 'edited': if (c.songId) { this.reloadSong(c.songId); this.set({ edited: { songId: c.songId, at: Date.now() } }); } break;
+        case 'pause': this.pause(); break;
+        case 'resume': this.resume(); break;
+        case 'stop': this.stop(); break;
+        case 'next': this.step(1); break;
+        case 'prev': this.step(-1); break;
+        case 'seek': this.seek(c.value ?? 0); break;
+        case 'volume': this.setVolume(c.value ?? 0.6); break;
+      }
+    } finally {
+      this.remoteCmd = false;
     }
   }
 
-  pause(): void { if (!this.audio.paused) this.audio.pause(); this.claim('stop'); }
+  pause(): void {
+    this.cmdSeq++;
+    if (!this.audio.paused) this.audio.pause();
+    this.claim('stop');
+    if (!this.remoteCmd) this.announceStop();
+  }
 
   resume(): void {
-    if (!this.state.current) { this.toggle(); return; }
+    // 2026-12-23 Batch 45：没有在放的歌就什么都不做（之前会 toggle() 播歌库第一首；收到广播的多个实例还会同时出声）。
+    if (!this.state.current) return;
     this.wire();
-    if (this.audio.paused) void this.audio.play().catch(() => {});
+    if (this.audio.paused) { if (!this.remoteCmd) this.announceStop(); void this.audio.play().catch(() => {}); }
   }
 
   stop(): void {
+    this.cmdSeq++;
+    this.loadSeq++; // 作废还在缓冲中的 load（否则 stop 之后它加载完又 play 起来）
     this.audio.pause();
     this.seek(0);
     this.claim('stop');
+    if (!this.remoteCmd) this.announceStop();
   }
 
   /** 关闭播放条：停掉声音并清掉当前曲（歌库和队列不动；底部 Dock 随后收成小导航） */
   closeBar(): void {
+    this.cmdSeq++;
+    this.loadSeq++;
     this.audio.pause();
     this.claim('stop');
+    if (!this.remoteCmd) this.announceStop();
     this.set({ current: null, playing: false, loading: false, duration: 0, error: null });
   }
 
@@ -508,6 +600,7 @@ class Engine {
   private onEnded(): void {
     const { repeat, index, queue } = this.state;
     if (repeat === 'one') {
+      if (!this.remoteCmd) this.announceStop();
       this.seek(0);
       void this.audio.play().catch(() => {});
       return;

@@ -32,7 +32,7 @@ window-profile/
 *.edgeprof
 
 # 嵌套 git 仓库（astrbot-plugin 有自己的仓库）
-astrbot-plugin/
+astrbot-plugin
 
 # 调试/测试产物
 .cdp-*.mjs

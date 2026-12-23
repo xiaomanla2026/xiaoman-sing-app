@@ -1,0 +1,11 @@
+/target
+# 2026-12-24 并入 xiaoman-sing-app 仓库时补：构建/运行产物不进 git
+_removed-*/
+dist-linux/
+ui/
+bundle-runtime/
+*.log
+*.bak
+*.bak-*
+m3/
+m0/results/

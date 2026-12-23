@@ -127,8 +127,8 @@ export function Advanced({ s, reload, tab: tabProp }: { s: StudioState; reload: 
   const chain = effectiveSteps(wfUse).map((x) => x.id);
   const mixNow = effectiveSteps(wfUse).find((x) => x.id === 'mix');
   const mixP = (mixNow?.params ?? {}) as Record<string, unknown>;
-  const savedMixH = typeof mixP.harmonyMix === 'number' ? mixP.harmonyMix : (s.harmonyMix ?? 0.6);
-  const savedMixA = typeof mixP.accompanimentMix === 'number' ? mixP.accompanimentMix : (s.accompanimentMix ?? 0.9);
+  const savedMixH = typeof mixP.harmonyMix === 'number' ? mixP.harmonyMix : (s.harmonyMix ?? 0.4);
+  const savedMixA = typeof mixP.accompanimentMix === 'number' ? mixP.accompanimentMix : (s.accompanimentMix ?? 0.8);
   const currentSteps = (): WfStep[] => effectiveSteps(localRef.current as WfUse);
   const fillModels = (patch: Record<string, unknown>, ids: string[]) => {
     for (const id of ['karaoke', 'dereverb']) {
@@ -209,13 +209,13 @@ export function Advanced({ s, reload, tab: tabProp }: { s: StudioState; reload: 
   };
   const uvrField = (id: string) => id === 'separate' ? 'uvr6Model' : id === 'karaoke' ? 'uvr6KaraokeModel' : 'uvr6DereverbModel';
   const uvrCurrent = (id: string) => id === 'separate' ? (s.uvr6Model || 'MB-Roformer-Kim')
-    : id === 'karaoke' ? (s.uvr6KaraokeModel || 'UVR-MDX-NET Karaoke') : (s.uvr6DereverbModel || 'UVR-DeEcho-DeReverb');
+    : id === 'karaoke' ? (s.uvr6KaraokeModel || 'mel_band_roformer_karaoke_becruily.ckpt') : (s.uvr6DereverbModel || 'dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt');
   const stepText = (id: string, val: unknown): string => {
     if (id === 'pitch') return val ? '开' : '关';
     if (s.separatorEngine === 'uvr6') {
-      if (id === 'separate') return (s.uvr6EnsembleModels?.length ?? 0) >= 2 ? 'UVR6 · 合奏（' + s.uvr6EnsembleModels!.length + ' 个模型）' : 'UVR6 · ' + (s.uvr6Model || 'Kim Vocal 2');
-      if (id === 'karaoke' && val) return 'UVR6 · ' + (s.uvr6KaraokeModel || 'UVR-MDX-NET Karaoke');
-      if (id === 'dereverb' && val) return 'UVR6 · ' + (s.uvr6DereverbModel || 'UVR-DeEcho-DeReverb');
+      if (id === 'separate') return (s.uvr6EnsembleModels?.length ?? 0) >= 2 ? 'UVR6 · 合奏（' + s.uvr6EnsembleModels!.length + ' 个模型）' : 'UVR6 · ' + (s.uvr6Model || 'MB-Roformer-Kim');
+      if (id === 'karaoke' && val) return 'UVR6 · ' + (s.uvr6KaraokeModel || 'mel_band_roformer_karaoke_becruily.ckpt');
+      if (id === 'dereverb' && val) return 'UVR6 · ' + (s.uvr6DereverbModel || 'dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt');
     }
     if (id === 'convert') {
       const st = (localUse as { svc?: { step?: number } }).svc?.step;
@@ -311,7 +311,7 @@ export function Advanced({ s, reload, tab: tabProp }: { s: StudioState; reload: 
                       </select>
                     ) : opt ? (
                       <button className="xm-mini-btn" onClick={() => applyStep(id, false)}>去掉这一步</button>
-                    ) : <span className="xm-link-fixed">{s.separatorEngine === 'uvr6' && id === 'separate' ? ('UVR6 · ' + (s.uvr6Model || 'Kim Vocal 2')) : s.separatorEngine === 'uvr6' && id === 'karaoke' ? ('UVR6 · ' + (s.uvr6KaraokeModel || 'UVR-MDX-NET Karaoke')) : s.separatorEngine === 'uvr6' && id === 'dereverb' ? ('UVR6 · ' + (s.uvr6DereverbModel || 'UVR-DeEcho-DeReverb')) : id === 'convert' ? (
+                    ) : <span className="xm-link-fixed">{s.separatorEngine === 'uvr6' && id === 'separate' ? ('UVR6 · ' + (s.uvr6Model || 'MB-Roformer-Kim')) : s.separatorEngine === 'uvr6' && id === 'karaoke' ? ('UVR6 · ' + (s.uvr6KaraokeModel || 'mel_band_roformer_karaoke_becruily.ckpt')) : s.separatorEngine === 'uvr6' && id === 'dereverb' ? ('UVR6 · ' + (s.uvr6DereverbModel || 'dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt')) : id === 'convert' ? (
                       <span className="xm-key">SVC 桥 ·
                         <select value={String(convStepShown)} onChange={(e) => setConvStep(e.target.value)}>
                           <option value="">跟随配方（推荐 50 / 快速 25）</option>
@@ -346,25 +346,25 @@ export function Advanced({ s, reload, tab: tabProp }: { s: StudioState; reload: 
 
           <div className="xm-panel-h xm-train-head" style={{ marginTop: 16 }}>
             <span>音高提取</span>
-            <span className="xm-sub" style={{ margin: 0 }}>{PITCH_ENGINES.find((x) => x.id === (s.pitchEngine ?? 'rmvpe'))?.label ?? 'RMVPE（稳，默认）'}</span>
+            <span className="xm-sub" style={{ margin: 0 }}>{PITCH_ENGINES.find((x) => x.id === (s.pitchEngine ?? 'judge'))?.label ?? 'RMVPE（稳，默认）'}</span>
           </div>
-          <div className="xm-sub">换声时用什么听音高。默认 RMVPE 最稳；其他是实验项，可能偶有瑕疵。</div>
+          <div className="xm-sub">换声时用什么听音高。默认三裁判 F0（RMVPE + FCPE 先判，差超过 300 音分时 SwiftF0 / Pitchy-Sing / PESTO 多数投票）；RMVPE 稳定，可手动选。</div>
           <div className="xm-row" style={{ marginTop: 8 }}>
-            <select className="xm-input" aria-label="音高提取器" value={s.pitchEngine ?? 'rmvpe'} onChange={(e) => {
+            <select className="xm-input" aria-label="音高提取器" value={s.pitchEngine ?? 'judge'} onChange={(e) => {
               const v = e.target.value;
               void post('settings', { pitchEngine: v }).then((r) => { if (r.ok) reload(); else setNote(r.error ?? '没存上'); });
             }}>
               {PITCH_ENGINES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
             </select>
           </div>
-          <div className="xm-sub">{PITCH_ENGINES.find((x) => x.id === (s.pitchEngine ?? 'rmvpe'))?.note}</div>
+          <div className="xm-sub">{PITCH_ENGINES.find((x) => x.id === (s.pitchEngine ?? 'judge'))?.note}</div>
           <div className="xm-sub">改完，下一首新学的歌生效。</div>
 
           <div className="xm-panel-h xm-train-head" style={{ marginTop: 16 }}>
             <span>混音比例</span>
             <span className="xm-sub" style={{ margin: 0 }}>伴唱 {Math.round((mixH ?? savedMixH) * 100)}% · 伴奏 {Math.round((mixA ?? savedMixA) * 100)}%</span>
           </div>
-          <div className="xm-sub">伴唱 = 原曲和声（不换声），0 为不要；人声 1、伴奏 0.9 时人声略突出。</div>
+          <div className="xm-sub">伴唱 = 原曲和声（不换声），0 为不要；人声 1、伴奏 0.8 时伴奏稍收、人声更突出（默认 0.8，滑块可调）。</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
             <span style={{ width: 40, fontSize: 12 }}>伴唱</span>
             <input type="range" aria-label="伴唱比例" min={0} max={1} step={0.05} style={{ flex: 1 }} value={mixH ?? savedMixH}

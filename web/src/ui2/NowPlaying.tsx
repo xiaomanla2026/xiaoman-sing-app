@@ -3,6 +3,7 @@
  * 进度从 engine.time 读（每 250ms 取一次，不订阅高频事件）。
  */
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { IcoTrash, IcoBroom, IcoFolder, IcoVolume, IcoMusic, IcoDoc, IcoDisc, IcoCheck } from './icons';
 import { getEngine } from '../core/engine';
 import { api } from '../core/api';
 import { fmtTime, type Theme, type ThemePref } from './theme';
@@ -27,10 +28,13 @@ export function NowPlaying({ onBack, theme, pref, onTheme, onEdit }: { onBack: (
   const [bg, setBg] = useState<string | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
 
+  // 2026-12-23 Batch 48：只在播放时 250ms 刷新进度；暂停/停止时停表（之前无条件 4Hz 重渲染）。
   useEffect(() => {
+    setT(engine.time);
+    if (!s.playing) return;
     const id = window.setInterval(() => setT(engine.time), 250);
     return () => window.clearInterval(id);
-  }, [engine]);
+  }, [engine, s.playing, s.current?.id]);
 
   useEffect(() => {
     setBg(api.assetUrl(theme === 'night' ? 'bg-night.webp' : 'bg-day.webp') + '&v=20261203d');
@@ -92,11 +96,17 @@ export function NowPlaying({ onBack, theme, pref, onTheme, onEdit }: { onBack: (
           <span>{cur ? (cur.artist || '本地') : '点一首歌开始'}</span>
         </div>
       </div>
+      {/* 2026-12-23 Batch 52：多人/双人合唱/叠唱太多提示（读 song.json 的 multiSingerWarning，持久显示） */}
+      {cur?.multiSingerWarning?.detected ? (
+        <div className="xm-multi-warn xm-warn is-tip" role="status" aria-live="polite">
+          {cur.multiSingerWarning.message || '检测到这首歌可能是多人/双人合唱或副歌叠唱较多（拆主唱没分干净），换声后可能发糊。建议换一首独唱歌曲；或去「模型」页下载其他的拆主唱模型自己试。'}
+        </div>
+      ) : null}
 
       <div className="xm-lyrics">
         <div className="xm-lyrics-in">
           {shown.length === 0 ? (
-            <div className="xm-line" style={{ opacity: cur ? 0.5 : 0.8 }}>{cur ? '这首没有歌词' : '从歌库选一首吧'}</div>
+            <div className="xm-line" style={{ opacity: cur ? 0.5 : 0.8 }}>{s.loading && cur ? '正在加载…' : cur ? '这首没有歌词' : '从歌库选一首吧'}</div>
           ) : (
             shown.map((l, i) => {
               const realIdx = idx >= 0 ? Math.max(0, idx - 3) + i : i; // 和上面 slice 的起点一致
@@ -141,7 +151,7 @@ export function NowPlaying({ onBack, theme, pref, onTheme, onEdit }: { onBack: (
         </div>
         <span className="xm-ctl-time">{fmtTime(dur)}</span>
         <span className="xm-ctl-vol">
-          <button className="xm-ctl-btn" onClick={() => engine.setVolume(s.volume > 0 ? 0 : 0.7)} title="静音 / 取消静音" aria-label={s.volume > 0 ? "静音" : "取消静音"}>{s.volume > 0 ? "🔊" : "🔇"}</button>
+          <button className="xm-ctl-btn" onClick={() => engine.setVolume(s.volume > 0 ? 0 : 0.7)} title="静音 / 取消静音" aria-label={s.volume > 0 ? "静音" : "取消静音"}><IcoVolume on={s.volume > 0} /></button>
           <input className="xm-vol" type="range" min="0" max="1" step="0.02" value={s.volume} onChange={(e) => engine.setVolume(Number(e.target.value))} aria-label="音量" />
         </span>
         <button className="xm-ctl-btn" onClick={() => engine.stop()} title="停止" aria-label="停止">■</button>
