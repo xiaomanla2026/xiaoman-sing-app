@@ -11,6 +11,14 @@
 - **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app
 - **GitHub Releases**：https://github.com/xiaomanla2026/xiaoman-sing-app/releases
 
+### 从旧版（0.4.3 及更早）升级到 0.4.4
+
+- **先卸载旧版「小满的歌」，再装 0.4.4 安装包**：0.4.4 换成了 Tauri Rust 壳 + NSIS 安装器（装到 `%LOCALAPPDATA%\XiaomanSing`），和 0.4.3 的旧壳安装器不是一套，不能原地覆盖。
+- **不要点旧版里的「立即更新」**：旧版的自动更新助手只认旧安装器，装不了 0.4.4 新包。旧版仍能「检查更新」看到 0.4.4，但请按这里手动升级。
+- 歌库、模型、设置都在 `%USERPROFILE%\.dsh\dsh-xiaoman-cover`，卸载旧版不会动它们；装好新版直接接着用。
+- 同时用 DSH 插件的话：主插件 `dsh-xiaoman-cover` 在 DSH 插件页更新到 0.4.4；QQ 点歌 `dsh-xiaoman-cover-qq`、AstrBot 点歌插件、Coopanion 扩展都更新到 0.4.5。
+- 更新后第一次用：打开软件 **更多 → 接入记录**，把 QQ 点歌、AstrBot、Coopanion、DSH 插件逐个点「允许」（本机桌面界面默认允许）。不点的话，插件来的点歌会被拦下并记录。
+
 ## 下载（Linux 版）
 
 - **0.4.4（Rust 壳，Ubuntu 24.04 实测）**：`XiaomanSing_0.4.4_amd64.AppImage`（绿色包，加执行权限后直接运行）与 `XiaomanSing_0.4.4_amd64.deb`（`sudo apt install ./XiaomanSing_0.4.4_amd64.deb`，装完在应用菜单找「小满的歌 / XiaomanSing」）。不需要 Node.js、不需要浏览器壳；同一套界面与后端，含接入审核与接入记录。
