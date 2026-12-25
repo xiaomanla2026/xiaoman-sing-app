@@ -6,12 +6,12 @@
  * 参数/开关/全局项改动先进草稿，点「保存」一次性 POST /recipe + /settings。
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BASE, post, cleanName, gb, PITCH_ENGINES, type StudioState } from './shared';
+import { BASE, post, cleanName, gb, PITCH_ENGINES, isCaution, optStyle, type StudioState } from './shared';
 import { CacheCard } from './CacheCard';
 import {
   effectiveSteps, canToggle, setStepParam, clearStepParam, resetNodeParams,
   effectiveParamValue, isParamOverridden, formatParamValue, diffSteps,
-  GROUP_LABEL, type WfStep, type WfUse,
+  orderSteps, GROUP_LABEL, type WfStep, type WfUse,
 } from './workflowModel';
 import type { StepSchema, StepParamDef, StepParamValue } from '../../stepSchema';
 
@@ -178,12 +178,61 @@ export function FineTune({ s, reload, onNote, onBack }: FineTuneProps & { onBack
     void post('telemetry', { enabled, asked: true }).then((r) => setTelemetry(r.telemetry)).catch(() => {});
   };
 
-  // s 变化时若没有草稿，选中项保持在链里
+  // s 变化时若没有草稿，选中项保持在链里（允许选中未启用的步骤看检查器——它能解释怎么开启）
   useEffect(() => {
-    if (selectedId !== '__global' && !steps.some((x) => x.id === selectedId)) setSelectedId(steps[0]?.id ?? 'load');
-  }, [steps, selectedId]);
+    if (selectedId !== '__global' && !schemas.some((x) => x.id === selectedId)) setSelectedId(steps[0]?.id ?? 'load');
+  }, [steps, schemas, selectedId]);
 
   const settingsMix = { harmonyMix: s.harmonyMix, accompanimentMix: s.accompanimentMix };
+  // 2026-12-25：拆男女声不是普通步骤开关——它是全局三态 duetMode（自动/开/关）+ 换声对象 duetTarget（女声/男声/两边都换）。
+  // 学歌配置里「拆男女声」行与检查器里的选项都直接改这两个全局项，保存时随 settings 落盘；Rust build_config 再按它重排执行链。
+  const duetModeNow = String(pend.duetMode ?? s.duetMode ?? 'auto') as 'auto' | 'on' | 'off';
+  const duetTargetNow = String(pend.duetTarget ?? s.duetTarget ?? 'female') as 'female' | 'male' | 'both';
+  // 2026-12-25：对唱双音色——两轨各自可指定音色（空=跟随当前换声音色），选项来自 s.voices
+  const duetVoiceFemaleNow = String(pend.duetVoiceFemale ?? s.duetVoiceFemale ?? '');
+  const duetVoiceMaleNow = String(pend.duetVoiceMale ?? s.duetVoiceMale ?? '');
+  // 2026-12-25：对唱模型没装时检查器里直接给「立即下载」按钮（POST /model，跟模型页同一个接口），下载中显示进度。
+  const duetModel = (s.models ?? []).find((m) => m.id === 'duet-mf-aufr33');
+  const duetModelInstalled = !!duetModel?.installed;
+  const duetDownloading = !!duetModel?.downloading;
+  const duetDlPct = duetModel?.downloading
+    ? Math.max(0, Math.min(100, Math.round((duetModel.downloading.done / Math.max(1, duetModel.downloading.total)) * 100)))
+    : 0;
+  const [duetDlBusy, setDuetDlBusy] = useState(false);
+  const [duetDlErr, setDuetDlErr] = useState('');
+  // 下载中：Studio 空闲轮询 8 秒太慢，这里 1.5 秒刷一次状态（下好或失败就停）
+  useEffect(() => {
+    if (!duetDlBusy && !duetDownloading) return;
+    const t = window.setInterval(() => reload(), 1500);
+    return () => window.clearInterval(t);
+  }, [duetDlBusy, duetDownloading]);
+  const downloadDuetModel = async () => {
+    if (duetDlBusy) return;
+    setDuetDlBusy(true);
+    setDuetDlErr('');
+    try {
+      const r = await post('model', { id: 'duet-mf-aufr33' });
+      if (!r || r.ok === false) { setDuetDlErr('没开始下载：' + String((r && r.error) || '稍后再试')); return; }
+      reload();
+    } catch (e) {
+      setDuetDlErr(String((e as Error)?.message ?? e));
+    } finally {
+      window.setTimeout(() => setDuetDlBusy(false), 2000);
+    }
+  };
+  // 展示用链：duetMode 不是「关」时把拆男女声算作已启用（执行端按 duetMode 把它插在拆主唱的位置）；关时不显示它。
+  // 2026-12-25：第二声部换声（duet2）也不是普通开关——只有「换声谁 = 两个声部一起换」时才启用（执行端 build_config 同样按 duetTarget 在 convert 后插 duet2），
+  // 其余情况（女声/男声/拆男女声关）不进启用链，只留在列表尾部当说明项。
+  const stepsView = useMemo(() => {
+    const has = steps.some((x) => x.id === 'duet');
+    let out = duetModeNow !== 'off' ? (has ? steps : orderSteps([...steps, { id: 'duet' }])) : steps.filter((x) => x.id !== 'duet' && x.id !== 'duet2');
+    if (duetModeNow !== 'off' && duetTargetNow === 'both') {
+      if (!out.some((x) => x.id === 'duet2')) out = orderSteps([...out, { id: 'duet2' }]);
+    } else {
+      out = out.filter((x) => x.id !== 'duet2');
+    }
+    return out;
+  }, [steps, duetModeNow, duetTargetNow]);
   const workingUse = { ...(s.recipe.use as WfUse), ...pend, ...(draftSteps ? { steps: draftSteps } : {}) } as WfUse;
   const changes = useMemo(
     () => diffSteps(savedSteps, steps, schemas, workingUse, settingsMix),
@@ -191,6 +240,14 @@ export function FineTune({ s, reload, onNote, onBack }: FineTuneProps & { onBack
   );
   const globalChanges: string[] = [];
   for (const [k, v] of Object.entries(pend)) {
+    if (k === 'duetMode') { globalChanges.push(`拆男女声 → ${v === 'off' ? '关' : v === 'on' ? '开' : '自动'}`); continue; }
+    if (k === 'duetTarget') { globalChanges.push(`换声谁 → ${v === 'male' ? '男声' : v === 'both' ? '两个声部一起换' : '女声'}`); continue; }
+    if (k === 'duetVoiceFemale' || k === 'duetVoiceMale') {
+      const id = String(v || '');
+      const vo = s.voices.find((x) => x.id === id);
+      globalChanges.push(`${k === 'duetVoiceFemale' ? '女声轨音色' : '男声轨音色'} → ${vo ? vo.name : (id || '跟随当前换声音色')}`);
+      continue;
+    }
     const labelMap: Record<string, string> = {
       voice: '我的声音', pitchEngine: '音高提取', separatorEngine: '分离引擎', lyricsEngine: '歌词听词',
       uvr6Model: 'UVR6 主模型', uvr6KaraokeModel: 'UVR6 拆主唱', uvr6DereverbModel: 'UVR6 去混响',
@@ -204,6 +261,17 @@ export function FineTune({ s, reload, onNote, onBack }: FineTuneProps & { onBack
   const show = (m: string) => { setNote(m); onNote?.(m); };
 
   const toggleStep = (id: string, on: boolean) => {
+    if (id === 'duet') {
+      // 对唱：开 = 自动（默认，装了模型才拆、不是对唱自动回退拆主唱）；关 = 不走拆男女声
+      setGlobal('duetMode', on ? 'auto' : 'off');
+      return;
+    }
+    if (id === 'duet2') {
+      // 第二声部换声跟着「换声谁」走：开 = 两个声部一起换（拆男女声若关着就一起打开成自动）；关 = 回到女声（默认）
+      if (on) setPend((p) => ({ ...p, duetTarget: 'both', ...(duetModeNow === 'off' ? { duetMode: 'auto' } : {}) }));
+      else setGlobal('duetTarget', 'female');
+      return;
+    }
     const r = canToggle(steps, schemas, id, on);
     if (!r.ok) { setErr(r.reason ?? '改不了'); return; }
     setErr('');
@@ -310,7 +378,7 @@ export function FineTune({ s, reload, onNote, onBack }: FineTuneProps & { onBack
     finally { setSaving(false); }
   };
 
-  const sel = steps.find((x) => x.id === selectedId);
+  const sel = stepsView.find((x) => x.id === selectedId);
   const selDef = byId.get(selectedId);
   const selEnabled = !!sel;
   const mixSettings = settingsMix;
@@ -318,8 +386,8 @@ export function FineTune({ s, reload, onNote, onBack }: FineTuneProps & { onBack
   // 键盘 ↑/↓ 切换步骤（输入框/下拉框里不抢键）
   const rowIdsRef = useRef<string[]>([]);
   {
-    const onIds = new Set(steps.map((x) => x.id));
-    rowIdsRef.current = [...steps.map((x) => x.id), ...schemas.filter((x) => !onIds.has(x.id)).map((x) => x.id)];
+    const onIds = new Set(stepsView.map((x) => x.id));
+    rowIdsRef.current = [...stepsView.map((x) => x.id), ...schemas.filter((x) => !onIds.has(x.id)).map((x) => x.id)];
   }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -353,7 +421,7 @@ export function FineTune({ s, reload, onNote, onBack }: FineTuneProps & { onBack
         <section className="xm-ft-left">
           <div className="xm-ft-ph">
             <span>链路步骤</span>
-            <small>{steps.length} 步 · {steps.filter((x) => byId.get(x.id)?.optional).length} 可选</small>
+            <small>{stepsView.length} 步 · {stepsView.filter((x) => byId.get(x.id)?.optional).length} 可选</small>
             <em>{dirty ? `${totalChanges} 项待保存` : '已就绪 · 下一首生效'}</em>
           </div>
           <div className="xm-ft-presets" role="group" aria-label="配方预设">
@@ -367,9 +435,9 @@ export function FineTune({ s, reload, onNote, onBack }: FineTuneProps & { onBack
           <div className="xm-ft-tip">点一行看参数；右侧开关只改这一步，保存后对下一首新学的歌生效。</div>
           <div className="xm-ft-steps">
             {(() => {
-              const onIds = new Set(steps.map((x) => x.id));
+              const onIds = new Set(stepsView.map((x) => x.id));
               const offSteps: WfStep[] = schemas.filter((x) => !onIds.has(x.id)).map((x) => ({ id: x.id }));
-              const rows = [...steps.map((st) => ({ st, enabled: true })), ...offSteps.map((st) => ({ st, enabled: false }))];
+              const rows = [...stepsView.map((st) => ({ st, enabled: true })), ...offSteps.map((st) => ({ st, enabled: false }))];
               return rows.map(({ st, enabled }, i) => {
               const def = byId.get(st.id);
               const nm = def?.name ?? st.id;
@@ -448,8 +516,101 @@ export function FineTune({ s, reload, onNote, onBack }: FineTuneProps & { onBack
             <div className="xm-ft-insp-h"><h3>{selDef?.name ?? selectedId}</h3><span className="xm-ft-tag">{selDef?.group ?? 'step'}</span></div>
             <div className="xm-ft-insp-sub">{selDef?.desc ? selDef.desc + '。' : '这一步没有额外说明。'}改动只影响下一首新学的歌，不会重算已有成品。</div>
 
-            {!selEnabled ? (
+            {!selEnabled && selectedId !== 'duet2' ? (
               <div className="xm-ft-off">这一步目前没启用。要开启它，先确认它的前置步骤都在链路里。</div>
+            ) : null}
+
+            {/* 对唱拆男女声：模式 + 换声谁（全局 settings：duetMode / duetTarget） */}
+            {selectedId === 'duet' ? (
+              <>
+                <div className="xm-ft-group">对唱设置</div>
+                <div className="xm-ft-field">
+                  <div className="xm-ft-field-h"><label>拆男女声</label><span className="xm-ft-val">{duetModeNow === 'off' ? '关' : duetModeNow === 'on' ? '开（强制）' : '自动（默认）'}</span></div>
+                  <div className="xm-ft-seg" role="group" aria-label="对唱拆男女声模式">
+                    {([['auto', '自动（默认）'], ['on', '开'], ['off', '关']] as const).map(([v, lab]) => (
+                      <button key={v} type="button" className={duetModeNow === v ? 'is-on' : ''} aria-pressed={duetModeNow === v}
+                        onClick={() => setGlobal('duetMode', v)}>{lab}</button>
+                    ))}
+                  </div>
+                  <div className="xm-ft-hint">自动：先按男女声拆开，两轨都有连续唱段才启用；不是对唱就回退原来的拆主唱链路。开：一律按对唱拆。关：不走拆男女声。</div>
+                </div>
+                <div className="xm-ft-field">
+                  <div className="xm-ft-field-h"><label>换声谁（对唱启用时）</label><span className="xm-ft-val">{duetTargetNow === 'female' ? '女声（默认）' : duetTargetNow === 'male' ? '男声' : '两个声部一起换'}</span></div>
+                  <div className="xm-ft-seg" role="group" aria-label="对唱换声谁">
+                    {([['female', '女声（默认）'], ['male', '男声'], ['both', '两个声部一起换']] as const).map(([v, lab]) => (
+                      <button key={v} type="button" className={duetTargetNow === v ? 'is-on' : ''} aria-pressed={duetTargetNow === v}
+                        onClick={() => setGlobal('duetTarget', v)}>{lab}</button>
+                    ))}
+                  </div>
+                  <div className="xm-ft-hint">女声：女声轨换成所选的音色（默认跟随当前换声音色），男声保留原唱。男声：男声轨换成所选的音色，女声保留原唱。两个声部一起换：女、男两轨各按自己的音色换（没分别选音色时都是当前换声音色；多走一步「第二声部换声」）。</div>
+                  <div className="xm-ft-field" style={{ marginTop: 10 }}>
+                    <div className="xm-ft-field-h"><label>女声轨音色</label><span className="xm-ft-val">{(() => { const v = s.voices.find((x) => x.id === duetVoiceFemaleNow) || s.voices.find((x) => x.id === s.voice); return v ? v.name : "跟随当前换声音色"; })()}</span></div>
+                    <select className="xm-adj-select" aria-label="对唱女声轨音色" value={duetVoiceFemaleNow} onChange={(e) => setGlobal("duetVoiceFemale", e.target.value)}>
+                      <option value="">跟随当前换声音色</option>
+                      {s.voices.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                    </select>
+                    <div className="xm-ft-hint">只换女声 / 两边都换时，女声轨用这个音色；留空 = 跟着「我的声音」当前用的音色。</div>
+                  </div>
+                  <div className="xm-ft-field" style={{ marginTop: 10 }}>
+                    <div className="xm-ft-field-h"><label>男声轨音色</label><span className="xm-ft-val">{(() => { const v = s.voices.find((x) => x.id === duetVoiceMaleNow) || s.voices.find((x) => x.id === s.voice); return v ? v.name : "跟随当前换声音色"; })()}</span></div>
+                    <select className="xm-adj-select" aria-label="对唱男声轨音色" value={duetVoiceMaleNow} onChange={(e) => setGlobal("duetVoiceMale", e.target.value)}>
+                      <option value="">跟随当前换声音色</option>
+                      {s.voices.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                    </select>
+                    <div className="xm-ft-hint">换男声 / 两边都换时，男声轨用这个音色；留空 = 跟着当前换声音色。男声音色在「我的声音」里导入或训练好后可选。</div>
+                  </div>
+                  <div className="xm-ft-hint" style={{ marginTop: 4 }}>
+                    音色分配：女声轨 → {(() => { const v = s.voices.find((x) => x.id === duetVoiceFemaleNow) || s.voices.find((x) => x.id === s.voice); return v ? v.name : '当前换声音色'; })()}；男声轨 → {(() => { const v = s.voices.find((x) => x.id === duetVoiceMaleNow) || s.voices.find((x) => x.id === s.voice); return v ? v.name : '当前换声音色'; })()}。（按上面选好的音色换；改动点右上角「保存」后对下一首新学的歌生效）
+                  </div>
+                </div>
+                {!duetModelInstalled ? (
+                  <div className="xm-ft-off">
+                    <div>还缺「男/女声分离（aufr33，527MB）」模型。没装模型时，自动/关照旧走拆主唱链路；「开」在学歌时会提示先下载模型。</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
+                      {duetDownloading ? (
+                        <span className="xm-mc-dl" role="status" aria-label={'男/女声分离模型下载进度 ' + duetDlPct + '%'}>
+                          <span>正在下载 {duetDlPct}%（{gb(duetModel?.downloading?.done ?? 0)} / {gb(duetModel?.downloading?.total ?? 0)}）</span>
+                          <span className="xm-mc-bar" style={{ width: 120, height: 6 }}><i style={{ width: duetDlPct + '%' }} /></span>
+                        </span>
+                      ) : (
+                        <button type="button" className="xm-btn xm-btn-sm" disabled={duetDlBusy} onClick={() => void downloadDuetModel()}>
+                          {duetDlBusy ? '正在开始…' : '立即下载（527MB）'}
+                        </button>
+                      )}
+                      {duetDlErr ? <span role="alert" style={{ color: '#ff8f8f' }}>{duetDlErr}</span> : null}
+                      {!duetDownloading && duetModel?.error ? <span role="alert" style={{ color: '#ff8f8f' }}>上次没下成：{duetModel.error}</span> : null}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="xm-ft-hint" style={{ marginBottom: 12 }}>男/女声分离模型已装好。</div>
+                )}
+              </>
+            ) : null}
+
+            {/* 第二声部换声（duet2）：不是单独开关，跟着「拆男女声 → 换声谁」走 */}
+            {selectedId === 'duet2' ? (
+              <>
+                <div className="xm-ft-group">这一步是做什么的</div>
+                <div className="xm-ft-hint" style={{ marginBottom: 10 }}>
+                  只有当「拆男女声 → 换声谁」选了<b>「两个声部一起换」</b>时才会用到它：男、女两条人声轨都换成小满——第一轨按正常流程「去混响 → 修音 → 换声」，另一轨再走一遍「去混响 → 修音 → 换声」（就是这一步），最后一起混音。
+                </div>
+                <div className="xm-ft-hint" style={{ marginBottom: 10 }}>
+                  只换女声（默认）或只换男声时，另一条轨保留原唱，用不到这一步。它没有自己的参数，也不用单独开：在「拆男女声」里选「两个声部一起换」，它就会自动启用。
+                </div>
+                <div className="xm-ft-field-h">
+                  <label>现在</label>
+                  <span className="xm-ft-val">{duetModeNow !== 'off' && duetTargetNow === 'both' ? '已启用（两个声部一起换）' : duetModeNow === 'off' ? '未启用（拆男女声是关）' : '未启用（换声谁 = ' + (duetTargetNow === 'male' ? '男声' : '女声') + '）'}</span>
+                </div>
+                {!(duetModeNow !== 'off' && duetTargetNow === 'both') ? (
+                  <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <button type="button" className="xm-btn xm-btn-sm"
+                      onClick={() => setPend((p) => ({ ...p, duetTarget: 'both', ...(duetModeNow === 'off' ? { duetMode: 'auto' } : {}) }))}>
+                      改成「两个声部一起换」
+                    </button>
+                    <span className="xm-ft-hint">改完点右上角「保存」才生效（下一首新学的歌）。</span>
+                  </div>
+                ) : null}
+              </>
             ) : null}
 
             {/* 修音参数（pitch）：schema 的 4 个参数 */}
@@ -597,8 +758,13 @@ export function FineTune({ s, reload, onNote, onBack }: FineTuneProps & { onBack
                         else setGlobal(selectedId, v);
                       }}>
                       {s.models.filter((m) => m.step === selectedId && (m.installed || m.id === s.recipe.use[selectedId]))
-                        .map((m) => <option key={m.id} value={m.id}>{cleanName(m.name)}{m.installed ? '' : '（未下载）'}</option>)}
+                        .map((m) => <option key={m.id} value={m.id} style={optStyle(m)}>{cleanName(m.name)}{m.installed ? '' : '（未下载）'}</option>)}
                     </select>
+                    {(() => {
+                      const curId = String((pend[selectedId] as string | undefined) ?? (s.recipe.use[selectedId] as string | undefined) ?? '');
+                      const curM = s.models.find((m) => m.id === curId);
+                      return curM && isCaution(curM) ? <div className="xm-ft-hint" style={{ color: '#f0c078' }}>{curM.desc}</div> : null;
+                    })()}
                   </div>
                 )}
               </>

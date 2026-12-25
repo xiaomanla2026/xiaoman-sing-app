@@ -3,7 +3,7 @@
  * 2026-12-14：把原来藏在「学歌设置」抽屉里的货架和版本信息提出来做成分页。
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { checkUpdate, startAppUpdate, type UpdateInfo } from './updates';
+import { checkUpdate, fetchAppVersion, type UpdateInfo } from './updates';
 
 const BASE = '/api/dsh-xiaoman-cover';
 const post = (path: string, body?: unknown) => fetch(BASE + '/' + path, {
@@ -30,13 +30,14 @@ const SHARED_GROUPS: Array<{ step: string; title: string; hint: string }> = [
 ];
 /** MSST 专用模型细分：专用类（说话人/气声/降噪/修复/六轨、串音/单声道）单独抽屉，日常模型留在常规抽屉 */
 const MSST_SPECIAL: Record<string, string[]> = {
-  separate: ['logic-roformer', 'sep-speech-alice', 'sep-speech-mel-alice', 'sep-aspiration', 'sep-aspiration-less-aggr', 'sep-denoise-aufr33', 'sep-denoise-aufr33-aggr', 'sep-apollo-restore', 'separate-male-female-aufr33', 'sep-bandit-plus-dnr'],
+  separate: ['logic-roformer', 'sep-speech-alice', 'sep-speech-mel-alice', 'sep-aspiration', 'sep-aspiration-less-aggr', 'sep-denoise-aufr33', 'sep-denoise-aufr33-aggr', 'sep-apollo-restore', 'sep-bandit-plus-dnr'],
   dereverb: ['derev-bleed-suppressor', 'derev-mono', 'sep-mono-anvuew'],
 };
 const MSST_DRAWERS: Array<{ key: string; step: string; special?: boolean; title: string; hint: string }> = [
   { key: 'sep-general', step: 'separate', special: false, title: '人声 / 伴奏分离（常规）', hint: '日常人声和伴奏分离' },
   { key: 'sep-special', step: 'separate', special: true, title: '人声 / 伴奏分离（特殊用途）', hint: '说话人、气声、降噪、修复、六轨等' },
   { key: 'karaoke', step: 'karaoke', title: '拆主唱 / 和声', hint: '把主唱从和声里分出来' },
+  { key: 'duet', step: 'duet', title: '拆男女声', hint: '对唱 / 双声部歌曲：把整条人声拆成男声、女声两轨' },
   { key: 'dereverb-general', step: 'dereverb', special: false, title: '去混响（常规）', hint: '去掉房间回声' },
   { key: 'dereverb-special', step: 'dereverb', special: true, title: '去混响（特殊用途）', hint: '去串音、单声道' },
 ];
@@ -127,7 +128,7 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
     return () => window.clearInterval(t);
   }, []);
   const allModels = models ?? [];
-  const SEP_STEPS = ['separate', 'karaoke', 'dereverb'];
+  const SEP_STEPS = ['separate', 'karaoke', 'dereverb', 'duet'];
   const roleOf = (m: ModelStatus) => m.step === 'uvr6-separate' ? 'separate' : m.step === 'uvr6-karaoke' ? 'karaoke' : m.step === 'uvr6-dereverb' ? 'dereverb' : m.step;
   // 共用的分离模型（两套引擎都能跑）+ 只用 MSST 的 + 只用 UVR6 的
   const sharedSep = allModels.filter((m) => m.shared && SEP_STEPS.includes(roleOf(m)));
@@ -151,6 +152,7 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
     { key: 'all:sep-general', title: '人声 / 伴奏分离（常规）', hint: '日常人声和伴奏分离', items: allModels.filter((m) => (m.step === 'separate' || m.step === 'uvr6-separate') && !specialSep.has(m.id)) },
     { key: 'all:sep-special', title: '人声 / 伴奏分离（特殊用途）', hint: '说话人、气声、降噪、修复、六轨等', items: allModels.filter((m) => specialSep.has(m.id)) },
     { key: 'all:karaoke', title: '拆主唱 / 和声', hint: '把主唱从和声里分出来', items: allModels.filter((m) => m.step === 'karaoke' || m.step === 'uvr6-karaoke') },
+    { key: 'all:duet', title: '拆男女声', hint: '对唱 / 双声部歌曲：把整条人声拆成男声、女声两轨', items: allModels.filter((m) => m.step === 'duet') },
     { key: 'all:dereverb-general', title: '去混响（常规）', hint: '去掉房间回声', items: allModels.filter((m) => (m.step === 'dereverb' || m.step === 'uvr6-dereverb') && !specialDereverb.has(m.id)) },
     { key: 'all:dereverb-special', title: '去混响（特殊用途）', hint: '去串音、单声道', items: allModels.filter((m) => specialDereverb.has(m.id)) },
     ...sharedOtherGroups.map((g) => ({ key: 'all:' + g.step, title: g.title, hint: g.hint, items: g.items })),
@@ -634,20 +636,13 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
 /** 打开软件/页面时弹的更新提示：有小满的歌本身（app）或 DSH 插件两种；说明从后端拿。 */
 export function UpdateDialog({ info, onClose }: { info: UpdateInfo; onClose: () => void }) {
   const isApp = info.kind === 'app';
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const go = async () => {
-    setErr('');
-    setBusy(true);
-    const r = await startAppUpdate();
-    if (!r.ok) { setBusy(false); setErr(r.error || '更新没启动起来'); }
-  };
+  const dl = isApp && info.url ? info.url : '';
   return (
     <div className="xm-tour" role="dialog" aria-modal="true" aria-label="更新提示">
       <div className="xm-tour-card">
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
           <div className="xm-tour-h">{info.latest ? `有新版本 v${info.latest}` : '有新版本'}</div>
-          <button type="button" className="xm-x" aria-label="关闭" title="关闭" disabled={busy} autoFocus onClick={onClose}>✕</button>
+          <button type="button" className="xm-x" aria-label="关闭" title="关闭" autoFocus onClick={onClose}>✕</button>
         </div>
         <p className="xm-tour-lead">{isApp ? '小满的歌' : 'DSH 插件 dsh-xiaoman-cover'} 现在{info.local ? `是 v${info.local}` : '版本号没读到'}。</p>
         {info.notes.length ? (
@@ -658,15 +653,13 @@ export function UpdateDialog({ info, onClose }: { info: UpdateInfo; onClose: () 
         ) : (
           <p className="xm-tour-p">这一版的更新说明还没发出来。</p>
         )}
-        {busy ? <p className="xm-tour-p">正在下载安装包…下好之后软件会自动关一下，装完自己回来。歌库、模型都不会动。</p> : null}
-        {err ? <p className="xm-tour-p" style={{ color: '#ff9a9a' }}>{err}</p> : null}
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-          {isApp ? (
-            <button className="xm-tour-ok" style={{ flex: 1, marginTop: 0 }} disabled={busy} onClick={() => void go()}>{busy ? '正在更新…' : '立即更新'}</button>
+          {dl ? (
+            <a className="xm-tour-ok" style={{ flex: 1, marginTop: 0, textAlign: 'center', textDecoration: 'none' }} href={dl} target="_blank" rel="noreferrer">下载新版安装包</a>
           ) : null}
-          <button className="xm-tour-ok" style={{ flex: isApp ? 1 : undefined, marginTop: 0, background: 'transparent', color: 'inherit' }} disabled={busy} onClick={onClose}>{isApp ? '稍后再说' : '知道了'}</button>
+          <button className="xm-tour-ok" style={{ flex: isApp ? 1 : undefined, marginTop: 0, background: 'transparent', color: 'inherit' }} onClick={onClose}>{isApp ? '稍后再说' : '知道了'}</button>
         </div>
-        <div className="xm-tour-foot">{isApp ? '更新时会自动退出并重新打开小满的歌；只换程序文件，不碰数据。' : '插件的更新在 DSH 的插件页里操作。'}</div>
+        <div className="xm-tour-foot">{isApp ? '下载后先退出小满的歌，再运行安装包；只换程序文件，歌库、模型都不会动。' : '插件的更新在 DSH 的插件页里操作。'}</div>
       </div>
     </div>
   );
@@ -674,9 +667,9 @@ export function UpdateDialog({ info, onClose }: { info: UpdateInfo; onClose: () 
 
 export function AboutPage({ onClose }: { onClose?: () => void }) {
   const [ver, setVer] = useState<UpdateInfo | null>(null);
+  const [healthVer, setHealthVer] = useState('');
   const [checking, setChecking] = useState(false);
   const [checkedAt, setCheckedAt] = useState('');
-  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const check = (force = false) => {
     setChecking(true);
@@ -686,12 +679,12 @@ export function AboutPage({ onClose }: { onClose?: () => void }) {
       .finally(() => { setChecking(false); setCheckedAt('上次检查 ' + new Date().toLocaleTimeString()); });
   };
   useEffect(() => { check(false); }, []);
-  const go = async () => {
-    setErr('');
-    setBusy(true);
-    const r = await startAppUpdate();
-    if (!r.ok) { setBusy(false); setErr(r.error || '更新没启动起来'); }
-  };
+  // 2026-12-25：/api/version 暂时没结果时，用 /api/health 的 version 先显示当前版本（不再一直「…」）
+  useEffect(() => {
+    let alive = true;
+    void fetchAppVersion().then((v) => { if (alive && v) setHealthVer(v); });
+    return () => { alive = false; };
+  }, []);
   return (
     <div className="xm-page-inner xm-about-page">
       <div className="xm-page-head">
@@ -705,7 +698,7 @@ export function AboutPage({ onClose }: { onClose?: () => void }) {
         <section className="xm-setcard">
           <div className="xm-setcard-h"><span className="xm-setcard-k">版本</span></div>
           <div className="xm-set-current">
-            {ver?.local ? 'v' + ver.local : '…'}
+            {ver?.local ? 'v' + ver.local : healthVer ? 'v' + healthVer : '…'}
             {ver ? (ver.update
               ? <span className="xm-set-badge is-warn">有新版本 {ver.latest}</span>
               : <span className="xm-set-badge">已是最新</span>) : null}
@@ -714,6 +707,7 @@ export function AboutPage({ onClose }: { onClose?: () => void }) {
           <div className="xm-setcard-actions">
             <button className="xm-btn xm-btn-sm" disabled={checking} onClick={() => check(true)}>{checking ? '检查中…' : '检查更新'}</button>
           </div>
+          {err ? <div className="xm-warn is-bad" style={{ marginTop: 8 }}>{err}</div> : null}
           {ver?.update ? (
             <div className="xm-about-update">
               <div className="xm-setcard-k" style={{ marginTop: 8 }}>这一版有什么</div>
@@ -725,12 +719,9 @@ export function AboutPage({ onClose }: { onClose?: () => void }) {
               {ver.kind === 'app' ? (
                 <>
                   <div className="xm-setcard-actions">
-                    <button className="xm-btn xm-btn-sm" disabled={busy} onClick={() => void go()}>{busy ? '正在更新…' : '立即更新'}</button>
+                    {ver.url ? <a className="xm-btn xm-btn-sm" href={ver.url} target="_blank" rel="noreferrer">下载新版安装包</a> : null}
                   </div>
-                  {busy
-                    ? <div className="xm-set-sub">下好会自动退出软件并重新打开，稍等一会儿…</div>
-                    : <div className="xm-set-sub">自动下载安装包并安装，歌库和模型不会动。</div>}
-                  {err ? <div className="xm-warn is-bad" style={{ marginTop: 8 }}>{err}</div> : null}
+                  <div className="xm-set-sub">下载后先退出小满的歌，再运行安装包；只换程序文件，歌库和模型都不会动。</div>
                 </>
               ) : (
                 <div className="xm-set-sub">插件更新在 DSH 的插件页里操作。</div>
@@ -747,8 +738,8 @@ export function AboutPage({ onClose }: { onClose?: () => void }) {
         <section className="xm-setcard">
           <div className="xm-setcard-h"><span className="xm-setcard-k">许可与来路</span></div>
           <div className="xm-about-text">
-            桌面软件：PolyForm Noncommercial License 1.0.0（可免费用/改/再分发，不允许商业使用）。<br />
-            DSH 插件：同一许可。<br />
+            桌面软件：PolyForm Noncommercial 1.0.0 + NO CLAUDE 附加条款（可免费用/改/再分发，不允许商业使用；不向 Anthropic 及其关联方授予任何权利，详见 LICENSE）。<br />
+            DSH 插件：同一许可（同样附带 NO CLAUDE 附加条款）。<br />
             开源组件：DDSP-SVC 6.3（MIT）、Music-Source-Separation-Training（MIT）、Ultimate Vocal Remover 6 / UVR6（MIT，内置推理源码；模型各自遵循作者许可）、OpenTune（AGPL-3.0，可选外部工具）、Qwen3-ASR（Apache-2.0）。
           </div>
           <div className="xm-set-sub">

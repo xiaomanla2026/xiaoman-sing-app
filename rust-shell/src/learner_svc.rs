@@ -712,6 +712,12 @@ impl LearnerSvc {
         if let Some(ck) = &sync_ckpt {
             bridge::sync_svc_model(&base, &token, ck);
         }
+        // 2026-12-25 对唱双音色：把「女声轨音色 / 男声轨音色」也链接进桥的 voice-import（真的换模型由 Python 在对应轨换声前发 /reload）
+        for dk in ["duetVoiceFemale", "duetVoiceMale"] {
+            if let Some(id) = settings.get(dk).and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                let _ = bridge::ensure_voice_ckpt_for(&self.data_dir, id);
+            }
+        }
         let plan_res = plan::build_plan_with_ckpt(&self.runtime_dir, &self.data_dir, &out, safe_ckpt).map_err(fail)?;
         if !plan_res.remote.is_empty() {
             return Err(fail("远程学歌（remote）本批未迁到 Rust".to_string()));
@@ -913,6 +919,11 @@ impl LearnerSvc {
             let sync_ckpt = safe_ckpt.clone().or_else(|| settings.pointer("/paths/svcCkpt").and_then(|v| v.as_str()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()));
             if let Some(ck) = &sync_ckpt {
                 bridge::sync_svc_model(&base, &token, ck);
+            }
+            for dk in ["duetVoiceFemale", "duetVoiceMale"] {
+                if let Some(id) = settings.get(dk).and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                    let _ = bridge::ensure_voice_ckpt_for(&self.data_dir, id);
+                }
             }
         }
         let cfg: Value = fs::read_to_string(&recipe_path).ok().and_then(|s| serde_json::from_str(s.trim_start_matches('\u{feff}')).ok()).unwrap_or(json!({}));

@@ -139,6 +139,13 @@ pub const VOICE_CONFIG_SHA256: &str = "1ee17c37223ddc54d339a53f3604f0f35bb023093
 pub const VOICE_REPO_CN: &str = "https://modelscope.cn/api/v1/models/xiaomanla2026/xiaoman-voice/repo?Revision=master&FilePath=";
 pub const VOICE_REPO_INTL: &str = "https://modelscope.ai/api/v1/models/xiaomanla2026/xiaoman-voice/repo?Revision=master&FilePath=";
 
+// 2026-12-25：男声音色 nansheng-tenor2（对唱双音色用）——同 xiaoman-voice 仓的 nansheng-tenor2/ 子目录（model.pth + config.yaml + voice.json）
+pub const MALE_VOICE_ID: &str = "nansheng-tenor2";
+pub const MALE_VOICE_MODEL_SIZE: u64 = 1_037_295_771;
+pub const MALE_VOICE_MODEL_SHA256: &str = "82aad9fe054c04d558c5c711be2d828fd4f46634a76dddea654bdecd3e6b69d0";
+pub const MALE_VOICE_CONFIG_SIZE: u64 = 1082;
+pub const MALE_VOICE_CONFIG_SHA256: &str = "7bd3e7cf70e59bf2089cd52e326f18c0fd7732779c14e39500233915bdbdae5f";
+
 fn download_verified(urls: &[String], dest: &Path, size: u64, sha: &str) -> Result<(), String> {
     let part = PathBuf::from(format!("{}.part-{}", dest.to_string_lossy(), now_ms()));
     let mut last = String::new();
@@ -198,6 +205,60 @@ pub fn install_default_voice(home: &Path) -> Result<String, String> {
     Ok("默认音色装好了（小满）".to_string())
 }
 
+/// 男声音色 nansheng-tenor2 是否已就位：voices/nansheng-tenor2/model.pth 严格校验（大小+SHA-256）且 config.yaml、voice.json 都在。
+pub fn male_voice_ready(home: &Path) -> bool {
+    let vd = home.join("voices").join(MALE_VOICE_ID);
+    setup_base::verify_file(&vd.join("model.pth"), MALE_VOICE_MODEL_SIZE, Some(MALE_VOICE_MODEL_SHA256))
+        && vd.join("config.yaml").exists()
+        && vd.join("voice.json").exists()
+}
+
+fn ensure_male_voice_import(home: &Path) {
+    let vd = home.join("voices").join(MALE_VOICE_ID);
+    let dir = home.join("svc").join("exp").join("voice-import").join(MALE_VOICE_ID);
+    if fs::create_dir_all(&dir).is_err() { return; }
+    let dst = dir.join("model.pth");
+    if !dst.exists() {
+        if fs::hard_link(vd.join("model.pth"), &dst).is_err() {
+            let _ = fs::copy(vd.join("model.pth"), &dst);
+        }
+    }
+    let cfg_src = vd.join("config.yaml");
+    let cfg_dst = dir.join("config.yaml");
+    if cfg_src.exists() {
+        let same = match (fs::metadata(&cfg_src).ok(), fs::metadata(&cfg_dst).ok()) {
+            (Some(a), Some(b)) => a.len() == b.len() && a.modified().ok() == b.modified().ok(),
+            _ => false,
+        };
+        if !same { let _ = fs::copy(&cfg_src, &cfg_dst); }
+    }
+}
+
+/// 2026-12-25：装男声音色（对唱双音色用）。从 xiaoman-voice 仓下 nansheng-tenor2/ 的 model.pth + config.yaml（严格大小+SHA-256），
+/// 落到 voices/nansheng-tenor2/（写 voice.json），并硬链接/复制到 svc/exp/voice-import/nansheng-tenor2/（学对唱时直接可用）。
+pub fn install_male_voice(home: &Path) -> Result<String, String> {
+    if male_voice_ready(home) {
+        ensure_male_voice_import(home);
+        return Ok("男声音色已经在（nansheng-tenor2）".to_string());
+    }
+    let vd = home.join("voices").join(MALE_VOICE_ID);
+    fs::create_dir_all(&vd).map_err(|e| e.to_string())?;
+    let model = vd.join("model.pth");
+    if !setup_base::verify_file(&model, MALE_VOICE_MODEL_SIZE, Some(MALE_VOICE_MODEL_SHA256)) {
+        download_verified(&[format!("{}nansheng-tenor2/model.pth", VOICE_REPO_CN), format!("{}nansheng-tenor2/model.pth", VOICE_REPO_INTL)], &model, MALE_VOICE_MODEL_SIZE, MALE_VOICE_MODEL_SHA256)?;
+    }
+    let cfg = vd.join("config.yaml");
+    if !setup_base::verify_file(&cfg, MALE_VOICE_CONFIG_SIZE, Some(MALE_VOICE_CONFIG_SHA256)) {
+        download_verified(&[format!("{}nansheng-tenor2/config.yaml", VOICE_REPO_CN), format!("{}nansheng-tenor2/config.yaml", VOICE_REPO_INTL)], &cfg, MALE_VOICE_CONFIG_SIZE, MALE_VOICE_CONFIG_SHA256)?;
+    }
+    let vj = vd.join("voice.json");
+    if !vj.exists() {
+        let meta = format!("{{\n  \"name\": \"nansheng-tenor2（男声）\",\n  \"addedAt\": {}\n}}", now_ms());
+        fs::write(&vj, meta).map_err(|e| e.to_string())?;
+    }
+    ensure_male_voice_import(home);
+    Ok("男声音色装好了（nansheng-tenor2）".to_string())
+}
 // ====================== Batch 8f：OpenTune 安装基础件（installOpenTune 的 Rust 版；尚未接路由） ======================
 pub const OPENTUNE_FILES: [(&str, u64, &str); 5] = [
     ("OpenTune.exe", 39339520, "ad4919ba321d2bb278d41fa8453c83d4958809e9e7f2f0705fc43c9f8f470fc9"),
@@ -971,6 +1032,30 @@ mod tests {
         // 只有目录没有文件 → 未就位
         fs::remove_file(vd.join("voice.json")).unwrap();
         assert!(!default_voice_ready(&d));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn male_voice_ready_and_import_link_shortcut() {
+        let n = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let d = std::env::temp_dir().join(format!("xm-male-voice-{}-{}", std::process::id(), n));
+        fs::create_dir_all(&d).unwrap();
+        assert!(!male_voice_ready(&d));
+        // 占位文件：model 大小/SHA 不对 → 仍不算就位（不会误判为已装）
+        let vd = d.join("voices").join(MALE_VOICE_ID);
+        fs::create_dir_all(&vd).unwrap();
+        fs::write(vd.join("model.pth"), b"x").unwrap();
+        fs::write(vd.join("config.yaml"), b"cfg-a").unwrap();
+        fs::write(vd.join("voice.json"), b"{}").unwrap();
+        assert!(!male_voice_ready(&d));
+        // voice-import 链接补齐：model 硬链/复制 + config 内容变了会刷新
+        ensure_male_voice_import(&d);
+        let imp = d.join("svc").join("exp").join("voice-import").join(MALE_VOICE_ID);
+        assert!(imp.join("model.pth").exists());
+        assert_eq!(fs::read_to_string(imp.join("config.yaml")).unwrap(), "cfg-a");
+        fs::write(vd.join("config.yaml"), b"cfg-b-longer").unwrap();
+        ensure_male_voice_import(&d);
+        assert_eq!(fs::read_to_string(imp.join("config.yaml")).unwrap(), "cfg-b-longer");
         let _ = fs::remove_dir_all(&d);
     }
 

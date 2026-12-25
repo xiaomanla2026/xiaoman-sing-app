@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } fro
 import { getEngine } from '../../core/engine';
 import { api } from '../../core/api';
 import { jobNodeName, jobNodeStateLabel, jobShortReason, jobShortSec } from '../jobNodes';
-import { post, cleanName, gb, PITCH_ENGINES, type StudioState } from './shared';
+import { post, cleanName, gb, PITCH_ENGINES, optStyle, type StudioState } from './shared';
 import type { StepParamDef, StepParamValue, StepSchema } from '../../stepSchema';
 import {
   autoLayout, canToggle, clearStepParam, diffSteps, effectiveParamValue, effectiveSteps, enableAll,
@@ -931,7 +931,7 @@ export function Workflow({ s, localUse, setCustom, reload, saveState, saveError 
                             onChange={(e) => chooseMsstModel(selectedDef.id, e.target.value)}>
                             {cur ? null : <option value="" disabled>选一个模型…</option>}
                             {opts.map((m) => (
-                              <option key={m.id} value={m.id}>
+                              <option key={m.id} value={m.id} style={optStyle(m)}>
                                 {cleanName(m.name)}{m.installed ? '' : m.downloading ? `（下载中 ${dlPct(m)}%）` : '（未下载）'}
                               </option>
                             ))}

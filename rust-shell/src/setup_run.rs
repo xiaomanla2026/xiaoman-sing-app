@@ -60,6 +60,10 @@ pub fn steps_for_plan(plan: &studio::PreparePlan, runtime_dir: &Path) -> Vec<Val
     if let Some(id) = &plan.derev_model {
         models.push(("derev", label("装去混响模型", id)));
     }
+    // 2026-12-25：一键准备默认带上对唱拆男女声模型（duetMode≠off 且货架有 duet-mf-aufr33 时 plan.duet_model 才有值）
+    if let Some(id) = &plan.duet_model {
+        models.push(("duet", label("装男女声分离模型", id)));
+    }
     if plan.asr {
         models.push(("asr", "装听词组件（Qwen3 ASR + 对齐，约 3.6 GB）".to_string()));
     }
@@ -238,6 +242,8 @@ pub struct InstallOpts {
     pub sep_model: Option<String>,
     pub kara_model: Option<String>,
     pub derev_model: Option<String>,
+    /// 2026-12-25：对唱拆男女声模型（默认带上；None=关掉对唱/UVR6/旧货架没有）
+    pub duet_model: Option<String>,
     pub dir: Option<String>,
     pub pretrain: bool,
     pub opentune: bool,
@@ -273,6 +279,30 @@ fn persist_default_voice_setting(home: &Path) {
     }
 }
 
+/// 2026-12-25：男声音色装好后，如果 settings.json 里 duetVoiceMale 为空/null，就写入 nansheng-tenor2（只改这一个字段，原子替换；已有值不动）。
+fn persist_duet_voice_setting(home: &Path) {
+    let sp = home.join("settings.json");
+    let raw = match fs::read_to_string(&sp) {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => "{}".to_string(),
+        Err(e) => { crate::log(&format!("[rust-shell] persist_duet_voice_setting: 读 settings 失败，不写回：{e}")); return; }
+    };
+    let mut cur: Value = match serde_json::from_str::<Value>(raw.trim_start_matches('\u{feff}')) {
+        Ok(v) if v.is_object() => v,
+        Ok(_) => { crate::log("[rust-shell] persist_duet_voice_setting: settings 不是对象，不写回"); return; }
+        Err(e) => { crate::log(&format!("[rust-shell] persist_duet_voice_setting: 解析 settings 失败，不写回：{e}")); return; }
+    };
+    let has = cur.get("duetVoiceMale").and_then(|v| v.as_str()).map(|s| !s.trim().is_empty()).unwrap_or(false);
+    if has {
+        return;
+    }
+    if let Some(o) = cur.as_object_mut() {
+        o.insert("duetVoiceMale".into(), json!(setup_svc::MALE_VOICE_ID));
+    }
+    if let Err(e) = crate::settings_svc::atomic_write_settings(home, &cur) {
+        crate::log(&format!("[rust-shell] persist_duet_voice_setting: 写回失败（忽略）：{e}"));
+    }
+}
 /// 同 Setup.install 的 15 个步骤（顺序、文案、失败即中止）。返回 Err 时对应步骤已标 failed。
 pub fn run_install(engine_root: &Path, runtime_dir: &Path, home: &Path, o: &InstallOpts) -> Result<(), String> {
     let uv = engine_root.join(if cfg!(windows) { "uv.exe" } else { "uv" });
@@ -453,6 +483,10 @@ pub fn run_install(engine_root: &Path, runtime_dir: &Path, home: &Path, o: &Inst
     if let Some(id) = &o.derev_model {
         run_step("derev", || download_model_step(runtime_dir, home, id, "derev"))?;
     }
+    // 2026-12-25：对唱拆男女声模型（aufr33，527MB）——和一键准备其它模型同一条 download_model_step（进度写进 duet 步骤）
+    if let Some(id) = &o.duet_model {
+        run_step("duet", || download_model_step(runtime_dir, home, id, "duet"))?;
+    }
     // 2026-12-23 Batch 40：推荐配方（KIM）恢复装听词组件（Qwen3 ASR + 对齐，约 3.6 GB）；否则学完歌没有歌词
     if o.asr {
         step_o("asr", || setup_svc::install_asr(home, o.dir.as_deref(), o.asr_configured))?;
@@ -492,6 +526,19 @@ pub fn run_install(engine_root: &Path, runtime_dir: &Path, home: &Path, o: &Inst
             }
             // 2026-12-23 Batch 46：默认音色下载失败按步骤失败处理（不再静默 skipped → needs 缺 voice 但 prepareError=null）
             Err(e) => Err(format!("默认音色没下下来（{}）；可以之后在「她的声音」里自己导入，或再点一次一键准备重试", e)),
+        })?;
+    }
+
+    // voice_male（2026-12-25：男声音色 nansheng-tenor2 加入默认链路下载，对唱双音色用）
+    if !o.default_voice {
+        mark_skip("voice_male", "当前配方不装默认音色");
+    } else {
+        run_step("voice_male", || match setup_svc::install_male_voice(home) {
+            Ok(m) => {
+                persist_duet_voice_setting(home);
+                Ok(("done".to_string(), m))
+            }
+            Err(e) => Err(format!("男声音色没下下来（{}）；可以之后在「她的声音」里自己导入，或再点一次一键准备重试", e)),
         })?;
     }
 
@@ -610,6 +657,7 @@ fn run_prepare(runtime_dir: &Path, data_dir: &Path) -> Option<String> {
         sep_model: plan.sep_model.clone(),
         kara_model: plan.kara_model.clone(),
         derev_model: plan.derev_model.clone(),
+        duet_model: plan.duet_model.clone(),
         dir: plan.dir.clone(),
         pretrain: plan.pretrain,
         opentune: plan.opentune,
@@ -694,9 +742,9 @@ mod tests {
         let _lk = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         // 注意：其它测试不启动主控，所以这里看到的是初始 16 步
         let s = steps();
-        assert_eq!(s.len(), 16);
+        assert_eq!(s.len(), 17);
         assert_eq!(s[0]["id"], "gpu");
-        assert_eq!(s[15]["id"], "check");
+        assert_eq!(s[16]["id"], "check");
         assert!(s.iter().all(|x| x["state"] == "pending"));
         assert!(!running());
     }
@@ -810,7 +858,7 @@ mod tests {
         let e1 = prepare_blocking(&rt, &home);
         assert_eq!(e1.as_deref(), Some("读不到插件模型清单（catalog.json），没法准备"));
         assert!(!running(), "BUSY 必须在返回前复位");
-        assert_eq!(steps().len(), 16);
+        assert_eq!(steps().len(), 17);
         // 再调一次仍得到同样错误（不是返回 None 的「正在准备」路径）
         let e2 = prepare_blocking(&rt, &home);
         assert_eq!(e2.as_deref(), Some("读不到插件模型清单（catalog.json），没法准备"));
@@ -818,4 +866,44 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
     }
 
+    #[test]
+    fn prepare_plan_includes_duet_model_by_default() {
+        let n = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let d = std::env::temp_dir().join(format!("xm-plan-duet-{}-{}", std::process::id(), n));
+        let rt = d.join("runtime");
+        let home = d.join("home");
+        fs::create_dir_all(rt.join("plugin").join("assets")).unwrap();
+        fs::create_dir_all(&home).unwrap();
+        let catalog = json!({
+            "mirror": "",
+            "models": [
+                {"id": "sep-deux", "name": "Deux", "files": [{"name": "w.bin", "size": 3, "sources": []}]},
+                {"id": "duet-mf-aufr33", "name": "男/女声分离（aufr33，527MB）", "step": "duet", "files": [{"name": "bs_male_female_aufr33.ckpt", "size": 7, "sources": []}]}
+            ],
+            "steps": [],
+            "recipes": [
+                {"id": "recommended", "name": "推荐", "use": {"separate": "sep-deux", "karaoke": null, "dereverb": null, "lyrics": null, "pitch": true}}
+            ]
+        });
+        fs::write(rt.join("plugin").join("assets").join("catalog.json"), catalog.to_string()).unwrap();
+        // 默认（duetMode 没写 = auto）：一键准备带上对唱模型，缺件清单有它，步骤表多一步「装男女声分离模型」
+        fs::write(home.join("settings.json"), r#"{"recipe":{"id":"recommended"}}"#).unwrap();
+        let plan = studio::prepare_plan(&rt, &home).unwrap();
+        assert_eq!(plan.duet_model.as_deref(), Some("duet-mf-aufr33"));
+        assert!(plan.model_ids.contains(&"duet-mf-aufr33".to_string()));
+        let (_recipe, needs) = studio::recipe_and_needs(&rt, &home).unwrap();
+        assert!(needs.iter().any(|x| x["id"] == "duet-mf-aufr33" && x["kind"] == "model"), "{:?}", needs);
+        let steps = steps_for_plan(&plan, &rt);
+        assert!(steps.iter().any(|x| x["id"] == "duet" && x["name"].as_str().unwrap_or("").contains("装男女声分离模型")), "{:?}", steps);
+        // 关掉对唱（duetMode=off）：不要求、不下、不列步骤
+        fs::write(home.join("settings.json"), r#"{"recipe":{"id":"recommended"},"duetMode":"off"}"#).unwrap();
+        let plan = studio::prepare_plan(&rt, &home).unwrap();
+        assert!(plan.duet_model.is_none());
+        assert!(!plan.model_ids.contains(&"duet-mf-aufr33".to_string()));
+        let (_recipe, needs) = studio::recipe_and_needs(&rt, &home).unwrap();
+        assert!(!needs.iter().any(|x| x["id"] == "duet-mf-aufr33"));
+        let steps = steps_for_plan(&plan, &rt);
+        assert!(!steps.iter().any(|x| x["id"] == "duet"));
+        let _ = fs::remove_dir_all(&d);
+    }
 }

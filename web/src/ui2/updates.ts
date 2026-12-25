@@ -12,6 +12,8 @@ export type UpdateInfo = {
   latest: string | null;
   update: boolean;
   notes: string[];
+  /** 桌面版：新版安装包下载直链（2026-12-25 起 Rust 壳 /api/version 返回 url） */
+  url?: string;
 };
 
 export async function checkUpdate(force = false): Promise<UpdateInfo | null> {
@@ -31,6 +33,7 @@ export async function checkUpdate(force = false): Promise<UpdateInfo | null> {
             latest: j.latest ? String(j.latest) : null,
             update: !!j.update,
             notes: Array.isArray(j.notes) ? j.notes.map(String) : [],
+            url: typeof j.url === 'string' ? j.url : '',
           };
         }
       }
@@ -56,6 +59,20 @@ export async function checkUpdate(force = false): Promise<UpdateInfo | null> {
     }
   } catch { /* 都没连上 */ }
   return null;
+}
+
+/**
+ * 桌面版版本号兜底（2026-12-25）：/api/version 没拿到时，用 /api/health 带回来的 version 先显示当前版本，不再显示「…」。
+ * 插件构建（有 __SING_VERSION__）不调用它。
+ */
+export async function fetchAppVersion(): Promise<string> {
+  if (typeof __SING_VERSION__ !== 'undefined') return '';
+  try {
+    const r = await fetch('/api/health');
+    if (!r.ok) return '';
+    const j = await r.json();
+    return j && typeof j.version === 'string' ? j.version : '';
+  } catch { return ''; }
 }
 
 /** 桌面软件：让壳下载安装包并拉起更新；成功返回后壳会自己退出并重启。 */

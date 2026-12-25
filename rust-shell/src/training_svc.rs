@@ -407,19 +407,38 @@ impl TrainingSvc {
         if self.is_cancelled(id) {
             return Ok(());
         }
+        let mut finished_after_nonzero: Option<(i32, i64)> = None;
         if code != 0 {
-            return Err(format!("训练进程退出（码 {}），看 {}", code, crate::studio::norm_path(&train_log)));
+            // 2026-12-25：退出码非 0 不等于训练没完成——实跑遇到：3000 步与最后一次验证都跑完、model_3000.pt 已落盘，进程却在收尾时以非 0 退出
+            // （官方 solver.py 跑完本身不打印结束语）。只要新权重已落盘、日志里步数已跑满、末次验证完整，就按「练好了」收尾；其余非 0 仍按失败处理。
+            let txt = fs::read_to_string(&train_log).unwrap_or_default();
+            let (steps, baseline_now): (i64, Vec<String>) = {
+                let g = self.state.lock().map_err(|_| "训练锁坏了".to_string())?;
+                let jb = g.jobs.iter().find(|j| j.get("id").and_then(|v| v.as_str()) == Some(id));
+                let st = jb.and_then(|j| j.get("steps")).and_then(|v| v.as_i64()).unwrap_or(0);
+                let bl = jb.and_then(|j| j.get("baseline")).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()).unwrap_or_default();
+                (st, bl)
+            };
+            if trainer::latest_ckpt(&job_dir, &baseline_now).is_none() || !trainer::log_looks_finished(&txt, steps) {
+                return Err(format!("训练进程退出（码 {}），看 {}", code, crate::studio::norm_path(&train_log)));
+            }
+            finished_after_nonzero = Some((code, steps));
         }
         let baseline: Vec<String> = {
             let g = self.state.lock().map_err(|_| "训练锁坏了".to_string())?;
             g.jobs.iter().find(|j| j.get("id").and_then(|v| v.as_str()) == Some(id)).and_then(|j| j.get("baseline")).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()).unwrap_or_default()
         };
         let ckpt = trainer::latest_ckpt(&job_dir, &baseline);
-        let label = match &ckpt {
+        let mut label = match &ckpt {
             Some(c) => format!("练好了：{}", c.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()),
             None => "训练结束了，但没到保存点（模型没存）——把 epochs 调大（比如 300）再训一次".to_string(),
         };
-        self.patch(id, &[("state", json!("done")), ("label", json!(label))]);
+        let mut done_fields: Vec<(&str, Value)> = vec![("state", json!("done")), ("label", json!(label.clone()))];
+        if let Some((nzc, st)) = finished_after_nonzero {
+            label = format!("{}（训练进程退出码 {}，但步数和最后验证都跑完、模型已保存）", label, nzc);
+            done_fields = vec![("state", json!("done")), ("label", json!(label)), ("reason", json!(format!("训练进程退出码 {}（非 0），但日志显示已跑满 {} 步且最后验证完成，视为训练完成", nzc, st)))];
+        }
+        self.patch(id, &done_fields);
         // 2026-12-22 Batch 7f：onDone —— 收进「她的声音」→ 链接进桥 exp（带 config）→ 改 settings（voice/svcCkpt）→ ensureBridge + /reload
         if let Some(c) = &ckpt {
             let _ = self.auto_import_voice(c);

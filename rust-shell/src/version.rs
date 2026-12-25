@@ -206,9 +206,211 @@ pub fn update_response(runtime_dir: &Path, force: bool) -> Value {
     json!({"ok": true, "at": at, "local": local, "latest": latest_for_resp, "notes": notes, "update": is_newer})
 }
 
+
+// ====================== 2026-12-25（0.4.5）：桌面版「检查更新」恢复 ======================
+// 对照旧 Node 壳 shell.mjs 的 checkVersion：四路更新源（ModelScope 国内 / ModelScope 国际站 /
+// GitHub Releases / Hugging Face）并行查最新正式版，找出比本地新的版本；有新版时再从 CHANGELOG.json
+// （四源依次试）取这个版本的更新说明与安装包 sha256；结果缓存 6 小时（force=1 跳过，本地版本变了不算命中）。
+// 与旧壳的区别：安装包文件名同时认新旧两种——xiaoman-sing-<版本>-setup.exe（旧）和
+// xiaoman-sing-<版本>-windows-x64-setup.exe（0.4.4 改名后的按平台命名）。
+// 这里只做「检测」并给出下载直链；Rust 壳的安装包是 NSIS，旧 Node 壳那套 Inno 静默安装助手不适用，不做自动下载安装。
+
+pub fn current_version(runtime_dir: &Path) -> String {
+    pkg_version(runtime_dir)
+}
+
+/// 从 Windows 安装包文件名取版本号（只认 x.y.z 三段数字）。
+fn desktop_exe_version(name: &str) -> Option<String> {
+    let rest = name.strip_prefix("xiaoman-sing-")?;
+    for suf in ["-windows-x64-setup.exe", "-setup.exe"] {
+        if let Some(ver) = rest.strip_suffix(suf) {
+            let parts: Vec<&str> = ver.split('.').collect();
+            if parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())) {
+                return Some(ver.to_string());
+            }
+        }
+    }
+    None
+}
+
+struct AppFound {
+    source: &'static str,
+    version: String,
+    url: String,
+    ms: u64,
+}
+
+fn app_pick_best(files: &[String]) -> Option<(String, String)> {
+    let mut best: Option<(String, String)> = None;
+    for f in files {
+        if let Some(v) = desktop_exe_version(f) {
+            if best.as_ref().map(|(bv, _)| cmp_ver(&v, bv) > 0).unwrap_or(true) {
+                best = Some((v, f.clone()));
+            }
+        }
+    }
+    best
+}
+
+fn source_modelscope(host: &str, label: &'static str) -> Vec<AppFound> {
+    let t = std::time::Instant::now();
+    let api = format!("https://{host}/api/v1/models/xiaomanla2026/xiaoman-sing-app/repo/files?Revision=master&Recursive=true");
+    let Some(j) = curl_json(&api, 8) else { return Vec::new() };
+    let files: Vec<String> = j
+        .pointer("/Data/Files")
+        .and_then(|v| v.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|f| f.get("Path").or_else(|| f.get("Name")).map(js_string))
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    let Some((ver, file)) = app_pick_best(&files) else { return Vec::new() };
+    vec![AppFound {
+        source: label,
+        version: ver.clone(),
+        url: format!("https://www.{host}/models/xiaomanla2026/xiaoman-sing-app/resolve/master/{file}"),
+        ms: t.elapsed().as_millis() as u64,
+    }]
+}
+
+fn source_github() -> Vec<AppFound> {
+    let t = std::time::Instant::now();
+    let Some(j) = curl_json("https://api.github.com/repos/xiaomanla2026/xiaoman-sing-app/releases/latest", 8) else { return Vec::new() };
+    let mut out = Vec::new();
+    if let Some(arr) = j.get("assets").and_then(|v| v.as_array()) {
+        for a in arr {
+            let name = a.get("name").map(js_string).unwrap_or_default();
+            if let Some(ver) = desktop_exe_version(&name) {
+                if let Some(url) = a.get("browser_download_url").map(js_string).filter(|s| !s.is_empty()) {
+                    out.push(AppFound { source: "GitHub", version: ver, url, ms: t.elapsed().as_millis() as u64 });
+                }
+            }
+        }
+    }
+    out
+}
+
+fn source_huggingface() -> Vec<AppFound> {
+    let t = std::time::Instant::now();
+    let Some(j) = curl_json("https://huggingface.co/api/datasets/mmsljy/xiaoman-sing-app/tree/main?recursive=true", 8) else { return Vec::new() };
+    let files: Vec<String> = j
+        .as_array()
+        .map(|a| a.iter().filter_map(|f| f.get("path").map(js_string)).filter(|s| !s.is_empty()).collect())
+        .unwrap_or_default();
+    let Some((ver, file)) = app_pick_best(&files) else { return Vec::new() };
+    vec![AppFound {
+        source: "Hugging Face",
+        version: ver,
+        url: format!("https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/{file}"),
+        ms: t.elapsed().as_millis() as u64,
+    }]
+}
+
+fn app_sources() -> Vec<AppFound> {
+    let hs = [
+        std::thread::spawn(|| source_modelscope("modelscope.cn", "ModelScope")),
+        std::thread::spawn(|| source_modelscope("modelscope.ai", "ModelScope 国际站")),
+        std::thread::spawn(source_github),
+        std::thread::spawn(source_huggingface),
+    ];
+    let mut out = Vec::new();
+    for h in hs {
+        if let Ok(v) = h.join() {
+            out.extend(v);
+        }
+    }
+    out
+}
+
+fn normalize_sha256(v: &Value) -> Option<String> {
+    let s = js_string(v).trim().trim_start_matches("sha256:").trim().to_ascii_lowercase();
+    if s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit()) { Some(s) } else { None }
+}
+
+fn app_update_meta(version: &str) -> (Vec<String>, Option<String>) {
+    const URLS: [&str; 4] = [
+        "https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/CHANGELOG.json",
+        "https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/CHANGELOG.json",
+        "https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/CHANGELOG.json",
+        "https://raw.githubusercontent.com/xiaomanla2026/xiaoman-sing-app/refs/heads/main/CHANGELOG.json",
+    ];
+    for url in URLS {
+        let Some(j) = curl_json(url, 5) else { continue };
+        let Some(entry) = j.get(version) else { continue };
+        let mut notes: Vec<String> = Vec::new();
+        let mut sha: Option<String> = None;
+        if let Some(a) = entry.as_array() {
+            notes = a.iter().map(js_string).collect();
+        } else if entry.is_object() {
+            if let Some(a) = entry.get("notes").and_then(|n| n.as_array()) {
+                notes = a.iter().map(js_string).collect();
+            }
+            sha = entry.get("sha256").and_then(normalize_sha256);
+        }
+        if !notes.is_empty() || sha.is_some() {
+            return (notes, sha);
+        }
+    }
+    (Vec::new(), None)
+}
+
+static APP_CACHE: Mutex<Option<(i64, String, Value)>> = Mutex::new(None);
+
+/// GET /api/version（同旧 Node 壳）：返回 {ok, shell, platform, local, latest, update, url, urls, notes, sha256}。
+pub fn app_update_response(runtime_dir: &Path, force: bool) -> Value {
+    let local = pkg_version(runtime_dir);
+    if !force {
+        if let Ok(g) = APP_CACHE.lock() {
+            if let Some((at, cl, body)) = g.as_ref() {
+                if now_ms() - *at < 6 * 3600_000 && *cl == local {
+                    return body.clone();
+                }
+            }
+        }
+    }
+    let found = app_sources();
+    let mut latest = local.clone();
+    for e in &found {
+        if cmp_ver(&e.version, &latest) > 0 {
+            latest = e.version.clone();
+        }
+    }
+    let newer = cmp_ver(&latest, &local) > 0;
+    let mut urls: Vec<Value> = Vec::new();
+    if newer {
+        for e in &found {
+            if e.version == latest && !urls.iter().any(|u| u.get("url").and_then(|v| v.as_str()) == Some(e.url.as_str())) {
+                urls.push(json!({"source": e.source, "version": e.version, "url": e.url}));
+            }
+        }
+    }
+    let url = urls.first().and_then(|u| u.get("url")).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let update = newer && !url.is_empty();
+    let (notes, sha256) = if update { app_update_meta(&latest) } else { (Vec::new(), None) };
+    let body = json!({
+        "ok": true,
+        "shell": true,
+        "platform": if cfg!(windows) { "win32" } else { "linux" },
+        "local": local,
+        "latest": latest,
+        "update": update,
+        "url": url,
+        "urls": urls,
+        "notes": notes,
+        "sha256": sha256,
+        "checkedAt": now_ms(),
+    });
+    if let Ok(mut g) = APP_CACHE.lock() {
+        *g = Some((now_ms(), local, body.clone()));
+    }
+    body
+}
+
 #[cfg(test)]
 mod tests {
-    use super::cmp_ver;
+    use super::{cmp_ver, desktop_exe_version};
 
     #[test]
     fn cmp_ver_core_and_prerelease() {
@@ -230,5 +432,15 @@ mod tests {
         assert_eq!(cmp_ver("1.0.0-rc.1", "1.0.0-beta.11"), 1);
         assert_eq!(cmp_ver("", "0.0.0"), 0);
         assert_eq!(cmp_ver("abc", "0.0.0"), 0);
+    }
+
+    #[test]
+    fn desktop_exe_version_accepts_old_and_new_names() {
+        assert_eq!(desktop_exe_version("xiaoman-sing-0.4.5-setup.exe").as_deref(), Some("0.4.5"));
+        assert_eq!(desktop_exe_version("xiaoman-sing-0.4.5-windows-x64-setup.exe").as_deref(), Some("0.4.5"));
+        assert_eq!(desktop_exe_version("xiaoman-sing-0.4.5-linux-x64-setup.exe"), None);
+        assert_eq!(desktop_exe_version("XiaomanSing_0.4.5_x64-setup.exe"), None);
+        assert_eq!(desktop_exe_version("xiaoman-sing-0.4.5-dev.1-setup.exe"), None);
+        assert_eq!(desktop_exe_version("xiaoman-sing--setup.exe"), None);
     }
 }

@@ -188,6 +188,23 @@ pub fn ensure_voice_ckpt(data_dir: &Path, settings: &Value) -> Option<String> {
     let v = voices.iter().find(|v| raw.is_empty() == false && v.get("id").and_then(|x| x.as_str()) == Some(raw.as_str()))
         .or_else(|| voices.iter().find(|v| v.get("id").and_then(|x| x.as_str()) == Some("xiaoman-dsvc")))
         .or_else(|| voices.first())?;
+    link_voice_ckpt(data_dir, v)
+}
+
+/// 2026-12-25 对唱双音色：把指定 id 的音色模型链接进桥的 voice-import/<id>/；只认存在且合法的 id，找不到返回 None（调用方回退当前音色）。
+pub fn ensure_voice_ckpt_for(data_dir: &Path, voice_id: &str) -> Option<String> {
+    let want = voice_id.trim();
+    if want.is_empty() || want.contains('/') || want.contains('\\') || want.contains("..") {
+        return None;
+    }
+    let data_dir_str = norm(data_dir);
+    let voices = studio::voices_list(&data_dir_str);
+    let v = voices.iter().find(|v| v.get("id").and_then(|x| x.as_str()) == Some(want))?;
+    link_voice_ckpt(data_dir, v)
+}
+
+/// 把 voices 里的一个音色条目（id + model）链接/复制进桥的 exp/voice-import/<id>/，返回 safe ckpt 路径。
+fn link_voice_ckpt(data_dir: &Path, v: &Value) -> Option<String> {
     let id: String = v.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
     if id.is_empty() {
         return None;

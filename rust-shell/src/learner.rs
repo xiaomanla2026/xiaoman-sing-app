@@ -260,16 +260,18 @@ pub fn slim_old_songs(songs_dir: &Path, keep: u32, protect: &[String]) -> Value 
 
 // ---------- prepare.py 行事件：进度与节点归因（同 learner.ts STEPS / stepProgress / applyJobEvent） ----------
 
-pub const STEPS: [(&str, &str, f64); 12] = [
+pub const STEPS: [(&str, &str, f64); 14] = [
     ("download", "去 B 站取这首歌", 3.0),
     ("separate", "把人声和伴奏分开", 11.0),
     ("karaoke", "找出主唱", 21.0),
+    ("duet", "按男女声拆开", 18.0),
     ("dereverb", "擦干净人声", 9.0),
     ("gate", "确认是一首歌", 1.0),
     ("pitch", "听准每个音", 20.0),
     ("key", "找适合她的调", 1.0),
     ("quality", "检查学得好不好", 1.0),
     ("convert", "换成她的声音", 9.0),
+    ("duet2", "第二声部换声", 9.0),
     ("analyze", "找节拍", 1.0),
     ("mix", "混音", 4.0),
     ("lyrics", "对歌词（成品已出来）", 4.0),
@@ -591,7 +593,7 @@ mod tests {
         assert_eq!(source_fetch_label(&bili), "去 B 站取这首歌");
         assert_eq!(step_progress_for(&local, "download", "running").unwrap().1, "读取本地音源");
         let (p, l) = step_progress_for(&local, "download", "running").unwrap();
-        assert!((p - 0.45 / 85.0).abs() < 1e-12, "p={p}");
+        assert!((p - 0.45 / 112.0).abs() < 1e-12, "p={p}");
         assert_eq!(step_progress_for(&yt, "download", "running").unwrap().1, "去 YouTube 取这首歌");
         assert_eq!(step_progress_for(&bili, "download", "running").unwrap().1, "去 B 站取这首歌");
         // 取完歌进入分离：来源不同也回到同一个下一步文案
@@ -603,18 +605,18 @@ mod tests {
 
     #[test]
     fn step_progress_weights_and_labels() {
-        // 权重合计 85：download running = 3*0.15/85；label download
+        // 权重合计 112（加了 duet 18 + duet2 9）：download running = 3*0.15/112；label download
         let (p, l) = step_progress("download", "running").unwrap();
-        assert!((p - 0.45 / 85.0).abs() < 1e-12, "p={p}");
+        assert!((p - 0.45 / 112.0).abs() < 1e-12, "p={p}");
         assert_eq!(l, "去 B 站取这首歌");
-        // download done: 3/85 → label separate
+        // download done: 3/112 → label separate
         let (p, l) = step_progress("download", "done").unwrap();
-        assert!((p - 3.0 / 85.0).abs() < 1e-12);
+        assert!((p - 3.0 / 112.0).abs() < 1e-12);
         assert_eq!(l, "把人声和伴奏分开");
-        // mix done: passed=77 + weight 4 = 81 → 81/85，label lyrics（runPrepare 另有 mix done → 0.99 的专门 patch）
+        // mix done: passed=104 + weight 4 = 108 → 108/112，label lyrics（runPrepare 另有 mix done → 0.99 的专门 patch）
         let (p, l) = step_progress("mix", "done").unwrap();
         assert_eq!(l, "对歌词（成品已出来）");
-        assert!((p - 81.0 / 85.0).abs() < 1e-12, "p={p}");
+        assert!((p - 108.0 / 112.0).abs() < 1e-12, "p={p}");
         // lyrics done → 收尾, progress 1
         let (p, l) = step_progress("lyrics", "report").unwrap();
         assert_eq!(p, 1.0);

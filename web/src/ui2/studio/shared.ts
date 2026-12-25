@@ -13,6 +13,13 @@ export const cleanName = (n: string) => n
   .replace(/\s+/g, ' ')
   .trim() || n;
 
+/** 2026-12-25：「慎用」模型（catalog 标了 caution，或说明里带「慎用」）。只标灰/提示，不禁用、不下架——训练/研究时可能还要用 */
+export const isCaution = (m: { desc?: string; caution?: unknown } | undefined | null): boolean =>
+  !!m && (m.caution === true || /慎用/.test(String(m.desc ?? '')));
+/** 下拉选项标灰用的 style（仍可选） */
+export const optStyle = (m: { desc?: string; caution?: unknown }): { color: string } | undefined =>
+  isCaution(m) ? { color: '#8a93a6' } : undefined;
+
 export type PitchEngine = 'fcpe' | 'rmvpe' | 'swiftf0' | 'pesto' | 'pitchy-sing' | 'judge';
 export const PITCH_ENGINES: Array<{ id: PitchEngine; label: string; note: string }> = [
   { id: 'judge', label: '三裁判 F0（默认）', note: '默认提取器：RMVPE + FCPE 先粗测，差 >300 音分时才由 SwiftF0、Pitchy-Sing、PESTO 三位裁判多数投票（裁判自己的音高不进结果）；首次用自动装依赖并下约 20MB Pitchy 模型。' },
@@ -32,7 +39,7 @@ export interface StudioState {
   env: { ready: boolean; steps: Array<{ id: string; name: string; state: string; detail?: string; sec?: number }>; gpu: { name: string; memoryMB: number; vendor?: string } | null };
   recipe: { id: string; name: string; use: Record<string, unknown> };
   recipes: Array<{ id: string; name: string; note: string; use?: { separate: string; karaoke: string | null; dereverb: string | null; lyrics: string | null; pitch: boolean; key?: 'auto' | 'none' | number; opentune?: boolean; steps?: Array<{ id: string; params?: Record<string, string | number | boolean>; backend?: string }>; workflowLayout?: Record<string, { x: number; y: number }> } }>;
-  models: Array<{ id: string; step: string; name: string; note: string; license: string; desc?: string; installed: boolean; bytes: number; downloading?: { done: number; total: number }; error?: string; uvr6Model?: string; uvr6Method?: string }>;
+  models: Array<{ id: string; step: string; name: string; note: string; license: string; desc?: string; caution?: boolean; installed: boolean; bytes: number; downloading?: { done: number; total: number }; error?: string; uvr6Model?: string; uvr6Method?: string }>;
   voices: Array<{ id: string; name: string; index?: string }>;
   voice: string | null;
   /** 换声桥实际在用的 ckpt（可能和上面选的不一致） */
@@ -49,6 +56,14 @@ export interface StudioState {
   lyricsEngine?: 'auto' | 'qwen' | 'whisper';
   /** 第一遍分离的后端：msst 默认 / uvr6 实验 */
   separatorEngine?: 'msst' | 'uvr6';
+  /** 对唱歌曲拆男女声：auto 自动判断 / on 开 / off 关 */
+  duetMode?: 'auto' | 'on' | 'off';
+  /** 对唱换声谁：female 女声 / male 男声 / both 两边都换（双小满） */
+  duetTarget?: 'female' | 'male' | 'both';
+  /** 对唱双音色：女声轨用哪个音色（voice id；空 = 跟随当前换声音色 voice） */
+  duetVoiceFemale?: string;
+  /** 对唱双音色：男声轨用哪个音色（voice id；空 = 跟随当前换声音色 voice） */
+  duetVoiceMale?: string;
   uvr6Model?: string;
   uvr6Method?: 'mdx' | 'vr' | 'demucs';
   uvr6KaraokeModel?: string;

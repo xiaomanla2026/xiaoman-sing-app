@@ -346,6 +346,44 @@ pub fn train_steps_per_epoch(cut: usize, batch: u32) -> i64 {
     1.max(((cut as i64) + (batch as i64) - 1) / (batch as i64))
 }
 
+/// 2026-12-25：训练进程退出码非 0 时，判断训练是不是「其实已经跑完了」。
+/// 官方 reflow/solver.py 跑完最后一轮不打印任何结束语——只在 train.log 里留下最后一步 `step: N` 和一段 `<validation>` + `loss: 数值`
+/// （中间隔着几十个样本的采样进度条）。所以认：全文里最大的 step（parse_step 规则）≥ 总步数，且最后一个 `<validation>` 之后有 `loss: 数字`。
+/// steps<=0（不知道总步数）时只要求有 step 行 + 末段验证。
+pub fn log_looks_finished(log_text: &str, steps: i64) -> bool {
+    let mut max_step: u64 = 0;
+    for line in log_text.lines() {
+        if let Some(s) = parse_step(line) {
+            if s > max_step { max_step = s; }
+        }
+    }
+    let reached = if steps > 0 { max_step >= steps as u64 } else { max_step > 0 };
+    let after = match log_text.rfind("<validation>") {
+        Some(i) => &log_text[i + "<validation>".len()..],
+        None => "",
+    };
+    reached && has_loss_value(after)
+}
+
+/// 一段文本里有没有 `loss:` 后面跟着数字（允许空格/制表符；`loss: nan` 不算）。
+fn has_loss_value(s: &str) -> bool {
+    let b = s.as_bytes();
+    let mut i = 0;
+    while i + 5 <= b.len() {
+        if &b[i..i + 5] == b"loss:" {
+            let mut j = i + 5;
+            while j < b.len() && (b[j] == b' ' || b[j] == b'\t') { j += 1; }
+            if j < b.len() && (b[j].is_ascii_digit() || (b[j] == b'-' && j + 1 < b.len() && b[j + 1].is_ascii_digit())) {
+                return true;
+            }
+            i += 5;
+        } else {
+            i += 1;
+        }
+    }
+    false
+}
+
 pub struct TrainConfigInput {
     pub expdir: String,
     pub device: String,
@@ -633,5 +671,23 @@ mod tests {
         assert_eq!(got[3]["state"], "done"); assert_eq!(got[3]["label"], "练好了：model_10.pt");
         assert_eq!(got[4]["state"], "failed"); assert_eq!(got[4]["label"], "没练成");
         assert!(restore_train_jobs(&json!({"not":"array"})).is_empty());
+    }
+
+    #[test]
+    fn log_looks_finished_detects_completed_training() {
+        let bar: String = (0..60).map(|i| format!("sample time step:  76%|######   | 19/25 [00:00<00:00, {}.00it/s]\n", 170 + i)).collect();
+        let full = format!("epoch: 119 |  24/ 25 | exp | batch/s: 2.00 | lr: 0.0002 | loss: 0.174 | time: 1:05:43.7 | step: 3000\n --- <validation> --- \n{}loss: 0.383. \n", bar);
+        assert!(log_looks_finished(&full, 3000));
+        assert!(!log_looks_finished(&full, 3001));      // 没跑满
+        assert!(log_looks_finished(&full, 2500));       // 超过总步数也算跑满
+        assert!(!log_looks_finished(&full.replacen("loss: 0.383", "loss: nan", 1), 3000)); // 验证没给出数值
+        let cut = &full[..full.rfind("loss: 0.383").unwrap()];
+        assert!(!log_looks_finished(cut, 3000));         // 验证跑到一半（没有 loss 行）
+        let early = "epoch: 3 | 5/ 25 | exp | step: 80\nsample time step: 25/25\n --- <validation> --- \nloss: 0.5\n";
+        assert!(!log_looks_finished(early, 3000));       // 中途退出：步数没满
+        let no_val = "epoch: 119 |  24/ 25 | exp | step: 3000\n";
+        assert!(!log_looks_finished(no_val, 3000));      // 步数到了但没有验证结果
+        assert!(log_looks_finished("step: 3000\n<validation>\nloss: 0.383", 0)); // 不知道总步数时只认 step + 验证
+        assert!(!log_looks_finished("", 3000));
     }
 }

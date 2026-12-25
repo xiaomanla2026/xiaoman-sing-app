@@ -2,7 +2,7 @@
 //!
 //! 对照 `shelf.ts`：`Shelf.download`（单线程队列，一次一个）+ `downloadNow` + `fetchFile`/`curlToPart`（curl `.part` 续传、大小校验、sha256 校验失败删 part 换源）
 //! + `importFrom`（在给定目录最多三层里按「文件名|大小」找、sha256 匹配后硬链接/复制到目标位置；共享模型 ensureShared）。
-//! 简化：未迁并行分片（`fetchFileParallel` 2–6 路 Range）与 Node fetch 兜底——单连接 curl（带 `-C -` 续传、`--retry 3`、低速超时 60s）；进度轮询 200ms。
+//! 2026-12-25：补齐 `fetchFileParallel` 2–6 路 Range 并行分片（≥64 MiB 的件先并发下，失败/服务器不支持 Range 回退单连接 curl）；小文件走单连接 curl（带 `-C -` 续传、`--retry 3`、低速超时 60s）；进度轮询 200ms。
 //! GET studio 的 `models[].downloading` / `models[].error` 由 `busy_progress` / `error_of` 提供（studio::shelf_status 读取）。
 
 use std::collections::{HashMap, VecDeque};
@@ -258,9 +258,150 @@ fn download_core(job: &Job) -> Result<(), String> {
     Ok(())
 }
 
-/// 同 fetchFile 的 curl 单连接路径：下到 `<target>.part`（已有 .part 时 `curl -C -` 续传；续传失败删掉从零重来一次），
-/// 期间每 200ms 用 .part 大小更新 busy 进度；完成后大小必须等于 size，sha 非空则再校验哈希（不符删 part 报「校验不对（文件内容和预期的不一样）」）；
-/// 通过后删旧 target 并 rename。
+/// 2026-12-25：大文件多连接分片（同 Node shelf.ts `fetchFileParallel` 2–6 路 Range）。
+/// 已有 `.part` 时把它当第 0 段（继续保留），把剩余字节切成 n 段并发 curl 到 `<part>.chunk.N`；全部成功且各段长度正确后拼成 `<part>.join`，
+/// 校验大小 + sha256 通过才落到 target。任何一步不行（curl 失败 / 服务器不支持 Range 导致长度不对）都清理分片返回 Ok(false)，
+/// 由 fetch_file 回退单连接 curl。校验不对返回 Err（与单连接同句，不再换源重试）。
+#[allow(clippy::too_many_arguments)]
+fn fetch_parallel(id: &str, url: &str, target: &Path, part: &Path, size: u64, sha: &str, have: u64, base: u64, total: u64, name: &str) -> Result<bool, String> {
+    struct Chunk {
+        file: PathBuf,
+        a: u64,
+        b: u64,
+    }
+    let remaining = size.saturating_sub(have);
+    if remaining == 0 {
+        return Ok(false);
+    }
+    let per = 128 * 1024 * 1024u64;
+    let n = ((size + per - 1) / per).clamp(2, 6);
+    let chunk = (remaining + n - 1) / n;
+    let part_s = part.to_string_lossy().to_string();
+    let mut chunks: Vec<Chunk> = Vec::new();
+    for i in 0..n {
+        let a = have + i * chunk;
+        if a >= size {
+            break;
+        }
+        let b = (size - 1).min(have + (i + 1) * chunk - 1);
+        let file = PathBuf::from(format!("{}.chunk.{}", part_s, i));
+        let _ = fs::remove_file(&file);
+        chunks.push(Chunk { file, a, b });
+    }
+    if chunks.is_empty() {
+        return Ok(false);
+    }
+    let cleanup = |chunks: &[Chunk]| {
+        for c in chunks {
+            let _ = fs::remove_file(&c.file);
+        }
+        let _ = fs::remove_file(format!("{}.join", part_s));
+    };
+    let mut children: Vec<std::process::Child> = Vec::new();
+    for c in &chunks {
+        let mut cmd = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+        // 同 Node：60 秒没速度（<50KB/s）就失败回退单线程，镜像挂住不会永远等
+        cmd.args(["-L", "--fail", "--retry", "3", "--retry-delay", "2", "--retry-all-errors", "--connect-timeout", "20", "--speed-limit", "50000", "--speed-time", "60"]);
+        cmd.args(["-s", "-r"]).arg(format!("{}-{}", c.a, c.b)).arg("-o").arg(&c.file).arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        match cmd.spawn() {
+            Ok(ch) => children.push(ch),
+            Err(_) => {
+                for ch in children.iter_mut() {
+                    let _ = ch.kill();
+                    let _ = ch.wait();
+                }
+                cleanup(&chunks);
+                return Ok(false);
+            }
+        }
+    }
+    let mut all_ok = true;
+    loop {
+        let mut all_done = true;
+        for ch in children.iter_mut() {
+            match ch.try_wait() {
+                Ok(Some(st)) => {
+                    if !st.success() {
+                        all_ok = false;
+                    }
+                }
+                Ok(None) => all_done = false,
+                Err(_) => all_ok = false,
+            }
+        }
+        let mut done = have;
+        for c in &chunks {
+            let want = c.b - c.a + 1;
+            done += std::fs::metadata(&c.file).map(|m| m.len().min(want)).unwrap_or(0);
+        }
+        {
+            let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
+            s.busy.insert(id.to_string(), json!({"done": base + done.min(size), "total": total, "file": name}));
+        }
+        if all_done {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    if !all_ok {
+        cleanup(&chunks);
+        return Ok(false);
+    }
+    for c in &chunks {
+        let want = c.b - c.a + 1;
+        if std::fs::metadata(&c.file).map(|m| m.len()).unwrap_or(0) != want {
+            cleanup(&chunks);
+            return Ok(false);
+        }
+    }
+    let join = PathBuf::from(format!("{}.join", part_s));
+    let join_res: std::io::Result<()> = (|| {
+        let mut out = fs::File::create(&join)?;
+        if have > 0 {
+            let mut f = fs::File::open(part)?;
+            std::io::copy(&mut f, &mut out)?;
+        }
+        for c in &chunks {
+            let mut f = fs::File::open(&c.file)?;
+            std::io::copy(&mut f, &mut out)?;
+        }
+        std::io::Write::flush(&mut out)?;
+        Ok(())
+    })();
+    if join_res.is_err() {
+        cleanup(&chunks);
+        return Ok(false);
+    }
+    let got = std::fs::metadata(&join).map(|m| m.len()).unwrap_or(0);
+    if got != size {
+        cleanup(&chunks);
+        return Ok(false);
+    }
+    if !sha.is_empty() && !setup_base::verify_file(&join, size, Some(sha)) {
+        cleanup(&chunks);
+        return Err("校验不对（文件内容和预期的不一样）".to_string());
+    }
+    let _ = fs::rename(&join, part);
+    let _ = fs::remove_file(target);
+    fs::rename(part, target).map_err(|e| format!("rename 失败：{}", e))?;
+    for c in &chunks {
+        let _ = fs::remove_file(&c.file);
+    }
+    {
+        let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
+        s.busy.insert(id.to_string(), json!({"done": base + size, "total": total, "file": name}));
+    }
+    Ok(true)
+}
+
+/// 同 fetchFile：大文件（≥64 MiB）先走多连接分片 `fetch_parallel`，不行回退 curl 单连接；下到 `<target>.part`
+/// （已有 .part 时 `curl -C -` 续传；续传失败删掉从零重来一次），期间每 200ms 用 .part 大小更新 busy 进度；
+/// 完成后大小必须等于 size，sha 非空则再校验哈希（不符删 part 报「校验不对（文件内容和预期的不一样）」）；通过后删旧 target 并 rename。
 #[allow(clippy::too_many_arguments)]
 fn fetch_file(id: &str, url: &str, target: &Path, size: u64, sha: &str, base: u64, total: u64, name: &str) -> Result<(), String> {
     let part = PathBuf::from(format!("{}.part", target.to_string_lossy()));
@@ -271,6 +412,13 @@ fn fetch_file(id: &str, url: &str, target: &Path, size: u64, sha: &str, base: u6
     if have > size {
         let _ = fs::remove_file(&part);
         have = 0;
+    }
+    if size >= 64 * 1024 * 1024 && have < size {
+        match fetch_parallel(id, url, target, &part, size, sha, have, base, total, name) {
+            Ok(true) => return Ok(()),
+            Ok(false) => {}
+            Err(e) => return Err(e),
+        }
     }
     let mut attempt = 0u32;
     loop {
@@ -497,6 +645,11 @@ mod tests {
     }
 
     /// 极简本机 HTTP 服务：`/ok` → 200 "hello"（5 字节），`/junk` → 200 "abcd"（4 字节），其它 → 404；支持 Range（206）。
+    /// 300,000 字节可预测数据（分片下载测试用）
+    fn big_data() -> Vec<u8> {
+        (0..300_000usize).map(|i| ((i * 7 + 3) % 251) as u8).collect()
+    }
+
     fn spawn_http() -> u16 {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
@@ -515,13 +668,17 @@ mod tests {
                     "/ok" => ("200 OK", b"hello".to_vec()),
                     "/junk" => ("200 OK", b"abcd".to_vec()),
                     "/ok2" => ("200 OK", b"world".to_vec()),
+                    "/big" => ("200 OK", big_data()),
                     _ => ("404 Not Found", b"nope".to_vec()),
                 };
                 if let (Some(r), "200 OK") = (range, status) {
-                    if let Some((a, _)) = r.split_once('-') {
-                        if let Ok(start) = a.parse::<usize>() {
-                            let tail = if start <= body.len() { body[start..].to_vec() } else { Vec::new() };
-                            let head = format!("HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\nConnection: close\r\n\r\n", tail.len(), start, body.len().saturating_sub(1), body.len());
+                    if let Some((a, b)) = r.split_once('-') {
+                        if let Ok(start) = a.trim().parse::<usize>() {
+                            // 2026-12-25：支持闭区间 `a-b`（分片下载）与 `a-`（开放尾）
+                            let last = body.len().saturating_sub(1);
+                            let end = if b.trim().is_empty() { last } else { b.trim().parse::<usize>().unwrap_or(last).min(last) };
+                            let tail = if start <= end && start < body.len() { body[start..=end].to_vec() } else { Vec::new() };
+                            let head = format!("HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\nConnection: close\r\n\r\n", tail.len(), start, end, body.len());
                             let _ = c.write_all(head.as_bytes());
                             let _ = c.write_all(&tail);
                             continue;
@@ -665,6 +822,40 @@ mod tests {
         let (st2, j2) = handle_import(&rt, &home, &json!({"dirs": [src.to_string_lossy().to_string()]}));
         assert_eq!(st2, 200);
         assert_eq!(j2["imported"], json!([]));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn fetch_parallel_joins_ranges_and_verifies() {
+        let port = spawn_http();
+        let base = format!("http://127.0.0.1:{}", port);
+        let data = big_data();
+        let size = data.len() as u64;
+        let sha = setup_base::sha256_hex(&data);
+        let d = tmp("parallel");
+        let chunk_path = |part: &Path| PathBuf::from(format!("{}.chunk.0", part.to_string_lossy()));
+        let join_path = |part: &Path| PathBuf::from(format!("{}.join", part.to_string_lossy()));
+        // 全新下载：2 段 Range → 拼接 → 校验通过 → 落到 target，分片/join 清理掉
+        let target = d.join("big.bin");
+        let part = PathBuf::from(format!("{}.part", target.to_string_lossy()));
+        let r = fetch_parallel("pt1", &format!("{}/big", base), &target, &part, size, &sha, 0, 0, size, "big.bin");
+        assert_eq!(r, Ok(true));
+        assert_eq!(fs::read(&target).unwrap(), data);
+        assert!(!part.exists() && !chunk_path(&part).exists() && !join_path(&part).exists());
+        // 已有 .part 前 1000 字节：保留前面，只并发下剩余部分
+        let target2 = d.join("big2.bin");
+        let part2 = PathBuf::from(format!("{}.part", target2.to_string_lossy()));
+        fs::write(&part2, &data[..1000]).unwrap();
+        let r = fetch_parallel("pt2", &format!("{}/big", base), &target2, &part2, size, &sha, 1000, 0, size, "big.bin");
+        assert_eq!(r, Ok(true));
+        assert_eq!(fs::read(&target2).unwrap(), data);
+        // 校验不对：报错、不落 target、不留分片（part 还在，可换源重下）
+        let target3 = d.join("big3.bin");
+        let part3 = PathBuf::from(format!("{}.part", target3.to_string_lossy()));
+        let r = fetch_parallel("pt3", &format!("{}/big", base), &target3, &part3, size, &"00".repeat(32), 0, 0, size, "big.bin");
+        assert!(r.is_err() && r.as_ref().unwrap_err().contains("校验不对"), "{:?}", r);
+        assert!(!target3.exists());
+        assert!(!chunk_path(&part3).exists() && !join_path(&part3).exists());
         let _ = fs::remove_dir_all(&d);
     }
 }

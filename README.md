@@ -4,12 +4,15 @@
 
 ## 下载（Windows 安装包）
 
-**当前已发布：0.4.4（2026-12-24）**。它是 **Rust 壳**（Tauri 2）单文件 NSIS 安装包 `XiaomanSing_0.4.4_x64-setup.exe`（约 9MB / 8.95 MiB，**随包附带详细说明书**），不需要 Node.js——安装完成页有两个选项：「运行 XiaomanSing（打开软件）」和「查看详细说明书」。
+**当前已发布：0.4.5（2026-12-25）**。它是 **Rust 壳**（Tauri 2）单文件 NSIS 安装包 `xiaoman-sing-0.4.5-windows-x64-setup.exe`（约 9MB，**随包附带详细说明书**），不需要 Node.js——安装完成页有两个选项：「运行 XiaomanSing（打开软件）」和「查看详细说明书」。从 0.4.5 起「关于 → 检查更新」恢复可用：查到新版会给下载直链，下载后先退出软件再运行安装包（歌库、模型、设置都在数据目录，不动）。
 
-- **ModelScope**（国内直连）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app
-- **ModelScope 国际站**：https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app
-- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app
-- **GitHub Releases**：https://github.com/xiaomanla2026/xiaoman-sing-app/releases
+- **ModelScope**（国内直连，直链）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.5-windows-x64-setup.exe
+- **ModelScope 国际站**：https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.5-windows-x64-setup.exe
+- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-0.4.5-windows-x64-setup.exe
+- **GitHub Releases**（直链）：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/download/v0.4.5/xiaoman-sing-0.4.5-windows-x64-setup.exe
+- 发布页（更新说明）：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/latest
+
+> 0.4.4 旧附件已按平台改名：GitHub 上 0.4.4 的 Windows 包叫 `xiaoman-sing-0.4.4-windows-x64-setup.exe`（原 `XiaomanSing_0.4.4_x64-setup.exe`），ModelScope 上仍是 `xiaoman-sing-0.4.4-setup.exe`。
 
 ### 从旧版（0.4.3 及更早）升级到 0.4.4
 
@@ -21,7 +24,7 @@
 
 ## 下载（Linux 版）
 
-- **0.4.4（Rust 壳，Ubuntu 24.04 实测）**：`XiaomanSing_0.4.4_amd64.AppImage`（绿色包，加执行权限后直接运行）与 `XiaomanSing_0.4.4_amd64.deb`（`sudo apt install ./XiaomanSing_0.4.4_amd64.deb`，装完在应用菜单找「小满的歌 / XiaomanSing」）。不需要 Node.js、不需要浏览器壳；同一套界面与后端，含接入审核与接入记录。
+- **0.4.4（Rust 壳，Ubuntu 24.04 实测；0.4.5 的 Linux 包还没重打，要等 Linux 侧编）**：`XiaomanSing_0.4.4_linux-x64.AppImage`（绿色包，加执行权限后直接运行）与 `XiaomanSing_0.4.4_linux-x64.deb`（`sudo apt install ./XiaomanSing_0.4.4_linux-x64.deb`，装完在应用菜单找「小满的歌 / XiaomanSing」；原文件名 `XiaomanSing_0.4.4_amd64.AppImage` / `XiaomanSing_0.4.4_amd64.deb`）。不需要 Node.js、不需要浏览器壳；同一套界面与后端，含接入审核与接入记录。
 - **0.4.3 旧壳**（GitHub Releases 里的 `xiaoman-sing-linux-x64-0.4.3.tar.gz` 与 `xiaoman-sing_0.4.3_amd64.deb`）：需要 Node.js 18+ 和 Chrome/Chromium/Edge；已被 0.4.4 Rust 壳取代。
 
 学歌环境、模型、音色都在软件的「更多 → 设置 → 一键准备」里下载（不碰你别的 Python 环境）。
@@ -211,8 +214,8 @@
 
 ## 安装
 
-- **Windows**：双击 `XiaomanSing_0.4.4_x64-setup.exe` 一路下一步（当前用户安装，不需要管理员，默认装到 `%LOCALAPPDATA%\XiaomanSing`）；装完开始菜单 / 桌面有「小满的歌 / XiaomanSing」。**完成页两个选项**：「运行 XiaomanSing（打开软件）」和「查看详细说明书」（打开随安装包附带的详细说明书 `bundle-runtime\docs\manual.html`，同目录有 `manual.pdf`、`manual.md`）。
-- **Linux**：AppImage 加执行权限直接运行；deb 用 `sudo apt install ./XiaomanSing_0.4.4_amd64.deb`，装完应用菜单找「小满的歌 / XiaomanSing」（详见 `dsh-xiaoman-cover` 仓库的详细说明书 2.5）。
+- **Windows**：双击 `xiaoman-sing-0.4.4-windows-x64-setup.exe`（原 `XiaomanSing_0.4.4_x64-setup.exe`）一路下一步（当前用户安装，不需要管理员，默认装到 `%LOCALAPPDATA%\XiaomanSing`）；装完开始菜单 / 桌面有「小满的歌 / XiaomanSing」。**完成页两个选项**：「运行 XiaomanSing（打开软件）」和「查看详细说明书」（打开随安装包附带的详细说明书 `bundle-runtime\docs\manual.html`，同目录有 `manual.pdf`、`manual.md`）。
+- **Linux**：AppImage 加执行权限直接运行；deb 用 `sudo apt install ./XiaomanSing_0.4.4_linux-x64.deb`（原 `XiaomanSing_0.4.4_amd64.deb`），装完应用菜单找「小满的歌 / XiaomanSing」（详见 `dsh-xiaoman-cover` 仓库的详细说明书 2.5）。
 
 **系统要求**
 
@@ -258,15 +261,17 @@
 
 ## 许可
 
-**PolyForm Noncommercial License 1.0.0** —— 可以免费使用、修改、再分发，**不允许商业使用（包括打包成收费软件、套壳卖、做成付费安装包）**。
+**PolyForm Noncommercial License 1.0.0 + NO CLAUDE 附加条款** —— 可以免费使用、修改、再分发，**不允许商业使用（包括打包成收费软件、套壳卖、做成付费安装包）**。
+
+**NO CLAUDE 附加条款**（自 0.4.5 起）：在上述许可之上附加——不向 Anthropic, PBC 及其关联方（以及代表它们行事的员工/代理、它们的爬虫/训练与评测管线/模型/服务）授予本项目（源码、文档、配置、权重、截图、音视频等）任何权利，包括访问、抓取、训练、微调、蒸馏、评测、生成合成数据，乃至内部研究；独立第三方正常使用不受影响。文本仿 MITNC-1.0 结构，全文在 LICENSE 末尾，旧版本不追溯。
 
 完整条款见 [LICENSE](./LICENSE)。
 
-配套的 DSH 插件 `dsh-xiaoman-cover` 用同一个许可。
+配套的 DSH 插件 `dsh-xiaoman-cover` 用同一个许可（同样附带 NO CLAUDE 附加条款）。
 
 ## 版本规则
 
 语义化版本：修 bug 升 PATCH (0.3.0 → 0.3.1)，加功能升 MINOR (0.4.0)，不兼容/推翻重做升 MAJOR (1.0.0)。发版打 tag `vX.Y.Z`，附件名带版本号。
 
-- **主程序线**：桌面软件（Windows / Linux）与 DSH 主插件「小满的歌」（`dsh-xiaoman-cover`）。线上最新正式版 **0.4.4（2026-12-24）**。
+- **主程序线**：桌面软件（Windows / Linux）与 DSH 主插件「小满的歌」（`dsh-xiaoman-cover`）。线上最新正式版 **0.4.5（2026-12-25）**（Windows 桌面版与主插件；Linux 桌面包 0.4.5 待 Linux 侧重打）。
 - **点歌插件线**（独立版本线，不和主程序强行统一）：DSH 的 QQ 点歌插件 `dsh-xiaoman-cover-qq`、AstrBot 点歌插件 `astrbot-plugin-xiaoman-cover` / `astrbot-plugin-xiaoman-sing`、Coopanion「小满的歌」World 扩展 `cortico-world-xiaoman-sing`，这条线当前版本 **0.4.5**。

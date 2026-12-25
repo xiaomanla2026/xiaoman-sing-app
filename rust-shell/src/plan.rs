@@ -73,7 +73,7 @@ fn setup_python(data_dir: &str) -> String {
 
 // ---------- 进度/参数校验（同 recipe.ts chainOf / validateStepParams / coerceParam） ----------
 
-const KNOWN_STEPS: [&str; 14] = ["load", "separate", "karaoke", "dereverb", "opentune", "lyrics", "pitch", "convert", "analyze", "mix", "denoise", "deess", "enhance", "loudnorm"];
+const KNOWN_STEPS: [&str; 16] = ["load", "separate", "duet", "duet2", "karaoke", "dereverb", "opentune", "lyrics", "pitch", "convert", "analyze", "mix", "denoise", "deess", "enhance", "loudnorm"];
 const LEGACY_LIFT_KEYS: [&str; 4] = ["separator", "karaoke", "dereverb", "whisperModel"];
 
 fn step_param_map(step_id: &str, key: &str) -> Option<&'static str> {
@@ -506,7 +506,50 @@ fn build_config(ctx: &BuildCtx, paths: Option<&Value>) -> Result<(Map<String, Va
         }
     }
 
-    let steps = chain_of(ctx.schemas, usev)?;
+    let mut steps = chain_of(ctx.schemas, usev)?;
+    // 对唱拆男女声（2026-12-24；2026-12-25 归一化）：duetMode 是三态总开关——
+    //   off → 链里不要 duet/duet2；auto/on 且模型已装 → 保证链里有 duet（有「拆主唱」就替换、没有就插在 separate 后），
+    //   target=both 时保证 convert 后有 duet2；auto 但模型没装 → 去掉链里手写的 duet/duet2 回退老链路；on 但模型没装 → 报错。
+    // 先把 steps 里已有的 duet/duet2 摘掉再按规则放回：自定义链里已写了 duet/duet2 时不会重复插（12-25 修：之前会插两遍）。
+    let duet_mode = mget(usev, "duetMode").unwrap_or("auto").trim().to_string();
+    let duet_target = mget(usev, "duetTarget").unwrap_or("female").trim().to_string();
+    steps.retain(|s| !matches!(s.get("id").and_then(|v| v.as_str()), Some("duet") | Some("duet2")));
+    let mut duet_cfg: Option<Value> = None;
+    if duet_mode != "off" {
+        if let Some(m) = from_shelf("duet-mf-aufr33") {
+            let mut o = m.as_object().cloned().unwrap_or_default();
+            o.insert("mode".into(), json!(duet_mode));
+            o.insert("target".into(), json!(duet_target));
+            duet_cfg = Some(Value::Object(o));
+            let mut ns: Vec<Value> = Vec::new();
+            let mut placed = false;
+            for s in steps.drain(..) {
+                if !placed && s.get("id").and_then(|v| v.as_str()) == Some("karaoke") {
+                    ns.push(json!({"id": "duet"}));
+                    placed = true;
+                } else {
+                    ns.push(s);
+                }
+            }
+            if !placed {
+                if let Some(i) = ns.iter().position(|s| s.get("id").and_then(|v| v.as_str()) == Some("separate")) {
+                    ns.insert(i + 1, json!({"id": "duet"}));
+                } else {
+                    ns.push(json!({"id": "duet"}));
+                }
+            }
+            if duet_target == "both" {
+                if let Some(i) = ns.iter().position(|s| s.get("id").and_then(|v| v.as_str()) == Some("convert")) {
+                    ns.insert(i + 1, json!({"id": "duet2"}));
+                } else {
+                    ns.push(json!({"id": "duet2"}));
+                }
+            }
+            steps = ns;
+        } else if duet_mode == "on" {
+            return Err("对唱拆男女声设为「开」，但还没下载「男/女声分离（aufr33）」模型：去「学歌设置 → 模型货架」下载它，或把「对唱歌曲 · 拆男女声」改回「自动/关」".to_string());
+        }
+    }
     let fast = sep_id != "logic-roformer";
     let mut svc = Map::new();
     svc.insert("chunkSec".into(), json!(0));
@@ -538,6 +581,9 @@ fn build_config(ctx: &BuildCtx, paths: Option<&Value>) -> Result<(Map<String, Va
         config.insert("separator".into(), json!({"type": sep.get("type").cloned().unwrap_or(json!("")), "config": sep.get("config").cloned().unwrap_or(json!("")), "checkpoint": sep.get("checkpoint").cloned().unwrap_or(json!(""))}));
     }
     config.insert("separateInstrumental".into(), json!(uvr6.is_none() && sep_id == "sep-deux"));
+    if let Some(dc) = &duet_cfg {
+        config.insert("duet".into(), dc.clone());
+    }
     if let Some(k) = kara {
         config.insert("karaoke".into(), k);
     }
@@ -646,7 +692,13 @@ pub fn build_plan_with_ckpt(runtime_dir: &Path, data_dir: &Path, out: &Path, ckp
     }
     let recipe = studio::resolve_recipe(&catalog, settings.get("recipe"));
     let recipe_id = recipe.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-    let usev = recipe.get("use").cloned().unwrap_or(json!({}));
+    let mut usev = recipe.get("use").cloned().unwrap_or(json!({}));
+    if let Some(o) = usev.as_object_mut() {
+        let dm = settings.get("duetMode").and_then(|v| v.as_str()).unwrap_or("auto").trim().to_string();
+        let dt = settings.get("duetTarget").and_then(|v| v.as_str()).unwrap_or("female").trim().to_string();
+        o.insert("duetMode".into(), json!(dm));
+        o.insert("duetTarget".into(), json!(dt));
+    }
     let shelf = studio::shelf_dir(&settings, &data_dir_str);
     let pre = studio::pretrain_dir(&settings, &data_dir_str);
     let voices = studio::voices_list(&data_dir_str);
@@ -701,6 +753,29 @@ pub fn build_plan_with_ckpt(runtime_dir: &Path, data_dir: &Path, out: &Path, ckp
         uvr6: crate::uvr6::uvr6_plan(&settings, data_dir, runtime_dir),
     };
     let (mut cfg_map, key) = build_config(&ctx, paths_val.as_ref())?;
+    // 2026-12-25 对唱双音色：duet 里写两条轨各自该用的 ckpt（voice-import/<id>/model.pth）；
+    // 女声轨音色 duetVoiceFemale / 男声轨音色 duetVoiceMale；没设（或找不到该音色）就跟随当前换声音色。
+    if let Some(duet) = cfg_map.get_mut("duet").and_then(|v| v.as_object_mut()) {
+        let default_ckpt = paths_val.as_ref().and_then(|p| p.get("svcCkpt")).and_then(|v| v.as_str()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        for (cfg_key, set_key) in [("ckptFemale", "duetVoiceFemale"), ("ckptMale", "duetVoiceMale")] {
+            let want = settings.get(set_key).and_then(|v| v.as_str()).unwrap_or("").trim();
+            let mut ck = String::new();
+            if !want.is_empty() && !want.contains('/') && !want.contains('\\') && !want.contains("..") {
+                if let Some(v) = voices.iter().find(|v| v.get("id").and_then(|x| x.as_str()) == Some(want)) {
+                    let model_path = v.get("model").and_then(|x| x.as_str()).unwrap_or("");
+                    if !model_path.is_empty() && Path::new(model_path).exists() {
+                        ck = studio::norm_path(&data_dir.join("svc").join("exp").join("voice-import").join(want).join("model.pth"));
+                    }
+                }
+            }
+            if ck.is_empty() {
+                if let Some(d) = &default_ckpt { ck = d.clone(); }
+            }
+            if !ck.is_empty() {
+                duet.insert(cfg_key.into(), json!(ck));
+            }
+        }
+    }
     let s_harmony = settings.get("harmonyMix").cloned().unwrap_or(json!(0.4));
     let s_acc = settings.get("accompanimentMix").cloned().unwrap_or(json!(0.8)); // 2026-12-23 Batch 41：默认伴奏比例 0.9→0.8（哥哥听感：原 0.9 时伴奏略压人声）
     if !cfg_map.contains_key("harmonyMix") {
@@ -784,6 +859,178 @@ mod tests {
         assert_eq!(plan.env.get("PYTHONIOENCODING").map(|s| s.as_str()), Some("utf-8"));
         assert!(plan.env.get("PATH").map(|p| p.starts_with(&j(&j(&data_s, &["engine"]), &["bin"]))).unwrap_or(false));
         assert!(plan.env.contains_key("DSH_SING_SVC"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn plan_duet_modes_control_steps_and_config() {
+        // 2026-12-25：对唱拆男女声——Rust build_config 按 duetMode/duetTarget 把 karaoke 换成 duet / 换声后插 duet2，并写 duet 配置
+        let runtime = std::env::current_dir().unwrap().join("bundle-runtime");
+        assert!(runtime.join("plugin").join("assets").join("catalog.json").exists());
+        let root = std::env::temp_dir().join(format!("xm-rust-duet-test-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let data = root.join("data");
+        let out = root.join("out");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&data).unwrap();
+        fs::create_dir_all(&out).unwrap();
+        let pyrel = if cfg!(windows) { "engine/venv/Scripts/python.exe" } else { "engine/venv/bin/python" };
+        let mut files = vec![pyrel.to_string()];
+        for rel in [
+            "msst/pretrain/config_vocals_mel_band_roformer_kj.yaml",
+            "msst/pretrain/MelBandRoformer.ckpt",
+            "msst/pretrain/mel_band_roformer_karaoke_becruily.ckpt",
+            "msst/pretrain/dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt",
+            "msst/configs/config_karaoke_becruily.yaml",
+            "msst/configs/dereverb_mel_band_roformer_anvuew.yaml",
+        ] { files.push(rel.to_string()); }
+        for rel in files {
+            let fp = data.join(&rel);
+            if let Some(par) = fp.parent() { fs::create_dir_all(par).unwrap(); }
+            fs::write(&fp, b"fixture").unwrap();
+        }
+        let read = |p: &PlanResult| -> Value { serde_json::from_str(&fs::read_to_string(&p.config).unwrap()).unwrap() };
+        let ids_of = |v: &Value| -> Vec<String> {
+            v["steps"].as_array().unwrap().iter().filter_map(|s| s.get("id").and_then(|x| x.as_str()).map(|x| x.to_string())).collect()
+        };
+        // 模型没装：auto 回退老链路（karaoke），不写 duet
+        fs::write(data.join("settings.json"), r#"{"recipe":{"id":"recommended"},"duetMode":"auto","duetTarget":"both"}"#).unwrap();
+        let p = build_plan(&runtime, &data, &out).expect("auto without model");
+        let got = read(&p);
+        assert_eq!(ids_of(&got), vec!["load", "separate", "karaoke", "dereverb", "pitch", "convert", "analyze", "mix", "lyrics"]);
+        assert!(got.get("duet").is_none());
+        // on 但没模型：报中文错误
+        fs::write(data.join("settings.json"), r#"{"recipe":{"id":"recommended"},"duetMode":"on","duetTarget":"female"}"#).unwrap();
+        let err = match build_plan(&runtime, &data, &out) { Ok(_) => panic!("on without model should fail"), Err(e) => e };
+        assert!(err.contains("还没下载"), "err: {}", err);
+        // 装上模型：auto + female → karaoke 换成 duet，不插 duet2
+        let duet_dir = data.join("models").join("duet-mf-aufr33");
+        fs::create_dir_all(&duet_dir).unwrap();
+        fs::write(duet_dir.join("bs_male_female_aufr33_config.yaml"), b"fixture").unwrap();
+        fs::write(duet_dir.join("bs_male_female_aufr33.ckpt"), b"fixture").unwrap();
+        fs::write(data.join("settings.json"), r#"{"recipe":{"id":"recommended"},"duetMode":"auto","duetTarget":"female"}"#).unwrap();
+        let p = build_plan(&runtime, &data, &out).expect("auto+female");
+        let got = read(&p);
+        assert_eq!(ids_of(&got), vec!["load", "separate", "duet", "dereverb", "pitch", "convert", "analyze", "mix", "lyrics"]);
+        assert_eq!(got["duet"]["mode"], "auto");
+        assert_eq!(got["duet"]["target"], "female");
+        assert_eq!(got["duet"]["type"], "bs_roformer");
+        let ck = got["duet"]["checkpoint"].as_str().unwrap().replace('\\', "/");
+        assert!(ck.ends_with("models/duet-mf-aufr33/bs_male_female_aufr33.ckpt"), "duet ckpt: {}", ck);
+        // both → 换声后插 duet2
+        fs::write(data.join("settings.json"), r#"{"recipe":{"id":"recommended"},"duetMode":"auto","duetTarget":"both"}"#).unwrap();
+        let p = build_plan(&runtime, &data, &out).expect("auto+both");
+        let got = read(&p);
+        assert_eq!(ids_of(&got), vec!["load", "separate", "duet", "dereverb", "pitch", "convert", "duet2", "analyze", "mix", "lyrics"]);
+        assert_eq!(got["duet"]["target"], "both");
+        // off → 有模型也不启用
+        fs::write(data.join("settings.json"), r#"{"recipe":{"id":"recommended"},"duetMode":"off","duetTarget":"both"}"#).unwrap();
+        let p = build_plan(&runtime, &data, &out).expect("off");
+        let got = read(&p);
+        assert_eq!(ids_of(&got), vec!["load", "separate", "karaoke", "dereverb", "pitch", "convert", "analyze", "mix", "lyrics"]);
+        assert!(got.get("duet").is_none());
+        // ---- 2026-12-25 归一化：自定义 steps 里已经手写了 duet / duet2 的情况 ----
+        let mk_settings = |mode: &str, target: &str, steps: Value| -> Value {
+            json!({
+                "duetMode": mode, "duetTarget": target,
+                "recipe": {"id": "custom", "custom": {
+                    "separate": "sep-kim", "karaoke": "kara-becruily", "dereverb": "derev-anvuew",
+                    "lyrics": "whisper-large-v3", "pitch": true, "opentune": false,
+                    "svc": {"chunkSec": 60, "step": 25}, "steps": steps
+                }}
+            })
+        };
+        let write_settings = |v: &Value| fs::write(data.join("settings.json"), serde_json::to_string(v).unwrap()).unwrap();
+        // 1) 自定义链已写 duet（替换了 karaoke）、auto+female → 只留一个 duet，不重复插
+        write_settings(&mk_settings("auto", "female", json!([{"id":"load"},{"id":"separate"},{"id":"duet"},{"id":"dereverb"},{"id":"pitch"},{"id":"convert"},{"id":"analyze"},{"id":"mix"},{"id":"lyrics"}])));
+        let p = build_plan(&runtime, &data, &out).expect("custom duet auto+female");
+        let got = read(&p);
+        assert_eq!(ids_of(&got), vec!["load", "separate", "duet", "dereverb", "pitch", "convert", "analyze", "mix", "lyrics"]);
+        assert!(got.get("duet").is_some());
+        // 2) 旧式误存：链里 duet 和 karaoke 同时在 → 归一成单个 duet
+        write_settings(&mk_settings("auto", "female", json!([{"id":"load"},{"id":"separate"},{"id":"duet"},{"id":"karaoke"},{"id":"dereverb"},{"id":"pitch"},{"id":"convert"},{"id":"analyze"},{"id":"mix"},{"id":"lyrics"}])));
+        let p = build_plan(&runtime, &data, &out).expect("custom duet+karaoke");
+        let got = read(&p);
+        assert_eq!(ids_of(&got), vec!["load", "separate", "duet", "dereverb", "pitch", "convert", "analyze", "mix", "lyrics"]);
+        // 3) 自定义链已写 duet + duet2，auto+both → duet2 只一个且在换声后
+        write_settings(&mk_settings("auto", "both", json!([{"id":"load"},{"id":"separate"},{"id":"duet"},{"id":"dereverb"},{"id":"pitch"},{"id":"convert"},{"id":"duet2"},{"id":"analyze"},{"id":"mix"},{"id":"lyrics"}])));
+        let p = build_plan(&runtime, &data, &out).expect("custom duet2 both");
+        let got = read(&p);
+        assert_eq!(ids_of(&got), vec!["load", "separate", "duet", "dereverb", "pitch", "convert", "duet2", "analyze", "mix", "lyrics"]);
+        assert_eq!(got["duet"]["target"], "both");
+        // 4) 自定义链写了 duet + duet2，但 mode=off → 两个都摘掉、不写 duet 配置
+        write_settings(&mk_settings("off", "both", json!([{"id":"load"},{"id":"separate"},{"id":"duet"},{"id":"dereverb"},{"id":"pitch"},{"id":"convert"},{"id":"duet2"},{"id":"analyze"},{"id":"mix"},{"id":"lyrics"}])));
+        let p = build_plan(&runtime, &data, &out).expect("custom duet off");
+        let got = read(&p);
+        assert_eq!(ids_of(&got), vec!["load", "separate", "dereverb", "pitch", "convert", "analyze", "mix", "lyrics"]);
+        assert!(got.get("duet").is_none());
+        // 5) 自定义链写了 duet，但 auto 且模型没装 → 摘掉 duet 回退老链路（不报错，也不留没有配置的 duet 步骤）
+        fs::remove_dir_all(&duet_dir).unwrap();
+        write_settings(&mk_settings("auto", "female", json!([{"id":"load"},{"id":"separate"},{"id":"duet"},{"id":"dereverb"},{"id":"pitch"},{"id":"convert"},{"id":"analyze"},{"id":"mix"},{"id":"lyrics"}])));
+        let p = build_plan(&runtime, &data, &out).expect("custom duet auto without model");
+        let got = read(&p);
+        assert_eq!(ids_of(&got), vec!["load", "separate", "dereverb", "pitch", "convert", "analyze", "mix", "lyrics"]);
+        assert!(got.get("duet").is_none());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn plan_duet_dual_voice_ckpts() {
+        // 2026-12-25 对唱双音色：duet.ckptFemale/ckptMale = 女声轨/男声轨该用的换声音色 ckpt（voice-import/<id>/model.pth）；没设/无效跟随当前
+        let runtime = std::env::current_dir().unwrap().join("bundle-runtime");
+        assert!(runtime.join("plugin").join("assets").join("catalog.json").exists());
+        let root = std::env::temp_dir().join(format!("xm-rust-duet-voice-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let data = root.join("data");
+        let out = root.join("out");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&data).unwrap();
+        fs::create_dir_all(&out).unwrap();
+        let pyrel = if cfg!(windows) { "engine/venv/Scripts/python.exe" } else { "engine/venv/bin/python" };
+        let mut files = vec![pyrel.to_string()];
+        for rel in [
+            "msst/pretrain/config_vocals_mel_band_roformer_kj.yaml",
+            "msst/pretrain/MelBandRoformer.ckpt",
+            "msst/pretrain/mel_band_roformer_karaoke_becruily.ckpt",
+            "msst/pretrain/dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt",
+            "msst/configs/config_karaoke_becruily.yaml",
+            "msst/configs/dereverb_mel_band_roformer_anvuew.yaml",
+            "models/duet-mf-aufr33/bs_male_female_aufr33_config.yaml",
+            "models/duet-mf-aufr33/bs_male_female_aufr33.ckpt",
+        ] { files.push(rel.to_string()); }
+        for rel in files {
+            let fp = data.join(&rel);
+            if let Some(par) = fp.parent() { fs::create_dir_all(par).unwrap(); }
+            fs::write(&fp, b"fixture").unwrap();
+        }
+        for vid in ["xiaoman-dsvc", "male-tenor"] {
+            let vd = data.join("voices").join(vid);
+            fs::create_dir_all(&vd).unwrap();
+            fs::write(vd.join("voice.json"), format!(r#"{{"name":"{}","addedAt":1}}"#, vid)).unwrap();
+            fs::write(vd.join("model.pth"), b"fixture").unwrap();
+        }
+        let read = |p: &PlanResult| -> Value { serde_json::from_str(&fs::read_to_string(&p.config).unwrap()).unwrap() };
+        let safe = "C:/safe/voice-import/xiaoman-dsvc/model.pth".to_string();
+        let write_s = |v: &Value| fs::write(data.join("settings.json"), serde_json::to_string(v).unwrap()).unwrap();
+        // 1) 两边都换 + 男声轨音色=male-tenor → ckptFemale 跟随当前（safe），ckptMale 指向 male-tenor 的 voice-import ckpt
+        write_s(&json!({"recipe":{"id":"recommended"},"voice":"xiaoman-dsvc","duetMode":"on","duetTarget":"both","duetVoiceMale":"male-tenor"}));
+        let p = build_plan_with_ckpt(&runtime, &data, &out, Some(safe.clone())).expect("dual voice plan");
+        let got = read(&p);
+        let ids: Vec<String> = got["steps"].as_array().unwrap().iter().filter_map(|s| s.get("id").and_then(|x| x.as_str()).map(|x| x.to_string())).collect();
+        assert!(ids.contains(&"duet".to_string()) && ids.contains(&"duet2".to_string()), "steps: {:?}", ids);
+        assert_eq!(got["duet"]["ckptFemale"], "C:/safe/voice-import/xiaoman-dsvc/model.pth");
+        let male = got["duet"]["ckptMale"].as_str().unwrap().replace('\\', "/");
+        assert!(male.ends_with("svc/exp/voice-import/male-tenor/model.pth"), "ckptMale: {}", male);
+        // 2) 女声轨音色也指定 → ckptFemale 跟着变
+        write_s(&json!({"recipe":{"id":"recommended"},"voice":"xiaoman-dsvc","duetMode":"on","duetTarget":"both","duetVoiceFemale":"male-tenor","duetVoiceMale":"male-tenor"}));
+        let p = build_plan_with_ckpt(&runtime, &data, &out, Some(safe.clone())).expect("both voices set");
+        let got = read(&p);
+        let fe = got["duet"]["ckptFemale"].as_str().unwrap().replace('\\', "/");
+        assert!(fe.ends_with("svc/exp/voice-import/male-tenor/model.pth"), "ckptFemale: {}", fe);
+        // 3) 没设 / 设了不存在的音色 → 跟随当前（safe ckpt）
+        write_s(&json!({"recipe":{"id":"recommended"},"voice":"xiaoman-dsvc","duetMode":"on","duetTarget":"male","duetVoiceMale":"no-such-voice"}));
+        let p = build_plan_with_ckpt(&runtime, &data, &out, Some(safe.clone())).expect("unknown voice falls back");
+        let got = read(&p);
+        assert_eq!(got["duet"]["ckptMale"], "C:/safe/voice-import/xiaoman-dsvc/model.pth");
+        assert_eq!(got["duet"]["ckptFemale"], "C:/safe/voice-import/xiaoman-dsvc/model.pth");
         let _ = fs::remove_dir_all(&root);
     }
 

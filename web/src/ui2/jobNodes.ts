@@ -3,7 +3,7 @@
  * 节点 id 与 assets/steps.json / pipeline.STAGES 一致。
  */
 export const JOB_NODE_NAME: Record<string, string> = {
-  load: '取音频', separate: '分离人声', karaoke: '拆主唱', dereverb: '去混响', pitch: '修音高', convert: '换声',
+  load: '取音频', separate: '分离人声', duet: '拆男女声', duet2: '第二声部换声', karaoke: '拆主唱', dereverb: '去混响', pitch: '修音高', convert: '换声',
   opentune: 'OpenTune 修准', denoise: '降噪', deess: '去齿音', enhance: '人声增强', analyze: '节拍/段落/口型',
   mix: '混音', loudnorm: '响度统一', lyrics: '对歌词',
 };

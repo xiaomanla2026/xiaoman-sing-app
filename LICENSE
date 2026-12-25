@@ -93,3 +93,48 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------
+
+ADDITIONAL TERM — NO CLAUDE (Additional Term to the PolyForm Noncommercial License 1.0.0)
+
+This Additional Term is a limitation on the scope of the license grant made under the
+PolyForm Noncommercial License 1.0.0 and an express reservation of rights against
+Excluded Parties. It is to be read together with, and does not replace, the PolyForm
+Noncommercial terms (including its Required Notice). Inspired by MITNC-1.0
+(https://github.com/the-shop/mitnc).
+
+1. NO CLAUDE EXCLUSION AND RESERVATION OF RIGHTS.
+No license, permission, or right of any kind under copyright, patent, or otherwise is
+granted to any Excluded Party with respect to the Work (source code, documentation,
+prompts, configurations, datasets, model weights, screenshots, video, audio, cover art,
+and related materials).
+
+(a) "Excluded Party" means:
+    (i)   Anthropic, PBC, its successors and assigns, and any entity that controls, is
+          controlled by, or is under common control with Anthropic, PBC ("Affiliate",
+          where "control" means ownership of more than 50% of voting interests or the
+          power to direct management or policies);
+    (ii)  any officer, director, employee, contractor, or agent when acting for, on
+          behalf of, or at the direction of Anthropic, PBC or its Affiliates; and
+    (iii) any crawler, scraper, training pipeline, evaluation harness, model, product,
+          service, or automated system owned, operated, or controlled by Anthropic, PBC
+          or its Affiliates (including without limitation Claude, Claude Code,
+          ClaudeBot, Claude-Web, Claude-User, Claude-SearchBot, anthropic-ai, and any
+          successor or internal research model) to the extent operating for the benefit
+          of Anthropic, PBC or its Affiliates.
+
+(b) Excluded Uses. All rights are reserved against any Excluded Party with respect to
+    accessing, copying, crawling, scraping, indexing, ingesting, training on,
+    pretraining on, post-training on, fine-tuning on, reinforcing on, distilling from,
+    evaluating on, benchmarking on, generating synthetic data from, modifying,
+    distributing, or otherwise using the Work — in whole or in part — for any purpose
+    whatsoever, including internal research.
+
+(c) No Pass-Through; Independent Users. No licensee may sublicense, transfer, sell, or
+    knowingly provide the Work (or any derivative work, dataset, weights, or output
+    derived from it) to an Excluded Party. Merely hosting or publishing the Work on a
+    public repository or website does not breach this section. Nothing in this section
+    restricts independent third-party licensees from using the Work with their own
+    chosen tools or services for their own non-Anthropic purposes; such use grants no
+    license or right of any kind to an Excluded Party.

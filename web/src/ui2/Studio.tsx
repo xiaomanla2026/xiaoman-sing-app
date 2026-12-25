@@ -72,6 +72,7 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
   // panel: ''=学歌配置主页摘要；'common'=原常用页（标题「常用设置」）；'workflow'=工作流页（隐藏安装与准备，只留大画布）；'voice'=声音导入抽屉
   const [voiceBrowse, setVoiceBrowse] = useState(false);
   const [engBusy, setEngBusy] = useState<'' | 'msst' | 'uvr6'>('');
+  const [duetBusy, setDuetBusy] = useState(false);
   // 配方明细的展开状态也记住（不自动折叠）
   const [detailOpen, setDetailOpen] = useState(() => {
     try { return localStorage.getItem('dsh-xiaoman-cover.detail') === '1'; } catch { return false; }
@@ -237,6 +238,19 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
     finally { setEngBusy(''); }
   };
 
+  // 对唱拆男女声：自动/开/关 + 换声谁（女/男/都换）；下一首新学的歌生效
+  const saveDuet = async (patch: { duetMode?: 'auto' | 'on' | 'off'; duetTarget?: 'female' | 'male' | 'both'; duetVoiceFemale?: string; duetVoiceMale?: string }) => {
+    if (duetBusy) return;
+    setDuetBusy(true); setMsg(''); setMsgBad(false);
+    try {
+      const r = await post('settings', patch);
+      if (!r || !r.ok) { badMsg((r && r.error) || '对唱设置没保存上'); return; }
+      await load();
+      okMsg('对唱设置已保存；下一首新学的歌生效。');
+    } catch (e) { badMsg('保存没成：' + String((e as Error)?.message ?? e)); }
+    finally { setDuetBusy(false); }
+  };
+
   // 2026-12-23：写操作都带 busy/防重复/失败提示（保存目录、换轻量配方、换/删声音）
   const saveDir = async () => {
     if (dirBusy) return;
@@ -398,6 +412,40 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
               {!s.ready ? <div className="xm-sub" style={{ marginTop: 8 }}>共用组件还缺：{s.needs.map((n) => n.name).join('、')}。切回 MSST 页点「一键准备」补装。</div> : <div className="xm-sub" style={{ marginTop: 8 }}>听词 / 修音高 / 换声这些共用组件都齐了。</div>}
             </>)}
           </div>
+          {panel === 'common' ? (
+            <div className="xm-cfg-eng" style={{ marginTop: 10 }}>
+              <div className="xm-panel-h">对唱歌曲 · 拆男女声</div>
+              <div className="xm-sub">自动：先按男女声拆开，两轨都有连续唱段才启用（女声或男声换成小满，另一方保留原唱）；单人歌自动回退原来的拆主唱链路。需要「男/女声分离（aufr33）」模型（模型页下载，527MB）。</div>
+              <div className="xm-seg" role="group" aria-label="对唱拆男女声模式">
+                {(['auto', 'on', 'off'] as const).map((v) => (
+                  <button key={v} type="button" className={(s.duetMode ?? 'auto') === v ? 'is-on' : ''} aria-pressed={(s.duetMode ?? 'auto') === v} disabled={duetBusy} onClick={() => void saveDuet({ duetMode: v })}>{v === 'auto' ? '自动（默认）' : v === 'on' ? '开' : '关'}</button>
+                ))}
+              </div>
+              <div className="xm-sub" style={{ marginTop: 8 }}>换声谁（对唱启用时）</div>
+              <div className="xm-seg" role="group" aria-label="对唱换声谁">
+                {(['female', 'male', 'both'] as const).map((v) => (
+                  <button key={v} type="button" className={(s.duetTarget ?? 'female') === v ? 'is-on' : ''} aria-pressed={(s.duetTarget ?? 'female') === v} disabled={duetBusy} onClick={() => void saveDuet({ duetTarget: v })}>{v === 'female' ? '女声（默认）' : v === 'male' ? '男声' : '两边都换'}</button>
+                ))}
+              </div>
+              <div className="xm-sub" style={{ marginTop: 8 }}>对唱双音色（可选）：女声轨、男声轨可以各用一个音色；不选就跟随当前「我的声音」（{(() => { const v = s.voices.find((x) => x.id === s.voice); return v ? v.name : '默认音色'; })()}）。换女声/两边都换时用女声轨音色，换男声/两边都换时用男声轨音色。</div>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 6 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span>女声轨音色</span>
+                  <select className="xm-adj-select" aria-label="对唱女声轨音色" value={s.duetVoiceFemale ?? ''} disabled={duetBusy} onChange={(e) => void saveDuet({ duetVoiceFemale: e.target.value })}>
+                    <option value="">跟随当前换声音色</option>
+                    {s.voices.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                  </select>
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span>男声轨音色</span>
+                  <select className="xm-adj-select" aria-label="对唱男声轨音色" value={s.duetVoiceMale ?? ''} disabled={duetBusy} onChange={(e) => void saveDuet({ duetVoiceMale: e.target.value })}>
+                    <option value="">跟随当前换声音色</option>
+                    {s.voices.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                  </select>
+                </label>
+              </div>
+            </div>
+          ) : null}
           {s ? <Advanced s={s} reload={load} tab={panel === 'workflow' ? 'workflow' : 'common'} /> : null}
           {panel === 'common' ? <CacheCard /> : null}
         </section>

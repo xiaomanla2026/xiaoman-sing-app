@@ -20,12 +20,13 @@ pub const BASE_STEPS: [(&str, &str); 7] = [
     ("deps", "安装其余依赖"),
     ("code", "放好学歌引擎"),
 ];
-pub const TAIL_STEPS: [(&str, &str); 6] = [
+pub const TAIL_STEPS: [(&str, &str); 7] = [
     ("svc", "装换声引擎（约 770 MB）"),
     ("bridge", "架好换声桥"),
     ("pretrain", "装底模（约 1 GB）"),
     ("opentune", "装修音软件 OpenTune（约 200 MB）"),
     ("voice", "装默认音色小满（约 1.0 GB）"),
+    ("voice_male", "装男声音色 nansheng-tenor2（约 1.0 GB）"),
     ("check", "自检"),
 ];
 
@@ -308,15 +309,15 @@ mod tests {
     #[test]
     fn steps_and_constants_match_ts() {
         let s = initial_steps();
-        assert_eq!(s.len(), 16);
+        assert_eq!(s.len(), 17);
         let ids: Vec<&str> = s.iter().map(|x| x["id"].as_str().unwrap()).collect();
-        assert_eq!(ids, vec!["gpu","uv","python","venv","torch","deps","code","sep","kara","derev","svc","bridge","pretrain","opentune","voice","check"]);
+        assert_eq!(ids, vec!["gpu","uv","python","venv","torch","deps","code","sep","kara","derev","svc","bridge","pretrain","opentune","voice","voice_male","check"]);
         assert_eq!(s[3]["name"], "建学歌专用环境");
         assert!(s.iter().all(|x| x["state"] == "pending"));
         // 按配方的动态模型步骤：名字里带模型名，固定前后段不变
         let dyn_s = build_steps(&[("sep", "装分离模型（KIM，约 0.9 GB）".to_string()), ("kara", "装拆主唱模型（becruily，约 1.7 GB）".to_string())]);
         let dyn_ids: Vec<&str> = dyn_s.iter().map(|x| x["id"].as_str().unwrap()).collect();
-        assert_eq!(dyn_ids, vec!["gpu","uv","python","venv","torch","deps","code","sep","kara","svc","bridge","pretrain","opentune","voice","check"]);
+        assert_eq!(dyn_ids, vec!["gpu","uv","python","venv","torch","deps","code","sep","kara","svc","bridge","pretrain","opentune","voice","voice_male","check"]);
         assert!(dyn_s[7]["name"].as_str().unwrap().contains("KIM"));
         // 底模 id 与 trainer::PRETRAIN_PACKS 一一对应且顺序一致
         let pack_ids: Vec<&str> = crate::trainer::PRETRAIN_PACKS.iter().map(|p| p.id).collect();

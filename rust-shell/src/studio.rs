@@ -144,6 +144,10 @@ fn default_settings(runtime_dir: &Path) -> Map<String, Value> {
     m.insert("voice".into(), Value::Null);
     m.insert("pitchEngine".into(), json!("judge"));
     m.insert("lyricsEngine".into(), json!("auto"));
+    m.insert("duetMode".into(), json!("auto"));
+    m.insert("duetTarget".into(), json!("female"));
+    m.insert("duetVoiceFemale".into(), json!(""));
+    m.insert("duetVoiceMale".into(), json!(""));
     m.insert("separatorEngine".into(), json!("msst"));
     // 2026-12-23 Batch 55：UVR6 引擎默认模型 = 推荐配方同一套共享三件套（已随推荐准备下载好，切 UVR6 不用再下别的）
     m.insert("uvr6Model".into(), json!("MB-Roformer-Kim"));
@@ -200,6 +204,15 @@ pub fn normalize_settings(raw: &Value, runtime_dir: &Path) -> Value {
     out.insert("lyricsEngine".into(), Value::String(match rv("lyricsEngine").and_then(|v| v.as_str()) {
         Some("qwen") => "qwen", Some("whisper") => "whisper", _ => "auto",
     }.to_string()));
+    out.insert("duetMode".into(), Value::String(match rv("duetMode").and_then(|v| v.as_str()) {
+        Some("on") => "on", Some("off") => "off", _ => "auto",
+    }.to_string()));
+    out.insert("duetTarget".into(), Value::String(match rv("duetTarget").and_then(|v| v.as_str()) {
+        Some("male") => "male", Some("both") => "both", _ => "female",
+    }.to_string()));
+    // 2026-12-25 对唱双音色：女声轨/男声轨各用哪个音色（voice id；空 = 跟随当前换声音色 settings.voice）
+    out.insert("duetVoiceFemale".into(), Value::String(trim_or(rv("duetVoiceFemale"), "")));
+    out.insert("duetVoiceMale".into(), Value::String(trim_or(rv("duetVoiceMale"), "")));
     out.insert("separatorEngine".into(), Value::String(match rv("separatorEngine").and_then(|v| v.as_str()) {
         Some("uvr6") => "uvr6", _ => "msst",
     }.to_string()));
@@ -263,7 +276,7 @@ pub fn normalize_settings(raw: &Value, runtime_dir: &Path) -> Value {
     let mut ordered = Map::new();
     for k in [
         "libraries", "python", "config", "remote", "maxSec", "songsDir", "recipe", "voice", "pitchEngine",
-        "lyricsEngine", "separatorEngine", "uvr6Model", "uvr6Method", "uvr6KaraokeModel", "uvr6KaraokeMethod",
+        "lyricsEngine", "duetMode", "duetTarget", "duetVoiceFemale", "duetVoiceMale", "separatorEngine", "uvr6Model", "uvr6Method", "uvr6KaraokeModel", "uvr6KaraokeMethod",
         "uvr6DereverbModel", "uvr6DereverbMethod", "uvr6EnsembleModels", "uvr6EnsembleAlgorithm", "harmonyMix",
         "accompanimentMix", "pretrainModel", "mirror", "tourSeen", "paths",
     ] {
@@ -1094,8 +1107,18 @@ fn studio_needs(env: &Env, recipe_id: &str, usev: &Value) -> Vec<Value> {
             out.push(json!({"kind": "model", "id": id, "name": model_name(&env.catalog, &id), "bytes": model_bytes_by_id(&env.catalog, &id)}));
         }
     }
+    // 2026-12-25：对唱「拆男女声」默认开启（duetMode=auto）——一键准备 / 缺件清单默认带上 aufr33 模型（527MB）。
+    // 关掉对唱（duetMode=off）或走 UVR6 时不要求；货架里没有这个模型（旧 catalog）也不要求。手动模式已在上面提前返回。
+    let duet_mode = env.settings.get("duetMode").and_then(|v| v.as_str()).unwrap_or("auto");
+    if !uvr && duet_mode != "off" && model_exists(&env.catalog, "duet-mf-aufr33") && !shelf_installed(&env.catalog, &env.shelf, &env.pre, "duet-mf-aufr33") {
+        out.push(json!({"kind": "model", "id": "duet-mf-aufr33", "name": model_name(&env.catalog, "duet-mf-aufr33"), "bytes": model_bytes_by_id(&env.catalog, "duet-mf-aufr33")}));
+    }
     if !env.data_dir.join("voices").join("xiaoman-dsvc").join("model.pth").exists() {
         out.push(json!({"kind": "voice", "name": "默认音色小满（约 1.0 GB）", "bytes": 1.05e9}));
+    }
+    // 2026-12-25：男声音色 nansheng-tenor2 也进默认链路（对唱双音色用；duetMode=off 时不要求）
+    if duet_mode != "off" && !crate::setup_svc::male_voice_ready(&env.data_dir) {
+        out.push(json!({"kind": "voice", "name": "男声音色 nansheng-tenor2（约 1.0 GB）", "bytes": 1.05e9}));
     }
     out
 }
@@ -1153,6 +1176,8 @@ pub struct PreparePlan {
     pub sep_model: Option<String>,
     pub kara_model: Option<String>,
     pub derev_model: Option<String>,
+    /// 2026-12-25：对唱拆男女声模型（duetMode≠off 且货架里有 duet-mf-aufr33 时默认带上，一键准备单独一步）
+    pub duet_model: Option<String>,
     pub dir: Option<String>,
     pub pretrain: bool,
     pub opentune: bool,
@@ -1191,6 +1216,8 @@ pub fn prepare_plan(runtime_dir: &Path, data_dir: &Path) -> Option<PreparePlan> 
     let sep_model = if uvr || six_stem { None } else { s_str("separate") };
     let kara_model = if uvr { None } else { s_str("karaoke") };
     let derev_model = if uvr { None } else { s_str("dereverb") };
+    let duet_mode = env.settings.get("duetMode").and_then(|v| v.as_str()).unwrap_or("auto");
+    let duet_model = if uvr || duet_mode == "off" || !model_exists(&env.catalog, "duet-mf-aufr33") { None } else { Some("duet-mf-aufr33".to_string()) };
     Some(PreparePlan {
         compat,
         sep: six_stem,
@@ -1198,6 +1225,7 @@ pub fn prepare_plan(runtime_dir: &Path, data_dir: &Path) -> Option<PreparePlan> 
         sep_model,
         kara_model,
         derev_model,
+        duet_model,
         dir,
         pretrain: recommended,
         opentune: recommended,
@@ -1347,6 +1375,8 @@ pub fn studio_body(runtime_dir: &Path, data_dir: &Path) -> Option<Value> {
         "mirror": !mirror_setting.is_empty() || !mirror_cat.is_empty(),
         "pitchEngine": str_field("pitchEngine", "judge"),
         "lyricsEngine": str_field("lyricsEngine", "auto"),
+        "duetMode": str_field("duetMode", "auto"),
+        "duetTarget": str_field("duetTarget", "female"),
         "separatorEngine": str_field("separatorEngine", "msst"),
         "uvr6Model": str_field("uvr6Model", "MB-Roformer-Kim"),
         "uvr6Method": str_field("uvr6Method", "mdx"),
@@ -1363,6 +1393,12 @@ pub fn studio_body(runtime_dir: &Path, data_dir: &Path) -> Option<Value> {
         "pretrain": pretrain_state(&env.data_dir),
         "lastCorpus": last_corpus,
     });
+    // 2026-12-25 对唱双音色（独立 insert，避免往 json! 宏里继续塞键触发 recursion_limit）
+    let mut body = body;
+    if let Some(o) = body.as_object_mut() {
+        o.insert("duetVoiceFemale".into(), Value::String(str_field("duetVoiceFemale", "")));
+        o.insert("duetVoiceMale".into(), Value::String(str_field("duetVoiceMale", "")));
+    }
     Some(body)
 }
 

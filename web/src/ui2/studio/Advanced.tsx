@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BASE, post, cleanName, gb, fmtSec, PITCH_ENGINES, type StudioState } from './shared';
+import { BASE, post, cleanName, gb, fmtSec, PITCH_ENGINES, optStyle, type StudioState } from './shared';
 import { Workflow } from './Workflow';
 import { effectiveSteps, type WfStep, type WfUse } from './workflowModel';
 import type { StepSchema } from '../../stepSchema';
 
 /** 旧后端没返回 stepSchema 时的名字兜底（正常情况全部来自 s.stepSchema，不再硬编码步骤库） */
 const LEGACY_STEP_NAMES: Record<string, string> = {
-  load: '取音频', separate: '分离人声', karaoke: '拆主唱', dereverb: '去混响', lyrics: '对歌词',
+  load: '取音频', separate: '分离人声', duet: '拆男女声', duet2: '第二声部换声', karaoke: '拆主唱', dereverb: '去混响', lyrics: '对歌词',
   opentune: 'OpenTune 修音准', pitch: '修音高', convert: '换成我的声音', analyze: '段落分析',
   mix: '混音', denoise: '降噪', deess: '去齿音', enhance: '人声增强', loudnorm: '响度统一',
 };
@@ -307,7 +307,7 @@ export function Advanced({ s, reload, tab: tabProp }: { s: StudioState; reload: 
                     ) : options.length ? (
                       <select aria-label={nm + ' 模型'} value={val ? String(val) : ''} onChange={(e) => applyStep(id, e.target.value || null)}>
                         {opt ? <option value="">关掉</option> : null}
-                        {options.map((m) => <option key={m.id} value={m.id}>{cleanName(m.name)}</option>)}
+                        {options.map((m) => <option key={m.id} value={m.id} style={optStyle(m)}>{cleanName(m.name)}</option>)}
                       </select>
                     ) : opt ? (
                       <button className="xm-mini-btn" onClick={() => applyStep(id, false)}>去掉这一步</button>

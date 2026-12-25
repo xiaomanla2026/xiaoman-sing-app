@@ -421,6 +421,12 @@ fn handle_conn(mut stream: TcpStream, ctx: &Ctx) -> std::io::Result<()> {
         if path == "/api/health" {
             return handle_health(&mut stream, ctx, head_only);
         }
+        // 2026-12-25（0.4.5）：桌面版「检查更新」恢复——读本地版本 + 四路更新源查最新正式版（Rust version.rs，同旧 Node 壳 /api/version）
+        if path == "/api/version" {
+            let force = query_param(&target, "force").map(|v| v == "1").unwrap_or(false);
+            let v = crate::version::app_update_response(&ctx.runtime_dir, force);
+            return write_json(&mut stream, 200, "OK", &v, head_only);
+        }
         if path == "/api/songs" {
             return write_json(&mut stream, 200, "OK", &json!({"ok": true, "songs": library_briefs(ctx)}), head_only);
         }
@@ -2631,9 +2637,9 @@ fn handle_health(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io:
             let ready = s.get("ready").and_then(|v| v.as_bool()).unwrap_or(false);
             let needs = s.get("needs").cloned().unwrap_or(json!([]));
             let songs = library_briefs(ctx).len();
-            json!({"ok": true, "service": "xiaoman-sing", "ready": ready, "needs": needs, "songs": songs})
+            json!({"ok": true, "service": "xiaoman-sing", "ready": ready, "needs": needs, "songs": songs, "version": crate::version::current_version(&ctx.runtime_dir)})
         }
-        None => json!({"ok": true, "service": "xiaoman-sing", "ready": false, "needs": ["体检失败（稍后重试）"], "songs": 0}),
+        None => json!({"ok": true, "service": "xiaoman-sing", "ready": false, "needs": ["体检失败（稍后重试）"], "songs": 0, "version": crate::version::current_version(&ctx.runtime_dir)}),
     };
     if val.get("ready").and_then(|v| v.as_bool()).is_some() && val.get("needs").and_then(|v| v.as_array()).map(|a| a.len() != 1 || a[0] != "体检失败（稍后重试）").unwrap_or(false) {
         if let Ok(mut g) = HEALTH_CACHE.lock() {

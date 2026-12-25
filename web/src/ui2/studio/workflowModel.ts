@@ -22,7 +22,7 @@ export type WfUse = {
 export type WfMixSettings = { harmonyMix?: number; accompanimentMix?: number };
 
 /** 与 assets/sing/pipeline.py 的 EXECUTION_ORDER 一致（只决定展示/保存顺序，执行端还会再排一次） */
-export const EXECUTION_ORDER = ['load', 'separate', 'karaoke', 'dereverb', 'pitch', 'convert', 'opentune', 'denoise', 'deess', 'enhance', 'analyze', 'mix', 'loudnorm', 'lyrics'];
+export const EXECUTION_ORDER = ['load', 'separate', 'duet', 'karaoke', 'dereverb', 'pitch', 'convert', 'duet2', 'opentune', 'denoise', 'deess', 'enhance', 'analyze', 'mix', 'loudnorm', 'lyrics'];
 export const REQUIRED_IDS = ['load', 'separate', 'pitch', 'convert', 'mix'];
 
 export const GROUP_LABEL: Record<string, string> = { input: '输入', split: '分离', voice: '声音', postfx: '后处理', output: '成品', lyrics: '歌词' };

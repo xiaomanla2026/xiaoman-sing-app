@@ -9,6 +9,8 @@ import { jobNodeName, jobNodeStateLabel, jobShortReason } from './jobNodes';
 export const MINI_NEEDS: Record<string, string[]> = {
   load: [],
   separate: ['load'],
+  duet: ['separate'],
+  duet2: ['convert'],
   karaoke: ['separate'],
   dereverb: ['karaoke'],
   pitch: ['dereverb'],
@@ -22,7 +24,7 @@ export const MINI_NEEDS: Record<string, string[]> = {
   loudnorm: ['mix'],
   lyrics: ['dereverb'],
 };
-const ORDER = ['load', 'separate', 'karaoke', 'dereverb', 'pitch', 'convert', 'opentune', 'denoise', 'deess', 'enhance', 'analyze', 'mix', 'loudnorm', 'lyrics'];
+const ORDER = ['load', 'separate', 'duet', 'karaoke', 'dereverb', 'pitch', 'convert', 'duet2', 'opentune', 'denoise', 'deess', 'enhance', 'analyze', 'mix', 'loudnorm', 'lyrics'];
 const rank = (id: string) => { const i = ORDER.indexOf(id); return i < 0 ? 999 : i; };
 
 export interface MiniFlowNode { id: string; name: string; state: string; status: string; x: number; y: number; tip: string }
