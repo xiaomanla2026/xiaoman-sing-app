@@ -8,4 +8,5 @@
 
 pub(crate) mod guard;
 pub(crate) mod protocol;
+pub(crate) mod routes;
 pub(crate) mod static_files;

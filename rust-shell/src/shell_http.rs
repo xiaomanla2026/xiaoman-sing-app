@@ -22,33 +22,32 @@ use serde_json::json;
 // write_raw / write_json / write_json_ns / json_body 在这里 pub(crate) 重导出，其它 *_svc.rs 的 crate::shell_http::write_* 继续可用。
 use crate::http::guard::local_api_allowed;
 use crate::http::protocol::{find_head_end, MAX_BODY};
-use crate::http::static_files::find_static;
 pub(crate) use crate::http::protocol::{json_body, write_json, write_json_ns, write_raw};
 
 /// 2026-12-22 Batch 6b：修音常驻 worker（edit_worker.py），按需启动/串行/5 分钟空闲回收。
 static EDIT_WORKER: std::sync::OnceLock<Arc<crate::editor::EditWorker>> = std::sync::OnceLock::new();
 
-fn edit_worker() -> Option<Arc<crate::editor::EditWorker>> {
+pub(crate) fn edit_worker() -> Option<Arc<crate::editor::EditWorker>> {
     EDIT_WORKER.get().cloned()
 }
 
 const SHELL_PORT: u16 = 17890;
 /// 2026-12-23 Batch 45：本进程实际绑定的端口（headless 可用备用端口与另一个数据目录的实例共存）。同源校验认实际端口。
 static BOUND_PORT: AtomicU16 = AtomicU16::new(SHELL_PORT);
-fn bound_port() -> u16 {
+pub(crate) fn bound_port() -> u16 {
     BOUND_PORT.load(Ordering::SeqCst)
 }
 
 /// 2026-12-23 Batch 32：本进程是不是无窗口 API 模式（`--headless` / `--api-only`）。
 /// 只有这个模式下 `/api/quit` 才真的允许停服务（桌面 GUI 模式的退出仍归托盘窗口逻辑）。
-fn is_headless() -> bool {
+pub(crate) fn is_headless() -> bool {
     static H: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *H.get_or_init(|| std::env::args().skip(1).any(|a| a == "--headless" || a == "--api-only"))
 }
 
-struct Ctx {
+pub(crate) struct Ctx {
     /// 运行目录（bundle-runtime）：里面有 ui/、plugin/、home.txt
-    runtime_dir: PathBuf,
+    pub(crate) runtime_dir: PathBuf,
 }
 
 /// 尝试在 127.0.0.1:17890 启动 Rust 外壳 HTTP 服务。绑定失败（端口已被别的进程占用）返回 false，由调用方沿用旧逻辑复用外部服务。
@@ -88,7 +87,7 @@ pub fn start_on(runtime_dir: PathBuf, port: u16) -> bool {
     true
 }
 
-fn handle_conn(mut stream: TcpStream, ctx: &Ctx) -> std::io::Result<()> {
+pub(crate) fn handle_conn(mut stream: TcpStream, ctx: &Ctx) -> std::io::Result<()> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
     let _ = stream.set_nodelay(true);
     let mut buf: Vec<u8> = Vec::with_capacity(8192);
@@ -154,352 +153,10 @@ fn handle_conn(mut stream: TcpStream, ctx: &Ctx) -> std::io::Result<()> {
         }
     }
 
-    if method == "POST" {
-        match path.as_str() {
-            "/api/dsh-xiaoman-cover/access/set" => return handle_access_set(&mut stream, ctx, &body, head_only),
-            "/api/dsh-xiaoman-cover/access/serve" => return handle_access_serve(&mut stream, ctx, &headers, &body, head_only),
-            "/api/dsh-xiaoman-cover/learn" => return handle_learn(&mut stream, ctx, &headers, &body, head_only),
-            "/api/dsh-xiaoman-cover/rerun" => return handle_rerun(&mut stream, ctx, &body, head_only),
-            "/api/dsh-xiaoman-cover/cancel" => return handle_cancel(&mut stream, ctx, &body, head_only),
-            "/api/dsh-xiaoman-cover/job-remove" => return handle_job_remove(&mut stream, ctx, &body, head_only),
-            "/api/dsh-xiaoman-cover/player" => return handle_player(&mut stream, ctx, &body, head_only),
-            "/api/dsh-xiaoman-cover/cache-clear" => return handle_cache_clear(&mut stream, ctx, head_only),
-            "/api/dsh-xiaoman-cover/cache-tidy" => return handle_cache_tidy(&mut stream, ctx, head_only),
-            "/api/dsh-xiaoman-cover/edit-phrase" => return handle_edit_phrase(&mut stream, ctx, &body, head_only),
-            "/api/dsh-xiaoman-cover/edit-save" => return handle_edit_save(&mut stream, ctx, &body, head_only),
-            "/api/dsh-xiaoman-cover/edit-auto" => return handle_edit_auto(&mut stream, ctx, &body, head_only),
-            "/api/dsh-xiaoman-cover/two-track" => return handle_two_track(&mut stream, ctx, &body, head_only),
-            "/api/dsh-xiaoman-cover/dataset-start" => {
-                let b = json_body(&body);
-                return match crate::dataset_svc::handle_start(&b) {
-                    Ok(j) => write_json_ns(&mut stream, 200, "OK", &j, head_only),
-                    Err(e) => write_json_ns(&mut stream, 400, "Bad Request", &json!({"ok": false, "error": e}), head_only),
-                };
-            }
-            "/api/dsh-xiaoman-cover/dataset-stop" => return write_json_ns(&mut stream, 200, "OK", &crate::dataset_svc::handle_stop(), head_only),
-            "/api/dsh-xiaoman-cover/train-start" => {
-                let b = json_body(&body);
-                return match crate::training_svc::handle_start(&b) {
-                    Ok(j) => write_json_ns(&mut stream, 200, "OK", &j, head_only),
-                    Err(e) => write_json_ns(&mut stream, 400, "Bad Request", &json!({"ok": false, "error": e}), head_only),
-                };
-            }
-            "/api/dsh-xiaoman-cover/train-stop" => return write_json_ns(&mut stream, 200, "OK", &crate::training_svc::handle_stop(), head_only),
-            "/api/dsh-xiaoman-cover/voice-profile" => return handle_voice_profile(&mut stream, ctx, head_only),
-            "/api/dsh-xiaoman-cover/voice-range" => return handle_voice_range(&mut stream, ctx, &body, head_only),
-            "/api/dsh-xiaoman-cover/voice-sync" => {
-                let dd = data_dir(ctx);
-                let (st, j) = crate::voices_svc::voice_sync(&ctx.runtime_dir, &dd);
-                return write_json_ns(&mut stream, st, "OK", &j, head_only);
-            }
-            "/api/dsh-xiaoman-cover/voice-check" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = crate::voices_svc::voice_check(&ctx.runtime_dir, &dd, &b);
-                return write_json_ns(&mut stream, st, "OK", &j, head_only);
-            }
-            "/api/dsh-xiaoman-cover/voice-import" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = crate::voices_svc::voice_import(&ctx.runtime_dir, &dd, &b);
-                return write_json_ns(&mut stream, st, "OK", &j, head_only);
-            }
-            "/api/dsh-xiaoman-cover/voice-use" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = crate::voices_svc::voice_use(&ctx.runtime_dir, &dd, &b);
-                return write_json_ns(&mut stream, st, "OK", &j, head_only);
-            }
-            "/api/dsh-xiaoman-cover/voice-remove" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = crate::voices_svc::voice_remove(&ctx.runtime_dir, &dd, &b);
-                return write_json_ns(&mut stream, st, "OK", &j, head_only);
-            }
-            "/api/dsh-xiaoman-cover/voice-rename" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = crate::voices_svc::voice_rename(&dd, &b);
-                return write_json_ns(&mut stream, st, "OK", &j, head_only);
-            }
-            "/api/dsh-xiaoman-cover/svc-model" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = crate::voices_svc::svc_model(&ctx.runtime_dir, &dd, &b);
-                return write_json_ns(&mut stream, st, "OK", &j, head_only);
-            }
-            "/api/dsh-xiaoman-cover/pretrain-download" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = crate::setup_svc::handle_pretrain_download(&ctx.runtime_dir, &dd, &b);
-                return write_json_ns(&mut stream, st, "OK", &j, head_only);
-            }
-            // 2026-12-22 Batch 9c：保存设置（含 recipe 校验 / 音高提取器准备）与首次引导标记 tour 由 Rust 直答；
-            // separatorEngine 切到 uvr6 的分支仍整条代理 Node（Rust 未迁 UVR6 运行时）。
-            "/api/dsh-xiaoman-cover/settings" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = crate::settings_svc::handle_settings_post(&ctx.runtime_dir, &dd, &b);
-                let reason = match st { 400 => "Bad Request", 500 => "Internal Server Error", _ => "OK" };
-                return write_json_ns(&mut stream, st, reason, &j, head_only);
-            }
-            "/api/dsh-xiaoman-cover/tour" => {
-                let dd = data_dir(ctx);
-                let (st, j) = crate::settings_svc::handle_tour(&ctx.runtime_dir, &dd);
-                let reason = if st == 500 { "Internal Server Error" } else { "OK" };
-                return write_json_ns(&mut stream, st, reason, &j, head_only);
-            }
-            // 2026-12-22 Batch 9b：选配方（内置/自定义校验）由 Rust 直答并落盘 settings.json
-            "/api/dsh-xiaoman-cover/recipe" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = crate::recipe_svc::handle_recipe_post(&ctx.runtime_dir, &dd, &b);
-                let reason = match st { 400 => "Bad Request", 500 => "Internal Server Error", _ => "OK" };
-                return write_json_ns(&mut stream, st, reason, &j, head_only);
-            }
-            // 2026-12-22 Batch 10f：搜索（B 站搜索 / B 站视频链接解析 / YouTube yt-dlp 搜索）由 Rust 直答
-            "/api/dsh-xiaoman-cover/search" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = crate::search_svc::handle_search(&ctx.runtime_dir, &dd, &b);
-                let reason = match st { 400 => "Bad Request", 404 => "Not Found", 502 => "Bad Gateway", _ => "OK" };
-                return write_json_ns(&mut stream, st, reason, &j, head_only);
-            }
-            // 2026-12-22 Batch 10d：后台补歌词（plan → prepare.py --lyrics-only，pythonw 后台进程）
-            "/api/dsh-xiaoman-cover/lyrics-fill" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = crate::lyrics_fill::handle_lyrics_fill(&ctx.runtime_dir, &dd, &b);
-                let reason = match st { 400 => "Bad Request", 404 => "Not Found", 500 => "Internal Server Error", _ => "OK" };
-                return write_json_ns(&mut stream, st, reason, &j, head_only);
-            }
-            // 2026-12-22 Batch 10c：在线歌词匹配（QQ 音乐优先、网易云兜底；lyrics-match 写回 song.json）
-            "/api/dsh-xiaoman-cover/local-lyrics" => {
-                let b = json_body(&body);
-                let (st, j) = crate::lyrics_svc::handle_local_lyrics(&b);
-                return write_json_ns(&mut stream, st, "OK", &j, head_only);
-            }
-            "/api/dsh-xiaoman-cover/lyrics-match" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = crate::lyrics_svc::handle_lyrics_match(&ctx.runtime_dir, &dd, &b);
-                let reason = match st { 400 => "Bad Request", 404 => "Not Found", 500 => "Internal Server Error", _ => "OK" };
-                return write_json_ns(&mut stream, st, reason, &j, head_only);
-            }
-            // 2026-12-22 Batch 10b：本地音频导入成品库（song-import）与扫描本地音频（local-scan）
-            "/api/dsh-xiaoman-cover/song-import" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = crate::library_svc::handle_song_import(&ctx.runtime_dir, &dd, &b);
-                let reason = match st { 400 => "Bad Request", 500 => "Internal Server Error", _ => "OK" };
-                return write_json_ns(&mut stream, st, reason, &j, head_only);
-            }
-            "/api/dsh-xiaoman-cover/local-scan" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = crate::library_svc::handle_local_scan(&ctx.runtime_dir, &dd, &b);
-                let reason = match st { 400 => "Bad Request", 500 => "Internal Server Error", _ => "OK" };
-                return write_json_ns(&mut stream, st, reason, &j, head_only);
-            }
-            // 2026-12-22 Batch 10a：曲库成品目录删除 / 瘦身（只动 settings.songsDir 下的成品，只读歌库不碰）
-            "/api/dsh-xiaoman-cover/song-delete" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = crate::songs_svc::handle_song_delete(&ctx.runtime_dir, &dd, &b);
-                let reason = match st { 400 => "Bad Request", 404 => "Not Found", 500 => "Internal Server Error", _ => "OK" };
-                return write_json_ns(&mut stream, st, reason, &j, head_only);
-            }
-            "/api/dsh-xiaoman-cover/song-slim" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = crate::songs_svc::handle_song_slim(&ctx.runtime_dir, &dd, &b);
-                let reason = match st { 400 => "Bad Request", 404 => "Not Found", 500 => "Internal Server Error", _ => "OK" };
-                return write_json_ns(&mut stream, st, reason, &j, head_only);
-            }
-            // 2026-12-22 Batch 9a：货架写路径（下载入队 / 从本地目录导入）
-            "/api/dsh-xiaoman-cover/model" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = crate::shelf_svc::handle_model(&ctx.runtime_dir, &dd, &b);
-                let reason = if st == 404 { "Not Found" } else { "OK" };
-                return write_json_ns(&mut stream, st, reason, &j, head_only);
-            }
-            "/api/dsh-xiaoman-cover/import" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = crate::shelf_svc::handle_import(&ctx.runtime_dir, &dd, &b);
-                let reason = if st == 400 { "Bad Request" } else { "OK" };
-                return write_json_ns(&mut stream, st, reason, &j, head_only);
-            }
-            // 2026-12-22 Batch 8k：一键准备（Setup 主控）改由 Rust 直答；uvr6 配方仍回退代理 Node（Rust 未迁 UVR6）
-            "/api/dsh-xiaoman-cover/prepare" => {
-                let dd = data_dir(ctx);
-                crate::setup_run::start_prepare(&ctx.runtime_dir, &dd);
-                return write_json_ns(&mut stream, 200, "OK", &json!({"ok": true, "started": true}), head_only);
-            }
-            // 2026-12-26：打开详细说明书（桌面版带 bundle-runtime/docs/manual.html；DSH 插件模式回退到插件 docs 里的说明书 html）
-            "/api/dsh-xiaoman-cover/open-manual" => {
-                let (st, j) = handle_open_manual(&ctx.runtime_dir);
-                let reason = match st { 404 => "Not Found", _ => "OK" };
-                return write_json_ns(&mut stream, st, reason, &j, head_only);
-            }
-            "/api/dsh-xiaoman-cover/reveal" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = handle_reveal(&dd, &b);
-                return write_json_ns(&mut stream, st, "OK", &j, head_only);
-            }
-            "/api/dsh-xiaoman-cover/open-dir" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = handle_open_dir(&dd, &b);
-                return write_json_ns(&mut stream, st, "OK", &j, head_only);
-            }
-            "/api/dsh-xiaoman-cover/open-song-dir" => {
-                let dd = data_dir(ctx);
-                let b = json_body(&body);
-                let (st, j) = handle_open_song_dir(&dd, &b);
-                return write_json_ns(&mut stream, st, "OK", &j, head_only);
-            }
-            _ => {}
-        }
-    }
-
-    // 2026-12-22 Phase 3 Batch 2：只读数据路由由 Rust 直接读文件（Node 对照语义）；
-    // 其余 /api/dsh-xiaoman-cover/* 仍代理给 Node 插件宿主。
-    if method == "POST" && path == "/api/dsh-xiaoman-cover/telemetry" {
-        return handle_telemetry_post(&mut stream, ctx, &body, head_only);
-    }
-    if method == "GET" {
-        match path.as_str() {
-            "/api/dsh-xiaoman-cover/status" => return handle_status(&mut stream, ctx, head_only),
-            "/api/dsh-xiaoman-cover/library" => return handle_library(&mut stream, ctx, head_only),
-            "/api/dsh-xiaoman-cover/song" => return handle_song(&mut stream, ctx, &target, head_only),
-            "/api/dsh-xiaoman-cover/audio" => return handle_audio(&mut stream, ctx, &target, &headers),
-            "/api/dsh-xiaoman-cover/cache" => return handle_cache(&mut stream, ctx, head_only),
-            // 2026-12-22 Batch 3（修音只读数据）：GET edit / edit-audio（stem/phrase 由 Rust 直答；accomp / raw 缺失时的 measuring / 其余写操作仍代理 Node worker）
-            "/api/dsh-xiaoman-cover/edit" => return handle_edit(&mut stream, ctx, &target, &headers, head_only),
-            "/api/dsh-xiaoman-cover/edit-audio" => return handle_edit_audio(&mut stream, ctx, &target, &headers, head_only),
-            // 2026-12-22 Batch 6b：修音频谱（edit_worker.py spec）+ 写路径；warming/measuring 也在 Rust 起 worker
-            "/api/dsh-xiaoman-cover/edit-spec" => return handle_edit_spec(&mut stream, ctx, &target, head_only),
-            "/api/dsh-xiaoman-cover/two-track-status" => return handle_two_track_status(&mut stream, ctx, &target, head_only),
-            "/api/dsh-xiaoman-cover/dataset" => return write_json_ns(&mut stream, 200, "OK", &crate::dataset_svc::handle_get(), head_only),
-            "/api/dsh-xiaoman-cover/train" => return write_json_ns(&mut stream, 200, "OK", &crate::training_svc::handle_get(), head_only),
-            // 2026-12-22 Batch 4a（只读小路由）：asset 静态资源 / telemetry 读取（POST 写+上报仍代理 Node）
-            "/api/dsh-xiaoman-cover/asset" => return handle_asset(&mut stream, ctx, &target, head_only),
-            "/api/dsh-xiaoman-cover/telemetry" => return handle_telemetry(&mut stream, ctx, head_only),
-            // 2026-12-22 Batch 4b（只读状态）：训练底模准备状态（只查文件大小，同 setup/installers.ts pretrainStateFor）
-            "/api/dsh-xiaoman-cover/pretrain" => return handle_pretrain(&mut stream, ctx, head_only),
-            // 2026-12-22 Batch 5a（只读环境/货架/配方/声音状态）：GET settings / studio 由 Rust 直答；Batch 8 起无回退
-            "/api/dsh-xiaoman-cover/settings" => return handle_studio_get(&mut stream, ctx, true, head_only),
-            "/api/dsh-xiaoman-cover/studio" => return handle_studio_get(&mut stream, ctx, false, head_only),
-            // 2026-12-22 Batch 4b-2：版本检查（npm 镜像/官方 + CHANGELOG 四源，curl 子进程，6h 缓存）由 Rust 直答
-            "/api/dsh-xiaoman-cover/update" => return handle_update(&mut stream, ctx, &target, head_only),
-            // 2026-12-22 Batch 10a：本地音频流式播放（单段 Range）/ 目录浏览 / B站封面图代理
-            "/api/dsh-xiaoman-cover/local-audio" => return crate::songs_svc::handle_local_audio(&mut stream, &target, &headers),
-            "/api/dsh-xiaoman-cover/browse" => {
-                let dd = data_dir(ctx);
-                return crate::songs_svc::handle_browse(&mut stream, &ctx.runtime_dir, &dd, &target, head_only);
-            }
-            "/api/dsh-xiaoman-cover/img" => return crate::songs_svc::handle_img(&mut stream, &target, head_only),
-            // 2026-12-22 Batch 10e：封面（B站封面缓存/在线搜专辑封面/生成标题图/默认封面兜底）改由 Rust 直答
-            "/api/dsh-xiaoman-cover/cover" => {
-                let dd = data_dir(ctx);
-                return crate::covers_svc::handle_cover(&mut stream, &ctx.runtime_dir, &dd, &target, head_only);
-            }
-            // 2026-12-22 Batch 5b-7：学歌进度（Rust Learner 单例）
-            "/api/dsh-xiaoman-cover/jobs" => return handle_jobs(&mut stream, ctx, &target, head_only),
-            // 2026-12-24：接入审核与调用记录（只读 + 桌面界面的凭据）
-            "/api/dsh-xiaoman-cover/access" => return handle_access(&mut stream, ctx, head_only),
-            "/api/dsh-xiaoman-cover/access/ui" => return handle_access_ui(&mut stream, ctx, head_only),
-            "/api/dsh-xiaoman-cover/access/log" => return handle_access_log(&mut stream, ctx, head_only),
-            "/api/dsh-xiaoman-cover/voice-profile" => return handle_voice_profile(&mut stream, ctx, head_only),
-            _ => {}
-        }
-    }
-    if method == "GET" && path == "/api/events" {
-        return handle_events(&mut stream, ctx, head_only);
-    }
-
-    // 2026-12-22 Batch 5b-8：shell.mjs 对外 API 收尾（health/songs/sing/job/file）由 Rust 直答；/api/sing 用 Rust Learner 入队。
-    if method == "POST" && path == "/api/sing" {
-        return handle_sing(&mut stream, ctx, &body, head_only);
-    }
-    if method == "GET" {
-        if path == "/api/health" {
-            return handle_health(&mut stream, ctx, head_only);
-        }
-        // 2026-12-25（0.4.5）：桌面版「检查更新」恢复——读本地版本 + 四路更新源查最新正式版（Rust version.rs，同旧 Node 壳 /api/version）
-        if path == "/api/version" {
-            let force = query_param(&target, "force").map(|v| v == "1").unwrap_or(false);
-            let v = crate::version::app_update_response(&ctx.runtime_dir, force);
-            return write_json(&mut stream, 200, "OK", &v, head_only);
-        }
-        if path == "/api/songs" {
-            return write_json(&mut stream, 200, "OK", &json!({"ok": true, "songs": library_briefs(ctx)}), head_only);
-        }
-        if let Some(rest) = path.strip_prefix("/api/job/") {
-            return handle_job_status(&mut stream, rest, head_only);
-        }
-        if let Some(rest) = path.strip_prefix("/api/file/") {
-            return handle_file_delivery(&mut stream, ctx, rest, head_only);
-        }
-        if let Some(rest) = path.strip_prefix("/files/") {
-            let id = rest.strip_suffix(".mp3").unwrap_or(rest);
-            return handle_file_delivery(&mut stream, ctx, id, head_only);
-        }
-    }
-
-    match path.as_str() {
-        "/api/alive" => {
-            // 2026-12-23 Batch 45：带 dataDir/port/pid —— 桌面端与 DSH 插件凭它区分「是不是同一个数据目录的服务」，
-            // 不再只看 HTTP 200 就复用（之前 DSH 先开真实库服务 → fresh-2 桌面静默连到真实库）。
-            let dd = data_dir(ctx);
-            write_json(&mut stream, 200, "OK", &json!({"ok": true, "service": "xiaoman-sing", "alive": true,
-                "dataDir": dd.to_string_lossy(), "port": bound_port(), "pid": std::process::id()}), head_only)
-        }
-        "/api/quit" => {
-            if is_headless() {
-                // 2026-12-23 Batch 49：headless 若由宿主传了 XIAOMAN_QUIT_TOKEN（DSH 薄插件会传），/api/quit 必须带 x-xiaoman-quit-token 头；
-                // 防止任意本机网页/脚本随意停掉正在学歌/重唱的 DSH 核心服务。
-                if let Ok(want) = std::env::var("XIAOMAN_QUIT_TOKEN") {
-                    let want = want.trim().to_string();
-                    if !want.is_empty() {
-                        let got = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("x-xiaoman-quit-token")).map(|(_, v)| v.trim().to_string()).unwrap_or_default();
-                        if got != want {
-                            return write_json(&mut stream, 403, "Forbidden", &json!({"ok": false, "error": "停止服务需要宿主令牌"}), head_only);
-                        }
-                    }
-                }
-                // 无窗口模式下没有托盘可点：允许 /api/quit 退出本进程。
-                // 不在这里同步 close 常驻修音 worker（它的互斥锁可能正被一次 warm/试听持有，会卡住退出）；
-                // 直接退出进程后，python 子进程的 stdin 管道断开即读到 EOF 自行退出，桥子进程有 parentPid 看门狗。
-                let r = write_json(&mut stream, 200, "OK", &json!({"ok": true, "quitting": true}), head_only);
-                crate::log("[rust-shell] headless quit via /api/quit");
-                if let Some(s) = crate::learner_svc::global() { s.fail_running_on_exit("服务被停止（/api/quit），任务中断，请重新发起"); }
-                std::thread::spawn(|| {
-                    std::thread::sleep(Duration::from_millis(250));
-                    std::process::exit(0);
-                });
-                return r;
-            }
-            write_json(&mut stream, 400, "Bad Request", &json!({"ok": false, "error": "Windows 请在托盘里退出"}), head_only)
-        }
-        "/api/xm-clipboard" => handle_clipboard(&mut stream, &method, &body, head_only),
-        _ => {
-            if path == "/" || path.starts_with("/ui/") {
-                if let Some((data, mime)) = find_static(&ctx.runtime_dir.join("ui"), &path) {
-                    return write_raw(&mut stream, 200, "OK", &[("Content-Type".to_string(), mime.to_string())], &data, head_only);
-                }
-                return write_raw(&mut stream, 404, "Not Found", &[("Content-Type".to_string(), "text/plain; charset=utf-8".to_string())], b"not found", head_only);
-            }
-            // Batch 8：无 Node 宿主可代理——未匹配的路径（旧桌面壳的 /api/version* 等）一律 404 JSON
-            write_json(&mut stream, 404, "Not Found", &json!({"ok": false, "error": "not found"}), head_only)
-        }
-    }
+    crate::http::routes::route(&mut stream, ctx, &method, &target, &path, &headers, &body, head_only)
 }
 
-fn handle_clipboard(stream: &mut TcpStream, method: &str, body: &[u8], head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_clipboard(stream: &mut TcpStream, method: &str, body: &[u8], head_only: bool) -> std::io::Result<()> {
     match method {
         "GET" => {
             let text = clip_get().unwrap_or_default();
@@ -523,7 +180,7 @@ fn handle_clipboard(stream: &mut TcpStream, method: &str, body: &[u8], head_only
     }
 }
 
-fn clip_get() -> Option<String> {
+pub(crate) fn clip_get() -> Option<String> {
     #[cfg(windows)]
     {
         clip::get_text()
@@ -547,7 +204,7 @@ fn clip_get() -> Option<String> {
     }
 }
 
-fn clip_set(text: &str) -> bool {
+pub(crate) fn clip_set(text: &str) -> bool {
     #[cfg(windows)]
     {
         clip::set_text(text)
@@ -676,7 +333,7 @@ use std::io::{Seek, SeekFrom};
 
 /// 2026-12-23 Batch 35：数据根目录解析（放在 `%USERPROFILE%\.dsh\dsh-xiaoman-cover`，与 DSH 插件共用同一份歌库/设置/模型）
 /// 顺序：XIAOMAN_HOME 环境变量（测试/迁移用）→ <runtime>/home.txt（若有，兼容旧配置）→ `%USERPROFILE%\.dsh`（默认；新用户首次打开会在这里新建干净库，不再落到安装目录里的 runtime/data，也不再硬编码本机路径）→ <runtime>/data（无 USERPROFILE 的极端环境）
-fn pick_home(runtime_dir: &Path) -> PathBuf {
+pub(crate) fn pick_home(runtime_dir: &Path) -> PathBuf {
     // 2026-12-23 Batch 45：XIAOMAN_DATA_DIR 优先级最高（薄插件传精确 dataDir；XIAOMAN_SING_HOME/DSH_SING_HOME 也指 dataDir 本身）。
     if let Ok(v) = std::env::var("XIAOMAN_DATA_DIR") {
         let v = v.trim();
@@ -719,7 +376,7 @@ fn pick_home(runtime_dir: &Path) -> PathBuf {
     runtime_dir.join("data")
 }
 
-fn data_dir(ctx: &Ctx) -> PathBuf {
+pub(crate) fn data_dir(ctx: &Ctx) -> PathBuf {
     let h = pick_home(&ctx.runtime_dir);
     // XIAOMAN_DATA_DIR / XIAOMAN_SING_HOME / DSH_SING_HOME 给的是 dataDir 本身（不再拼 dsh-xiaoman-cover）
     let exact = ["XIAOMAN_DATA_DIR", "XIAOMAN_SING_HOME", "DSH_SING_HOME"]
@@ -734,7 +391,7 @@ pub fn data_dir_for_runtime(runtime_dir: &Path) -> PathBuf {
     data_dir(&ctx)
 }
 
-fn read_settings(data_dir: &Path) -> serde_json::Value {
+pub(crate) fn read_settings(data_dir: &Path) -> serde_json::Value {
     fs::read_to_string(data_dir.join("settings.json"))
         .ok()
         .and_then(|s| serde_json::from_str::<serde_json::Value>(s.trim_start_matches('\u{feff}')).ok())
@@ -778,12 +435,12 @@ pub(crate) fn valid_id(id: &str) -> bool {
     rest.iter().all(|&c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-' || is_cjk(c))
 }
 
-fn is_bv12(b: &[u8]) -> bool {
+pub(crate) fn is_bv12(b: &[u8]) -> bool {
     b.len() >= 12 && &b[..2] == b"BV" && b[2..12].iter().all(|c| c.is_ascii_alphanumeric())
 }
 
 /// 同 library.ts bvidOf：id 前缀 ^BV[0-9A-Za-z]{10} 或 source 里第一个 BV 号；没有 → null
-fn bvid_of(id: &str, source: &str) -> serde_json::Value {
+pub(crate) fn bvid_of(id: &str, source: &str) -> serde_json::Value {
     if is_bv12(id.as_bytes()) {
         return serde_json::Value::String(id[..12].to_string());
     }
@@ -799,7 +456,7 @@ fn bvid_of(id: &str, source: &str) -> serde_json::Value {
 }
 
 /// JS 风格 String(x)：字符串原样；数字/布尔转文本；null/undefined → fallback；对象 → "[object Object]"
-fn js_string(v: Option<&serde_json::Value>, fallback: &str) -> String {
+pub(crate) fn js_string(v: Option<&serde_json::Value>, fallback: &str) -> String {
     match v {
         None | Some(serde_json::Value::Null) => fallback.to_string(),
         Some(serde_json::Value::String(s)) => s.clone(),
@@ -817,7 +474,7 @@ fn js_string(v: Option<&serde_json::Value>, fallback: &str) -> String {
 }
 
 /// JS 风格 Number(x)：数字原值；字符串 trim 后 parse（空串=0，解析失败=NaN）；布尔 1/0；其它 0/NaN
-fn js_number(v: Option<&serde_json::Value>) -> f64 {
+pub(crate) fn js_number(v: Option<&serde_json::Value>) -> f64 {
     match v {
         Some(serde_json::Value::Number(n)) => n.as_f64().unwrap_or(0.0),
         Some(serde_json::Value::String(s)) => {
@@ -829,13 +486,13 @@ fn js_number(v: Option<&serde_json::Value>) -> f64 {
     }
 }
 
-fn num_or_zero(v: Option<&serde_json::Value>) -> f64 {
+pub(crate) fn num_or_zero(v: Option<&serde_json::Value>) -> f64 {
     let n = js_number(v);
     if n.is_finite() && n != 0.0 { n } else { 0.0 }
 }
 
 /// JS number → JSON 数字：整数输出为整数（"270" 而非 "270.0"），小数保原样
-fn num_value(n: f64) -> serde_json::Value {
+pub(crate) fn num_value(n: f64) -> serde_json::Value {
     if n.fract() == 0.0 && n.abs() < 9.0e15 {
         serde_json::Value::from(n as i64)
     } else {
@@ -844,7 +501,7 @@ fn num_value(n: f64) -> serde_json::Value {
 }
 
 /// 同 library.ts summarize()：song.json → SongDetail（含大字段）+ brief 摘要
-fn summarize(id: &str, d: &serde_json::Value, learned_at_ms: f64) -> (serde_json::Value, serde_json::Value) {
+pub(crate) fn summarize(id: &str, d: &serde_json::Value, learned_at_ms: f64) -> (serde_json::Value, serde_json::Value) {
     use serde_json::Value;
     let source = d.get("source").and_then(|v| v.as_str()).unwrap_or("").to_string();
     let lyrics: Vec<Value> = d.get("lyrics").and_then(|v| v.as_array()).map(|arr| arr.iter()
@@ -904,7 +561,7 @@ fn summarize(id: &str, d: &serde_json::Value, learned_at_ms: f64) -> (serde_json
 }
 
 /// 读 <song_dir>/song.json → (detail, brief)；mtime 毫秒同 Node stat.mtimeMs
-fn load_detail(song_dir: &Path, id: &str) -> Option<(serde_json::Value, serde_json::Value)> {
+pub(crate) fn load_detail(song_dir: &Path, id: &str) -> Option<(serde_json::Value, serde_json::Value)> {
     let file = song_dir.join("song.json");
     let meta = fs::metadata(&file).ok()?;
     if !meta.is_file() {
@@ -920,7 +577,7 @@ fn load_detail(song_dir: &Path, id: &str) -> Option<(serde_json::Value, serde_js
 }
 
 /// 同 library.locate()：按 libraryDirs 顺序找第一个含 song.json 的 <root>/<id>
-fn locate_dir(dirs: &[PathBuf], id: &str) -> Option<PathBuf> {
+pub(crate) fn locate_dir(dirs: &[PathBuf], id: &str) -> Option<PathBuf> {
     for root in dirs {
         let dir = root.join(id);
         if dir.join("song.json").is_file() {
@@ -930,7 +587,7 @@ fn locate_dir(dirs: &[PathBuf], id: &str) -> Option<PathBuf> {
     None
 }
 
-fn percent_decode(s: &str) -> String {
+pub(crate) fn percent_decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out: Vec<u8> = Vec::with_capacity(b.len());
     let mut i = 0usize;
@@ -972,7 +629,7 @@ pub(crate) fn query_param(target: &str, key: &str) -> Option<String> {
 }
 
 // ---- 路由：GET status ----
-fn handle_status(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_status(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
     let engine = fs::read_to_string(ctx.runtime_dir.join("plugin").join("assets").join("engine-version.json"))
         .ok()
         .and_then(|s| serde_json::from_str::<serde_json::Value>(s.trim_start_matches('\u{feff}')).ok())
@@ -987,12 +644,12 @@ fn handle_status(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io:
 }
 
 // ---- 路由：GET library ----
-fn handle_library(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_library(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
     let songs = library_briefs(ctx);
     write_json(stream, 200, "OK", &json!({"ok": true, "songs": songs}), head_only)
 }
 
-fn library_briefs(ctx: &Ctx) -> Vec<serde_json::Value> {
+pub(crate) fn library_briefs(ctx: &Ctx) -> Vec<serde_json::Value> {
     let dd = data_dir(ctx);
     let settings = read_settings(&dd);
     let dirs = library_dirs(&dd, &settings);
@@ -1017,7 +674,7 @@ fn library_briefs(ctx: &Ctx) -> Vec<serde_json::Value> {
 }
 
 // ---- 路由：GET song?id= ----
-fn handle_song(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_song(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: bool) -> std::io::Result<()> {
     let id = query_param(target, "id").unwrap_or_default();
     if !valid_id(&id) {
         return write_json(stream, 400, "Bad Request", &json!({"ok": false, "error": "bad id"}), head_only);
@@ -1036,7 +693,7 @@ fn handle_song(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: bool)
 }
 
 // ---- 路由：GET audio?id=（流式 + Range，同 index.ts serveFile） ----
-fn audio_content_type(path: &Path) -> &'static str {
+pub(crate) fn audio_content_type(path: &Path) -> &'static str {
     let low = path.to_string_lossy().to_ascii_lowercase();
     if low.ends_with(".flac") {
         "audio/flac"
@@ -1119,7 +776,7 @@ pub(crate) fn serve_file_range(stream: &mut TcpStream, file: &Path, range: Optio
     stream.flush()
 }
 
-fn handle_audio(stream: &mut TcpStream, ctx: &Ctx, target: &str, headers: &[(String, String)]) -> std::io::Result<()> {
+pub(crate) fn handle_audio(stream: &mut TcpStream, ctx: &Ctx, target: &str, headers: &[(String, String)]) -> std::io::Result<()> {
     let id = query_param(target, "id").unwrap_or_default();
     if !valid_id(&id) {
         return write_json(stream, 400, "Bad Request", &json!({"ok": false, "error": "bad id"}), false);
@@ -1160,7 +817,7 @@ fn handle_audio(stream: &mut TcpStream, ctx: &Ctx, target: &str, headers: &[(Str
 }
 
 // ---- 路由：GET cache（workCacheStats，同 learner.ts 2026-12-22：keep=1、上限 5GB） ----
-fn handle_cache(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_cache(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
     let dd = data_dir(ctx);
     let settings = read_settings(&dd);
     let dirs = library_dirs(&dd, &settings);
@@ -1180,7 +837,7 @@ fn handle_cache(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::
 // 修音进程 edit_worker.py 的常驻管理与 studio.editRuntime 留到后面批次；这里只读文件，不启动任何 python 进程。
 
 /// 2026-12-22 Batch 25：手写 base64 解码（只用于 f0 校验/容错）。
-fn b64_decode(s: &str) -> Option<Vec<u8>> {
+pub(crate) fn b64_decode(s: &str) -> Option<Vec<u8>> {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut val = [255u8; 256];
     for (i, c) in T.iter().enumerate() { val[*c as usize] = i as u8; }
@@ -1200,7 +857,7 @@ fn b64_decode(s: &str) -> Option<Vec<u8>> {
 /// - 前端传的裸 f32 数组（正常）；
 /// - 兼容整个 .npy 文件（\x93NUMPY 头）的 base64：解析成裸 f32（以前会把 128 字节头当成 32 个垃圾帧 → 人声音高整体错位 0.32 s）；
 /// - 帧数必须等于 edit/plan.npy 的帧数，否则 400 拒绝（不让人声在错位的音高上重唱）。
-fn normalize_f0_b64(b64: &str, edit: &Path) -> Result<String, String> {
+pub(crate) fn normalize_f0_b64(b64: &str, edit: &Path) -> Result<String, String> {
     let raw = b64_decode(b64.trim()).ok_or_else(|| "f0 base64 解不开".to_string())?;
     let data: Vec<u8>;
     if raw.starts_with(b"\x93NUMPY") {
@@ -1243,7 +900,7 @@ fn normalize_f0_b64(b64: &str, edit: &Path) -> Result<String, String> {
 }
 
 /// 当前声音模型档案（settings.voice → voices/<id>/voice.json）→ 精简的 range（音域）；没设过 → null。
-fn current_voice_range(ctx: &Ctx) -> (String, String, serde_json::Value) {
+pub(crate) fn current_voice_range(ctx: &Ctx) -> (String, String, serde_json::Value) {
     let dd = data_dir(ctx);
     let settings = read_settings(&dd);
     let vid = settings.get("voice").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
@@ -1270,14 +927,14 @@ fn current_voice_range(ctx: &Ctx) -> (String, String, serde_json::Value) {
 }
 
 /// GET /api/dsh-xiaoman-cover/voice-profile：当前声音模型的音域档案（修音页显示用）。
-fn handle_voice_profile(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_voice_profile(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
     let (vid, name, range) = current_voice_range(ctx);
     write_json_ns(stream, 200, "OK", &json!({"ok": true, "voice": vid, "name": name, "range": range}), head_only)
 }
 
 /// POST /api/dsh-xiaoman-cover/voice-range {lowMidi, highMidi} 或 {clear:true}：给当前声音模型设置/清除舒适音域（MIDI：C4=60）。
 /// 只改 lowMidi/highMidi（保留已有 hoarse 沙哑表）；没有沙哑表的声音模型不会自动移调（按哥哥要求）。返回更新后的 range。
-fn handle_voice_range(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_voice_range(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
     let b = json_body(body);
     let dd = data_dir(ctx);
     let settings = read_settings(&dd);
@@ -1318,7 +975,7 @@ fn handle_voice_range(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only:
     write_json_ns(stream, 200, "OK", &out, head_only)
 }
 
-fn b64_encode(data: &[u8]) -> String {
+pub(crate) fn b64_encode(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
     for chunk in data.chunks(3) {
@@ -1336,7 +993,7 @@ fn b64_encode(data: &[u8]) -> String {
 
 /// 同 editor.ts readNpy：解析 .npy（1-D f4/f8）→ float32 小端字节（f8 先转 f32）+ 帧数。
 /// Node 对 f4 直接 new Float32Array(body)（按本机小端解释原字节）；f8 → Float32Array.from(Float64Array) 转 f32。这里同样处理。
-fn read_npy_f32(file: &Path) -> Option<(Vec<u8>, usize)> {
+pub(crate) fn read_npy_f32(file: &Path) -> Option<(Vec<u8>, usize)> {
     let buf = fs::read(file).ok()?;
     if buf.len() < 10 || &buf[1..6] != b"NUMPY" {
         return None;
@@ -1393,7 +1050,7 @@ fn read_npy_f32(file: &Path) -> Option<(Vec<u8>, usize)> {
 }
 
 /// 同 editor.ts readEditState（edit.json → {format:1, autoKey, key, keyScores?, ops}）
-fn read_edit_state(dir: &Path) -> Option<serde_json::Value> {
+pub(crate) fn read_edit_state(dir: &Path) -> Option<serde_json::Value> {
     let raw = fs::read_to_string(dir.join("edit").join("edit.json")).ok()?;
     let v: serde_json::Value = serde_json::from_str(raw.trim_start_matches('\u{feff}')).ok()?;
     let auto_key = num_or_zero(v.get("autoKey"));
@@ -1426,12 +1083,12 @@ const EDIT_STEMS: [(&str, &str, &str); 6] = [
 ];
 
 /// 同 index.ts stemsIn(edit)：按固定顺序列出存在的分轨 key
-fn stems_in(edit: &Path) -> Vec<String> {
+pub(crate) fn stems_in(edit: &Path) -> Vec<String> {
     EDIT_STEMS.iter().filter(|(_, f, _)| edit.join(f).is_file()).map(|(k, _, _)| k.to_string()).collect()
 }
 
 /// 同 index.ts editable(id) 的校验部分（不取 studio.editRuntime）：错误 → (409, {ok:false,error,relearn})
-fn editable_gate(ctx: &Ctx, id: &str) -> Result<(PathBuf, PathBuf), (u16, serde_json::Value)> {
+pub(crate) fn editable_gate(ctx: &Ctx, id: &str) -> Result<(PathBuf, PathBuf), (u16, serde_json::Value)> {
     if !valid_id(id) {
         return Err((409, json!({"ok": false, "error": "bad id", "relearn": false})));
     }
@@ -1452,7 +1109,7 @@ fn editable_gate(ctx: &Ctx, id: &str) -> Result<(PathBuf, PathBuf), (u16, serde_
     Ok((dir, edit))
 }
 
-fn edit_runtime(ctx: &Ctx, dir: &Path, settings: &serde_json::Value) -> Result<crate::editor::WorkerRuntime, String> {
+pub(crate) fn edit_runtime(ctx: &Ctx, dir: &Path, settings: &serde_json::Value) -> Result<crate::editor::WorkerRuntime, String> {
     use crate::editor::WorkerRuntime;
     let dd = data_dir(ctx);
     let dd_str = crate::studio::norm_path(&dd);
@@ -1480,11 +1137,11 @@ fn edit_runtime(ctx: &Ctx, dir: &Path, settings: &serde_json::Value) -> Result<c
     Ok(WorkerRuntime { python, env, cfg: crate::studio::norm_path(&cfg_path) })
 }
 
-fn pitch_engine_script(ctx: &Ctx) -> String {
+pub(crate) fn pitch_engine_script(ctx: &Ctx) -> String {
     crate::studio::norm_path(&ctx.runtime_dir.join("plugin").join("assets").join("sing").join("pitch_engine.py"))
 }
 
-fn ensure_bridge_for_edit(ctx: &Ctx, dd: &Path, settings: &serde_json::Value) {
+pub(crate) fn ensure_bridge_for_edit(ctx: &Ctx, dd: &Path, settings: &serde_json::Value) {
     let _ = crate::bridge::ensure_bridge(&ctx.runtime_dir, dd, settings);
     // 2026-12-23 Batch 47：与学歌/重跑一致——ensure_voice_ckpt 拿不到时回退 settings.paths.svcCkpt（之前修音/重唱缺这个回退，settings.voice 失效时不切桥）。
     let ck = crate::bridge::ensure_voice_ckpt(dd, settings).or_else(|| {
@@ -1497,12 +1154,12 @@ fn ensure_bridge_for_edit(ctx: &Ctx, dd: &Path, settings: &serde_json::Value) {
     }
 }
 
-fn measuring_set() -> &'static std::sync::Mutex<HashSet<String>> {
+pub(crate) fn measuring_set() -> &'static std::sync::Mutex<HashSet<String>> {
     static M: std::sync::OnceLock<std::sync::Mutex<HashSet<String>>> = std::sync::OnceLock::new();
     M.get_or_init(|| std::sync::Mutex::new(HashSet::new()))
 }
 
-fn handle_edit(stream: &mut TcpStream, ctx: &Ctx, target: &str, headers: &[(String, String)], head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_edit(stream: &mut TcpStream, ctx: &Ctx, target: &str, headers: &[(String, String)], head_only: bool) -> std::io::Result<()> {
     let _ = headers;
     let id = query_param(target, "id").unwrap_or_default();
     let (dir, edit) = match editable_gate(ctx, &id) {
@@ -1568,7 +1225,7 @@ fn handle_edit(stream: &mut TcpStream, ctx: &Ctx, target: &str, headers: &[(Stri
 }
 
 /// GET edit-spec?id=&layer= ：修音进程 spec 出频谱 PNG（edit_worker.py 缓存文件读出）。
-fn handle_edit_spec(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_edit_spec(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: bool) -> std::io::Result<()> {
     let id = query_param(target, "id").unwrap_or_default();
     let layer = query_param(target, "layer").unwrap_or_else(|| "vocals".to_string());
     if !EDIT_STEMS.iter().any(|(k, _, _)| *k == layer) {
@@ -1600,7 +1257,7 @@ fn handle_edit_spec(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: 
 }
 
 /// GET edit-audio?id=&name= ：分轨音频（orig/inst/vocals/lead/back/dry/phrase/accomp）全部 Rust 直给（Range 流式）。
-fn handle_edit_audio(stream: &mut TcpStream, ctx: &Ctx, target: &str, headers: &[(String, String)], head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_edit_audio(stream: &mut TcpStream, ctx: &Ctx, target: &str, headers: &[(String, String)], head_only: bool) -> std::io::Result<()> {
     let id = query_param(target, "id").unwrap_or_default();
     let (dir, edit) = match editable_gate(ctx, &id) {
         Ok(v) => v,
@@ -1651,7 +1308,7 @@ fn handle_edit_audio(stream: &mut TcpStream, ctx: &Ctx, target: &str, headers: &
 }
 
 /// 同 index.ts edit-phrase：确保桥 → editable → f0（body.f0 或 ops 经 pitch_engine apply-ops）→ edit_worker phrase → {ok,start,end,renderSec}。
-fn handle_edit_phrase(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_edit_phrase(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
     let b = json_body(body);
     let id = b.get("id").and_then(|v| v.as_str()).unwrap_or("");
     let (dir, edit) = match editable_gate(ctx, id) {
@@ -1703,7 +1360,7 @@ fn handle_edit_phrase(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only:
 }
 
 /// 同 index.ts edit-save：确保桥 → editable → f0（body.f0 或 ops 算）→ 写 edit.json（key 截 ±24 整数、ops 最多 2000）→ edit_worker save → 异步 stopBridge。
-fn handle_edit_save(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_edit_save(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
     let b = json_body(body);
     let id = b.get("id").and_then(|v| v.as_str()).unwrap_or("");
     let (dir, edit) = match editable_gate(ctx, id) {
@@ -1822,7 +1479,7 @@ fn handle_edit_save(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: b
 }
 
 /// 同 index.ts edit-auto：pitch_engine auto（缺 raw 先 analyze）→ {ok, plan: base64 f32, report}。
-fn handle_edit_auto(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_edit_auto(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
     let b = json_body(body);
     let id = b.get("id").and_then(|v| v.as_str()).unwrap_or("");
     let (dir, edit) = match editable_gate(ctx, id) {
@@ -1847,7 +1504,7 @@ fn handle_edit_auto(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: b
 // 不能单独切；先把不依赖这些的只读小路由迁过来。详见 docs/2026-12-22-Phase3-Batch4-学歌编排依赖分析.md。
 
 /// GET /api/dsh-xiaoman-cover/asset?name= ：插件 assets 目录里的静态资源（同 index.ts ASSET_TYPES / 校验 / 缓存头）
-fn handle_asset(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_asset(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: bool) -> std::io::Result<()> {
     let name = query_param(target, "name").unwrap_or_default();
     let ok = !name.is_empty()
         && name.len() <= 80
@@ -1886,7 +1543,7 @@ fn handle_asset(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: bool
 }
 
 /// GET /api/dsh-xiaoman-cover/telemetry ：同 telemetry.ts readTelemetry（缺文件/坏 JSON → {asked:false,enabled:false}；sentAt 只保留字符串）
-fn handle_telemetry(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_telemetry(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
     let dd = data_dir(ctx);
     let raw: Option<serde_json::Value> = fs::read_to_string(dd.join("telemetry.json"))
         .ok()
@@ -1908,7 +1565,7 @@ fn handle_telemetry(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::
 //   writeTelemetry 写紧凑 JSON；reportInstallOnce：disabled / already → {sent:false,reason}；否则 GET 公共计数端点（8s 超时），
 //   成功后重读，仍 enabled 且未 sentAt 才写 sentAt=ISO now；失败不重试不抛错 {sent:false,reason:String(e)}。
 
-fn iso_now() -> String {
+pub(crate) fn iso_now() -> String {
     let d = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     let total_ms = d.as_millis() as i64;
     let days = total_ms.div_euclid(86_400_000);
@@ -1928,7 +1585,7 @@ fn iso_now() -> String {
     format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z", y, m, dd, h, mi, s, ms)
 }
 
-fn telemetry_read(dd: &Path) -> serde_json::Value {
+pub(crate) fn telemetry_read(dd: &Path) -> serde_json::Value {
     let raw: Option<serde_json::Value> = fs::read_to_string(dd.join("telemetry.json"))
         .ok()
         .and_then(|s| serde_json::from_str(s.trim_start_matches('\u{feff}')).ok());
@@ -1943,7 +1600,7 @@ fn telemetry_read(dd: &Path) -> serde_json::Value {
     serde_json::Value::Object(map)
 }
 
-fn telemetry_write(dd: &Path, asked: bool, enabled: bool, sent_at: Option<&str>) -> bool {
+pub(crate) fn telemetry_write(dd: &Path, asked: bool, enabled: bool, sent_at: Option<&str>) -> bool {
     if fs::create_dir_all(dd).is_err() {
         return false;
     }
@@ -1958,7 +1615,7 @@ fn telemetry_write(dd: &Path, asked: bool, enabled: bool, sent_at: Option<&str>)
 /// 同 reportInstallOnce：只发一次、失败吞错返回 reason；并发呼叫串行化（Mutex）避免 +2。
 static TELEMETRY_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn report_install_once(dd: &Path) -> serde_json::Value {
+pub(crate) fn report_install_once(dd: &Path) -> serde_json::Value {
     let _guard = TELEMETRY_LOCK.lock().ok();
     let st = telemetry_read(dd);
     let enabled = st.get("enabled").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -1997,7 +1654,7 @@ fn report_install_once(dd: &Path) -> serde_json::Value {
     }
 }
 
-fn handle_telemetry_post(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_telemetry_post(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
     let dd = data_dir(ctx);
     let parsed: serde_json::Value = if body.is_empty() {
         json!({})
@@ -2035,7 +1692,7 @@ fn handle_telemetry_post(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_on
 
 const DEFAULT_PRETRAIN_MODEL: &str = "ddsp6.3_6x512_10x2048";
 
-fn handle_pretrain(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_pretrain(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
     let dd = data_dir(ctx);
     let packs = crate::studio::pretrain_state(&dd);
     let settings = read_settings(&dd);
@@ -2050,7 +1707,7 @@ fn handle_pretrain(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::i
 // 实现见 src/studio.rs（对照 studio.ts / setup.ts / shelf.ts / recipe.ts / voices.ts / studio/asr.ts / studio/defaults.ts）。
 // Batch 8：直接由 Rust 直答（不再有 Node 回退）。
 
-fn handle_studio_get(stream: &mut TcpStream, ctx: &Ctx, is_settings: bool, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_studio_get(stream: &mut TcpStream, ctx: &Ctx, is_settings: bool, head_only: bool) -> std::io::Result<()> {
     let dd = data_dir(ctx);
     let body = if is_settings {
         crate::studio::settings_body(&ctx.runtime_dir, &dd)
@@ -2073,7 +1730,7 @@ fn handle_studio_get(stream: &mut TcpStream, ctx: &Ctx, is_settings: bool, head_
     }
 }
 
-fn handle_update(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_update(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: bool) -> std::io::Result<()> {
     let force = query_param(target, "force").map(|v| v == "1").unwrap_or(false);
     let v = crate::version::update_response(&ctx.runtime_dir, force);
     let s = v.to_string();
@@ -2091,7 +1748,7 @@ fn handle_update(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: boo
 // 迁入：POST learn / rerun / cancel / job-remove / player / cache-clear / cache-tidy；GET jobs；GET /api/events（SSE）。
 // 对照 index.ts 对应 route 与 shell.mjs serveEvents；错误状态/文案按 TS。
 
-fn handle_jobs(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_jobs(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: bool) -> std::io::Result<()> {
     let after = match query_param(target, "after") {
         Some(s) => s.trim().parse::<f64>().unwrap_or(f64::NAN),
         None => 0.0,
@@ -2111,23 +1768,23 @@ fn handle_jobs(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: bool)
     write_json_ns(stream, 200, "OK", &json!({"ok": true, "jobs": jobs, "missing": missing, "commands": commands, "boot": boot}), head_only)
 }
 
-fn handle_access(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_access(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
     let dd = data_dir(ctx);
     write_json_ns(stream, 200, "OK", &crate::access::public_clients(&dd), head_only)
 }
 
-fn handle_access_ui(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_access_ui(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
     let dd = data_dir(ctx);
     write_json_ns(stream, 200, "OK", &crate::access::ui_credential(&dd), head_only)
 }
 
-fn handle_access_log(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_access_log(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
     let dd = data_dir(ctx);
     let jobs = crate::learner_svc::global().map(|s| s.jobs_snapshot(0.0).0).unwrap_or_default();
     write_json_ns(stream, 200, "OK", &crate::access::log_with_jobs(&dd, &jobs), head_only)
 }
 
-fn handle_access_set(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_access_set(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
     let b = json_body(body);
     let id = b.get("id").and_then(|v| v.as_str()).unwrap_or("");
     let status = b.get("status").and_then(|v| v.as_str()).unwrap_or("");
@@ -2141,7 +1798,7 @@ fn handle_access_set(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: 
 }
 
 /// 2026-12-24：直接播放已有成品（歌库已有）也过接入审核并留痕（action=serve；source=library）。
-fn handle_access_serve(stream: &mut TcpStream, ctx: &Ctx, headers: &[(String, String)], body: &[u8], head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_access_serve(stream: &mut TcpStream, ctx: &Ctx, headers: &[(String, String)], body: &[u8], head_only: bool) -> std::io::Result<()> {
     let b = json_body(body);
     let title: String = b.get("title").and_then(|v| v.as_str()).unwrap_or("").trim().chars().take(80).collect();
     let dd = data_dir(ctx);
@@ -2154,7 +1811,7 @@ fn handle_access_serve(stream: &mut TcpStream, ctx: &Ctx, headers: &[(String, St
     }
 }
 
-fn handle_learn(stream: &mut TcpStream, ctx: &Ctx, headers: &[(String, String)], body: &[u8], head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_learn(stream: &mut TcpStream, ctx: &Ctx, headers: &[(String, String)], body: &[u8], head_only: bool) -> std::io::Result<()> {
     let b = json_body(body);
     let dd = data_dir(ctx);
     // 2026-12-24：接入审核——只有登记在 access.json、带对密钥、且被批准（approved）的接入才能让软件学歌；被拒的也留痕
@@ -2216,7 +1873,7 @@ fn handle_learn(stream: &mut TcpStream, ctx: &Ctx, headers: &[(String, String)],
     write_json_ns(stream, 200, "OK", &json!({"ok": true, "job": job}), head_only)
 }
 
-fn handle_rerun(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_rerun(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
     let _ = ctx;
     let b = json_body(body);
     let id = b.get("id").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
@@ -2233,21 +1890,21 @@ fn handle_rerun(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: bool)
     }
 }
 
-fn handle_cancel(stream: &mut TcpStream, _ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_cancel(stream: &mut TcpStream, _ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
     let b = json_body(body);
     let id = b.get("id").and_then(|v| v.as_str()).unwrap_or("");
     let ok = crate::learner_svc::global().map(|s| s.cancel(id)).unwrap_or(false);
     write_json_ns(stream, 200, "OK", &json!({"ok": ok}), head_only)
 }
 
-fn handle_job_remove(stream: &mut TcpStream, _ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_job_remove(stream: &mut TcpStream, _ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
     let b = json_body(body);
     let id = b.get("id").and_then(|v| v.as_str()).unwrap_or("");
     let ok = crate::learner_svc::global().map(|s| s.remove(id)).unwrap_or(false);
     write_json_ns(stream, 200, "OK", &json!({"ok": ok}), head_only)
 }
 
-fn handle_player(stream: &mut TcpStream, _ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_player(stream: &mut TcpStream, _ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
     let b = json_body(body);
     match crate::learner_svc::global().map(|s| s.player(&b)) {
         Some(Ok(())) => write_json_ns(stream, 200, "OK", &json!({"ok": true}), head_only),
@@ -2256,18 +1913,18 @@ fn handle_player(stream: &mut TcpStream, _ctx: &Ctx, body: &[u8], head_only: boo
     }
 }
 
-fn handle_cache_clear(stream: &mut TcpStream, _ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_cache_clear(stream: &mut TcpStream, _ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
     let res = crate::learner_svc::global().map(|s| s.cache_clear()).unwrap_or_else(|| json!({"ok": true}));
     write_json_ns(stream, 200, "OK", &res, head_only)
 }
 
-fn handle_cache_tidy(stream: &mut TcpStream, _ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_cache_tidy(stream: &mut TcpStream, _ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
     let res = crate::learner_svc::global().map(|s| s.cache_tidy()).unwrap_or_else(|| json!({"ok": true}));
     write_json_ns(stream, 200, "OK", &res, head_only)
 }
 
 /// 同 shell.mjs serveEvents：先 `: connected`；每 1.5s 比较 jobs 的 [id,state,round(progress*100)] 签名，变了推 `data: {jobs}`，没变推 `: ping`；客户端断开即结束。
-fn handle_events(stream: &mut TcpStream, _ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_events(stream: &mut TcpStream, _ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
     let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream; charset=utf-8\r\ncache-control: no-cache\r\nconnection: keep-alive\r\n\r\n";
     stream.write_all(head.as_bytes())?;
     stream.write_all(b": connected\n\n")?;
@@ -2309,7 +1966,7 @@ fn handle_events(stream: &mut TcpStream, _ctx: &Ctx, head_only: bool) -> std::io
 
 // ====================== 2026-12-22 Phase 3 · Batch 7a：两轨翻唱（two-track / two-track-status）======================
 
-fn json_str_field(v: Option<&serde_json::Value>) -> String {
+pub(crate) fn json_str_field(v: Option<&serde_json::Value>) -> String {
     match v {
         Some(serde_json::Value::String(s)) => s.clone(),
         Some(serde_json::Value::Null) | None => String::new(),
@@ -2320,7 +1977,7 @@ fn json_str_field(v: Option<&serde_json::Value>) -> String {
 }
 
 /// 同 index.ts two-track 的 slug：title.replace(/[^\w\u4e00-\u9fa5.-]+/g, '-').slice(0,50) || 'song'
-fn two_track_slug(title: &str) -> String {
+pub(crate) fn two_track_slug(title: &str) -> String {
     let mut out = String::new();
     let mut prev_dash = false;
     for c in title.chars() {
@@ -2339,7 +1996,7 @@ fn two_track_slug(title: &str) -> String {
 
 /// POST two-track：{vocals,inst,title,key} → ensureBridge → 后台起 cover_two.py（cwd=歌目录，env=managed + 桥地址/token），
 /// 返回 {ok:true,id:"two-<slug>"}；脚本跑完（成功或失败）线程里 stop_bridge 收桥。
-fn handle_two_track(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_two_track(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
     let b = json_body(body);
     let vocals = json_str_field(b.get("vocals"));
     let inst = json_str_field(b.get("inst"));
@@ -2390,7 +2047,7 @@ fn handle_two_track(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: b
 }
 
 /// GET two-track-status?id=：读 <songsDir>/<id>/status.json（不是 Python 写的？→ waiting/排队中；解析失败 → running/换声中；成功 → 原文 JSON）。
-fn handle_two_track_status(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_two_track_status(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: bool) -> std::io::Result<()> {
     let id = query_param(target, "id").unwrap_or_default();
     if !valid_id(&id) {
         return write_json_ns(stream, 400, "Bad Request", &json!({"ok": false, "error": "bad id"}), head_only);
@@ -2411,7 +2068,7 @@ fn handle_two_track_status(stream: &mut TcpStream, ctx: &Ctx, target: &str, head
 
 // ====================== 2026-12-22 Phase 3 · Batch 8a：reveal / open-dir / open-song-dir（打开数据目录/歌目录）======================
 
-fn lex_abs(p: &str) -> PathBuf {
+pub(crate) fn lex_abs(p: &str) -> PathBuf {
     let raw = Path::new(p);
     let joined = if raw.is_absolute() { raw.to_path_buf() } else { std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")).join(raw) };
     let mut out = PathBuf::new();
@@ -2426,7 +2083,7 @@ fn lex_abs(p: &str) -> PathBuf {
     out
 }
 
-fn open_in_explorer(dir: &str) {
+pub(crate) fn open_in_explorer(dir: &str) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -2443,7 +2100,7 @@ fn open_in_explorer(dir: &str) {
 
 /// 2026-12-26：POST /open-manual——打开详细说明书：先 <runtime>/docs/manual.html、<runtime>/bundle-runtime/docs/manual.html，
 /// 再 runtime 上一级的 bundle-runtime/docs、docs（DSH 插件模式 runtime=插件/runtime，上一级=插件仓库根，那里的 docs 放的是「说明书-0.4.5-详细版.html」）。找不到 → 404。
-fn handle_open_manual(runtime_dir: &Path) -> (u16, serde_json::Value) {
+pub(crate) fn handle_open_manual(runtime_dir: &Path) -> (u16, serde_json::Value) {
     let mut cands: Vec<std::path::PathBuf> = Vec::new();
     cands.push(runtime_dir.join("docs").join("manual.html"));
     cands.push(runtime_dir.join("bundle-runtime").join("docs").join("manual.html"));
@@ -2469,7 +2126,7 @@ fn handle_open_manual(runtime_dir: &Path) -> (u16, serde_json::Value) {
     (404, json!({"ok": false, "error": "这台机器上没有说明书文件（桌面版/安装包才带）"}))
 }
 /// POST /reveal {path?}：只允许打开 <dataDir> 本身或其子目录（词法解析后大小写不敏感比较，Windows 用分隔符边界）；目标不存在会 mkdir。
-fn handle_reveal(dd: &Path, b: &serde_json::Value) -> (u16, serde_json::Value) {
+pub(crate) fn handle_reveal(dd: &Path, b: &serde_json::Value) -> (u16, serde_json::Value) {
     let want = b.get("path").and_then(|v| v.as_str()).map(|s| s.trim().to_string()).unwrap_or_default();
     let root = lex_abs(&crate::studio::norm_path(dd));
     let target = if want.is_empty() { root.clone() } else { lex_abs(&want) };
@@ -2487,7 +2144,7 @@ fn handle_reveal(dd: &Path, b: &serde_json::Value) -> (u16, serde_json::Value) {
 }
 
 /// POST /open-dir {which?}：只按枚举打开插件自己的目录（models / pretrain / configs / asr / 默认 msst）。
-fn handle_open_dir(dd: &Path, b: &serde_json::Value) -> (u16, serde_json::Value) {
+pub(crate) fn handle_open_dir(dd: &Path, b: &serde_json::Value) -> (u16, serde_json::Value) {
     let settings = read_settings(dd);
     let pstr = |k: &str| settings.pointer(&format!("/paths/{}", k)).and_then(|v| v.as_str()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     let msst_home = pstr("msstHome").map(PathBuf::from).unwrap_or_else(|| dd.join("msst"));
@@ -2509,7 +2166,7 @@ fn handle_open_dir(dd: &Path, b: &serde_json::Value) -> (u16, serde_json::Value)
 }
 
 /// POST /open-song-dir {id}：打开 songsDir 下该歌的目录（id 不能含路径分隔符或为 . / ..）。
-fn handle_open_song_dir(dd: &Path, b: &serde_json::Value) -> (u16, serde_json::Value) {
+pub(crate) fn handle_open_song_dir(dd: &Path, b: &serde_json::Value) -> (u16, serde_json::Value) {
     let id = match b.get("id") { Some(serde_json::Value::String(s)) => s.trim().to_string(), _ => String::new() };
     if id.is_empty() || id.contains('/') || id.contains('\\') || id == "." || id == ".." {
         return (400, json!({"ok": false, "error": "歌曲 id 不对"}));
@@ -2527,11 +2184,11 @@ fn handle_open_song_dir(dd: &Path, b: &serde_json::Value) -> (u16, serde_json::V
 
 // ====================== 2026-12-22 Phase 3 · Batch 5b-8：shell.mjs 对外 API（health / songs / sing / job / file） ======================
 
-fn valid_public_id(id: &str) -> bool {
+pub(crate) fn valid_public_id(id: &str) -> bool {
     !id.is_empty() && id != "." && id != ".." && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-')
 }
 
-fn handle_job_status(stream: &mut TcpStream, id: &str, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_job_status(stream: &mut TcpStream, id: &str, head_only: bool) -> std::io::Result<()> {
     let jobs = crate::learner_svc::global().map(|s| s.jobs_snapshot(0.0).0).unwrap_or_default();
     match jobs.iter().find(|j| j.get("id").and_then(|v| v.as_str()) == Some(id)) {
         Some(job) => write_json(stream, 200, "OK", &json!({"ok": true, "job": job}), head_only),
@@ -2542,7 +2199,7 @@ fn handle_job_status(stream: &mut TcpStream, id: &str, head_only: bool) -> std::
 static HEALTH_CACHE: std::sync::Mutex<Option<(i64, serde_json::Value)>> = std::sync::Mutex::new(None);
 static HEALTH_WARMING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn handle_health(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_health(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io::Result<()> {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
     {
         if let Ok(g) = HEALTH_CACHE.lock() {
@@ -2583,13 +2240,13 @@ fn handle_health(stream: &mut TcpStream, ctx: &Ctx, head_only: bool) -> std::io:
     write_json(stream, 200, "OK", &val, head_only)
 }
 
-fn ffmpeg_exe(data_dir: &Path) -> String {
+pub(crate) fn ffmpeg_exe(data_dir: &Path) -> String {
     let cand = data_dir.join("engine").join("bin").join(if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" });
     if cand.exists() { cand.to_string_lossy().to_string() } else { if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" }.to_string() }
 }
 
 /// /api/file/<id> 与 /files/<id>[.mp3]：同 shell.mjs —— 找到成品音频；mp3 原样流式给 audio/mpeg，flac/wav 用 ffmpeg 转 320k mp3。
-fn handle_file_delivery(stream: &mut TcpStream, ctx: &Ctx, raw_id: &str, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_file_delivery(stream: &mut TcpStream, ctx: &Ctx, raw_id: &str, head_only: bool) -> std::io::Result<()> {
     let id = raw_id.strip_suffix(".mp3").unwrap_or(raw_id);
     if !valid_public_id(id) || !valid_id(id) {
         return write_json(stream, 404, "Not Found", &json!({"ok": false, "error": "没有音频"}), head_only);
@@ -2651,7 +2308,7 @@ fn handle_file_delivery(stream: &mut TcpStream, ctx: &Ctx, raw_id: &str, head_on
     Ok(())
 }
 
-fn serve_audio_mp3_file(stream: &mut TcpStream, file: &Path, head_only: bool) -> std::io::Result<()> {
+pub(crate) fn serve_audio_mp3_file(stream: &mut TcpStream, file: &Path, head_only: bool) -> std::io::Result<()> {
     let meta = match fs::metadata(file) {
         Ok(m) => m,
         Err(_) => return write_json(stream, 404, "Not Found", &json!({"ok": false, "error": "没有音频"}), head_only),
@@ -2676,7 +2333,7 @@ fn serve_audio_mp3_file(stream: &mut TcpStream, file: &Path, head_only: bool) ->
     stream.flush()
 }
 
-fn sing_norm(v: &str) -> String {
+pub(crate) fn sing_norm(v: &str) -> String {
     let mut out = String::new();
     for c in v.chars() {
         if "《》【】[]()（）-_·!！?？,，.。:：'\"“”‘’".contains(c) || c.is_whitespace() {
@@ -2689,7 +2346,7 @@ fn sing_norm(v: &str) -> String {
     out
 }
 
-fn score_hit(h: &serde_json::Value, q: &str) -> i64 {
+pub(crate) fn score_hit(h: &serde_json::Value, q: &str) -> i64 {
     let t = h.get("title").and_then(|v| v.as_str()).unwrap_or("");
     let d = h.get("durationSec").and_then(|v| v.as_f64()).or_else(|| h.get("duration").and_then(|v| v.as_f64())).unwrap_or(0.0);
     let book = if t.contains(&format!("《{}", q)) || t.contains(&format!("《 {}", q)) { 3 } else { 0 };
@@ -2703,7 +2360,7 @@ fn score_hit(h: &serde_json::Value, q: &str) -> i64 {
     book + lyric + duration
 }
 
-fn handle_sing(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
+pub(crate) fn handle_sing(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], head_only: bool) -> std::io::Result<()> {
     let input = json_body(body);
     let sval = |k: &str| input.get(k).map(|v| match v {
         serde_json::Value::String(s) => s.clone(),
