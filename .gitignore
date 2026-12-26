@@ -41,3 +41,7 @@ astrbot-plugin
 .mklnk-test.vbs
 .testhome/
 .edgeprof/
+
+# 旧桌面栈/本地备份（2026-12-26 清理）
+backup-*/
+rust-shell/dist-linux
