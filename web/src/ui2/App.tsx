@@ -21,6 +21,7 @@ import { TrainSheet } from './TrainSheet';
 import { EditSheet } from './Edit';
 import { ReSingBanner } from './ReSingBanner';
 import { ModelsPage, AboutPage, UpdateDialog } from './Pages';
+import { TourCard } from './TourCard';
 import { checkUpdate, type UpdateInfo } from './updates';
 
 function Toast() {
@@ -44,7 +45,7 @@ function Toast() {
 }
 
 /** 第一次安装后的引导：三步、三条链路怎么选、最容易踩的坑。只在第一次出现。 */
-function TourCard({ onClose }: { onClose: (telemetry?: boolean) => void }) {
+export function TourCardOld({ onClose }: { onClose: (telemetry?: boolean) => void }) {
   return (
     <div className="xm-tour" role="dialog" aria-modal="true" aria-label="第一次用引导">
       <div className="xm-tour-card">
@@ -294,7 +295,7 @@ export function App2() {
       {nav === 'models' ? <div className="xm-page"><ModelsPage onClose={() => setNav('more')} /></div> : null}
       {nav === 'train' ? <div className="xm-page"><TrainSheet embedded onClose={() => setNav('more')} onOpenLearn={() => setNav('learn')} /></div> : null}
         {nav === 'settings' ? <div className="xm-page"><StudioSheet embedded initialPanel={pendingPanel} onClose={() => { setPendingPanel(''); setNav('more'); }} onPrepareStart={() => { setPrepWatch(true); try { localStorage.setItem('dsh-xiaoman-cover.prep-waiting', '1'); } catch { /* ignore */ } }} /></div> : null}
-      {nav === 'about' ? <div className="xm-page"><AboutPage onClose={() => setNav('more')} /></div> : null}
+      {nav === 'about' ? <div className="xm-page"><AboutPage onClose={() => setNav('more')} onShowTour={() => setTour(true)} /></div> : null}
       {nav === 'access' ? <div className="xm-page"><AccessPage onClose={() => setNav('more')} /></div> : null}
       {nav === 'edit' && editId ? <div className="xm-page"><EditSheet id={editId} embedded onClose={() => { setEditId(null); setNav('now'); }} /></div> : null}
       {nav === 'more' ? <div className="xm-page"><MorePage onGo={(t) => setNav(t)} /></div> : null}

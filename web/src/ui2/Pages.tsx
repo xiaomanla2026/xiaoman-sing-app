@@ -665,12 +665,20 @@ export function UpdateDialog({ info, onClose }: { info: UpdateInfo; onClose: () 
   );
 }
 
-export function AboutPage({ onClose }: { onClose?: () => void }) {
+export function AboutPage({ onClose, onShowTour }: { onClose?: () => void; onShowTour?: () => void }) {
   const [ver, setVer] = useState<UpdateInfo | null>(null);
   const [healthVer, setHealthVer] = useState('');
   const [checking, setChecking] = useState(false);
   const [checkedAt, setCheckedAt] = useState('');
   const [err, setErr] = useState('');
+  const [manualMsg, setManualMsg] = useState('');
+  const openManual = () => {
+    setManualMsg('');
+    fetch('/api/dsh-xiaoman-cover/open-manual', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+      .then((r) => r.json().then((j) => ({ ok: r.ok, j })))
+      .then(({ ok, j }) => { if (!ok || !(j && j.ok)) setManualMsg((j && j.error) || '打不开说明书：这台机器上没有说明书文件（DSH 插件版可以看在线版或 B 站教学）'); })
+      .catch(() => setManualMsg('打不开说明书：服务没连上'));
+  };
   const check = (force = false) => {
     setChecking(true);
     checkUpdate(force)
@@ -734,6 +742,15 @@ export function AboutPage({ onClose }: { onClose?: () => void }) {
               </div>
             </div>
           ) : null}
+        </section>
+        <section className="xm-setcard">
+          <div className="xm-setcard-h"><span className="xm-setcard-k">新手指引</span></div>
+          <div className="xm-about-text">第一次用可以跟着分步引导走一遍（准备 → 学歌 → 听歌）；想看更详细的（功能、常见问题、许可）可以打开说明书。</div>
+          <div className="xm-setcard-actions">
+            {onShowTour ? <button className="xm-btn xm-btn-sm" onClick={onShowTour}>再看一遍新手指引</button> : null}
+            <button className="xm-btn xm-btn-sm" onClick={openManual}>打开详细说明书</button>
+          </div>
+          {manualMsg ? <div className="xm-set-sub">{manualMsg}</div> : null}
         </section>
         <section className="xm-setcard">
           <div className="xm-setcard-h"><span className="xm-setcard-k">许可与来路</span></div>

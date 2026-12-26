@@ -335,6 +335,12 @@ fn handle_conn(mut stream: TcpStream, ctx: &Ctx) -> std::io::Result<()> {
                 crate::setup_run::start_prepare(&ctx.runtime_dir, &dd);
                 return write_json_ns(&mut stream, 200, "OK", &json!({"ok": true, "started": true}), head_only);
             }
+            // 2026-12-26：打开详细说明书（桌面版带 bundle-runtime/docs/manual.html；DSH 插件模式回退到插件 docs 里的说明书 html）
+            "/api/dsh-xiaoman-cover/open-manual" => {
+                let (st, j) = handle_open_manual(&ctx.runtime_dir);
+                let reason = match st { 404 => "Not Found", _ => "OK" };
+                return write_json_ns(&mut stream, st, reason, &j, head_only);
+            }
             "/api/dsh-xiaoman-cover/reveal" => {
                 let dd = data_dir(ctx);
                 let b = json_body(&body);
@@ -2534,6 +2540,33 @@ fn open_in_explorer(dir: &str) {
     }
 }
 
+/// 2026-12-26：POST /open-manual——打开详细说明书：先 <runtime>/docs/manual.html、<runtime>/bundle-runtime/docs/manual.html，
+/// 再 runtime 上一级的 bundle-runtime/docs、docs（DSH 插件模式 runtime=插件/runtime，上一级=插件仓库根，那里的 docs 放的是「说明书-0.4.5-详细版.html」）。找不到 → 404。
+fn handle_open_manual(runtime_dir: &Path) -> (u16, serde_json::Value) {
+    let mut cands: Vec<std::path::PathBuf> = Vec::new();
+    cands.push(runtime_dir.join("docs").join("manual.html"));
+    cands.push(runtime_dir.join("bundle-runtime").join("docs").join("manual.html"));
+    if let Some(p) = runtime_dir.parent() {
+        cands.push(p.join("bundle-runtime").join("docs").join("manual.html"));
+        let d = p.join("docs");
+        cands.push(d.join("manual.html"));
+        if let Ok(rd) = std::fs::read_dir(&d) {
+            let mut names: Vec<String> = rd.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.ends_with(".html")).collect();
+            names.sort();
+            if let Some(n) = names.iter().find(|n| n.contains("说明书")).cloned().or_else(|| names.first().cloned()) {
+                cands.push(d.join(n));
+            }
+        }
+    }
+    for c in &cands {
+        if c.is_file() {
+            let s = crate::studio::norm_path(c);
+            open_in_explorer(&s);
+            return (200, json!({"ok": true, "path": s}));
+        }
+    }
+    (404, json!({"ok": false, "error": "这台机器上没有说明书文件（桌面版/安装包才带）"}))
+}
 /// POST /reveal {path?}：只允许打开 <dataDir> 本身或其子目录（词法解析后大小写不敏感比较，Windows 用分隔符边界）；目标不存在会 mkdir。
 fn handle_reveal(dd: &Path, b: &serde_json::Value) -> (u16, serde_json::Value) {
     let want = b.get("path").and_then(|v| v.as_str()).map(|s| s.trim().to_string()).unwrap_or_default();

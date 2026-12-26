@@ -293,6 +293,17 @@ export const CSS = `
 .xm-tour-list { font-size: 13px; }
 .xm-tour-sec + .xm-tour-p { margin-top: -2px; }
 .xm-tour-foot { margin-top: 8px; text-align: center; font-size: 11px; color: #8a94ab; }
+.xm-tour-steps { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.xm-tour-dot { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: #8a94ab; background: rgba(47, 63, 116, .1); }
+.xm-tour-dot.is-on { color: #fff; background: var(--accent, #2f3f74); }
+.xm-tour-stepn { margin-left: 8px; font-size: 12px; color: #8a94ab; }
+.xm-tour-nav { display: flex; justify-content: space-between; gap: 10px; margin-top: 22px; }
+.xm-tour-btn { padding: 10px 18px; border: 1px solid rgba(47, 63, 116, .25); border-radius: 12px; background: transparent; color: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.xm-tour-btn.is-primary { border: 0; background: var(--accent, #2f3f74); color: #fff; }
+.xm-tour-btn:hover { filter: brightness(1.06); }
+.xm-night .xm-tour-dot { background: rgba(120, 150, 255, .16); color: #aab6d2; }
+.xm-night .xm-tour-dot.is-on { background: var(--accent, #2f3f74); color: #fff; }
+.xm-night .xm-tour-btn { border-color: rgba(170, 182, 210, .35); }
 .xm-night .xm-tour { background: rgba(4, 7, 16, .62); }
 .xm-night .xm-tour-card { background: #141a2b; color: #dfe6f6; box-shadow: 0 24px 60px rgba(0, 0, 0, .55); }
 .xm-night .xm-tour-lead, .xm-night .xm-tour-list, .xm-night .xm-tour-p { color: #aab6d2; }

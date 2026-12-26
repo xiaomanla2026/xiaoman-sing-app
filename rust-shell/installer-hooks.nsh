@@ -1,4 +1,4 @@
-; 2026-12-22 Batch 8: the Rust shell no longer ships the Node runtime.
+﻿; 2026-12-22 Batch 8: the Rust shell no longer ships the Node runtime.
 ; NSIS over-install (upgrade) keeps files left by the old version, so after installing remove the
 ; old Node leftovers from bundle-runtime. On a clean install these paths do not exist and Delete /
 ; RMDir simply skip them. (Keep this file ASCII-only: makensis reads hook files with the ANSI code page.)
@@ -26,6 +26,8 @@
   !define MUI_FINISHPAGE_SHOWREADME_TEXT "查看详细说明书"
   !undef MUI_FINISHPAGE_SHOWREADME_FUNCTION
   !define MUI_FINISHPAGE_SHOWREADME_FUNCTION OpenBundledManual
+  !define MUI_FINISHPAGE_RUN_TEXT "运行小满的歌"
+  !define MUI_FINISHPAGE_TEXT "安装好了。第一次打开会自动显示新手指引，三步带你学第一首歌。"
 !macroend
 
 Function OpenBundledManual
