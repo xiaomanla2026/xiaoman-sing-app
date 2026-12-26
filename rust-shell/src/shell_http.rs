@@ -18,6 +18,13 @@ use std::time::Duration;
 
 use serde_json::json;
 
+// 2026-12-27 · 06 Step 1：HTTP 基础件已搬到 crate::http::{protocol, guard, static_files}；
+// write_raw / write_json / write_json_ns / json_body 在这里 pub(crate) 重导出，其它 *_svc.rs 的 crate::shell_http::write_* 继续可用。
+use crate::http::guard::local_api_allowed;
+use crate::http::protocol::{find_head_end, MAX_BODY};
+use crate::http::static_files::find_static;
+pub(crate) use crate::http::protocol::{json_body, write_json, write_json_ns, write_raw};
+
 /// 2026-12-22 Batch 6b：修音常驻 worker（edit_worker.py），按需启动/串行/5 分钟空闲回收。
 static EDIT_WORKER: std::sync::OnceLock<Arc<crate::editor::EditWorker>> = std::sync::OnceLock::new();
 
@@ -31,7 +38,6 @@ static BOUND_PORT: AtomicU16 = AtomicU16::new(SHELL_PORT);
 fn bound_port() -> u16 {
     BOUND_PORT.load(Ordering::SeqCst)
 }
-const MAX_BODY: usize = 4 * 1024 * 1024;
 
 /// 2026-12-23 Batch 32：本进程是不是无窗口 API 模式（`--headless` / `--api-only`）。
 /// 只有这个模式下 `/api/quit` 才真的允许停服务（桌面 GUI 模式的退出仍归托盘窗口逻辑）。
@@ -80,10 +86,6 @@ pub fn start_on(runtime_dir: PathBuf, port: u16) -> bool {
         }
     });
     true
-}
-
-fn find_head_end(buf: &[u8]) -> Option<usize> {
-    buf.windows(4).position(|w| w == b"\r\n\r\n")
 }
 
 fn handle_conn(mut stream: TcpStream, ctx: &Ctx) -> std::io::Result<()> {
@@ -147,7 +149,7 @@ fn handle_conn(mut stream: TcpStream, ctx: &Ctx) -> std::io::Result<()> {
 
     // 同源防护（同 shell.mjs localApiAllowed）
     if path.starts_with("/api/") || path.starts_with("/files/") {
-        if !local_api_allowed(&method, &path, &headers) {
+        if !local_api_allowed(&method, &path, &headers, bound_port()) {
             return write_json(&mut stream, 403, "Forbidden", &json!({"ok": false, "error": "仅允许本机同源页面访问"}), head_only);
         }
     }
@@ -495,91 +497,6 @@ fn handle_conn(mut stream: TcpStream, ctx: &Ctx) -> std::io::Result<()> {
             write_json(&mut stream, 404, "Not Found", &json!({"ok": false, "error": "not found"}), head_only)
         }
     }
-}
-
-fn local_api_allowed(method: &str, path: &str, headers: &[(String, String)]) -> bool {
-    let g = |n: &str| headers.iter().find(|(k, _)| k == n).map(|(_, v)| v.to_ascii_lowercase());
-    let Some(host) = g("host") else { return false };
-    let bp = bound_port();
-    if host != format!("127.0.0.1:{}", bp) && host != format!("localhost:{}", bp) {
-        return false;
-    }
-    if let Some(origin) = g("origin") {
-        if !origin.is_empty() && origin != format!("http://{}", host) {
-            return false;
-        }
-    }
-    if let Some(site) = g("sec-fetch-site") {
-        if !site.is_empty() && site != "same-origin" && site != "none" {
-            return false;
-        }
-    }
-    let m = method.to_ascii_uppercase();
-    if !["GET", "HEAD", "OPTIONS"].contains(&m.as_str()) && path != "/api/quit" {
-        let ct = g("content-type").unwrap_or_default();
-        if !ct.contains("application/json") {
-            return false;
-        }
-    }
-    true
-}
-
-fn find_static(ui_dir: &Path, path: &str) -> Option<(Vec<u8>, &'static str)> {
-    let rel = if path == "/" { "index.html".to_string() } else { path.strip_prefix("/ui/").unwrap_or("").to_string() };
-    let mut rel = rel.trim_start_matches('/').to_string();
-    if rel.is_empty() {
-        rel = "index.html".to_string();
-    }
-    if rel.ends_with('/') {
-        rel.push_str("index.html");
-    }
-    if rel.contains("..") || rel.contains('\\') {
-        return None;
-    }
-    for cand in [ui_dir.join(&rel), ui_dir.join("app").join(&rel)] {
-        if cand.is_file() {
-            if let Ok(data) = fs::read(&cand) {
-                return Some((data, mime_for(&cand)));
-            }
-        }
-    }
-    None
-}
-
-fn mime_for(p: &Path) -> &'static str {
-    match p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
-        "html" => "text/html; charset=utf-8",
-        "js" => "application/javascript",
-        "css" => "text/css",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "webp" => "image/webp",
-        "svg" => "image/svg+xml",
-        "json" => "application/json",
-        "ico" => "image/x-icon",
-        "woff2" => "font/woff2",
-        "map" => "application/json",
-        "txt" => "text/plain; charset=utf-8",
-        _ => "application/octet-stream",
-    }
-}
-
-pub(crate) fn write_raw(stream: &mut TcpStream, status: u16, reason: &str, extra: &[(String, String)], body: &[u8], head_only: bool) -> std::io::Result<()> {
-    let mut head = format!("HTTP/1.1 {} {}\r\n", status, reason);
-    for (k, v) in extra {
-        head.push_str(&format!("{}: {}\r\n", k, v));
-    }
-    head.push_str(&format!("Content-Length: {}\r\nConnection: close\r\n\r\n", body.len()));
-    stream.write_all(head.as_bytes())?;
-    if !head_only {
-        stream.write_all(body)?;
-    }
-    stream.flush()
-}
-
-pub(crate) fn write_json(stream: &mut TcpStream, status: u16, reason: &str, v: &serde_json::Value, head_only: bool) -> std::io::Result<()> {
-    let b = v.to_string();
-    write_raw(stream, status, reason, &[("Content-Type".to_string(), "application/json; charset=utf-8".to_string())], b.as_bytes(), head_only)
 }
 
 fn handle_clipboard(stream: &mut TcpStream, method: &str, body: &[u8], head_only: bool) -> std::io::Result<()> {
@@ -2173,22 +2090,6 @@ fn handle_update(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: boo
 // ====================== 2026-12-22 Phase 3 · Batch 5b-7：学歌编排路由（Rust Learner 单例 + SSE） ======================
 // 迁入：POST learn / rerun / cancel / job-remove / player / cache-clear / cache-tidy；GET jobs；GET /api/events（SSE）。
 // 对照 index.ts 对应 route 与 shell.mjs serveEvents；错误状态/文案按 TS。
-
-fn write_json_ns(stream: &mut TcpStream, status: u16, reason: &str, v: &serde_json::Value, head_only: bool) -> std::io::Result<()> {
-    let s = v.to_string();
-    write_raw(
-        stream,
-        status,
-        reason,
-        &[("Content-Type".to_string(), "application/json".to_string()), ("Cache-Control".to_string(), "no-store".to_string())],
-        s.as_bytes(),
-        head_only,
-    )
-}
-
-fn json_body(body: &[u8]) -> serde_json::Value {
-    serde_json::from_slice::<serde_json::Value>(body).unwrap_or_else(|_| json!({}))
-}
 
 fn handle_jobs(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: bool) -> std::io::Result<()> {
     let after = match query_param(target, "after") {
