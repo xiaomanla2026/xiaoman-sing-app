@@ -1,18 +1,18 @@
 # xiaoman-rust-shell · Rust 壳评估子项目
 
-> **2026-12-23 07:08 最新**：0.4.4-dev.36 已打包/测试完成（Windows）；最新状态、Batch 17–60 汇总见文末「2026-12-23 最终汇总」，Linux 移植先读 `../给Linux端的工程笔记.md`。以下 Batch 1–16 为历史详细日志。
+> **2026-12-26 23:40 最新**：Rust 壳已是正式主线——0.4.5（重打版，中文安装向导 + 新手指引分步）已发布：Windows NSIS 9,459,817 B、AppImage 98,863,608 B、deb 11,143,540 B；安装目录只剩 exe + `bundle-runtime` + webview2，**无 node.exe**。文末「2026-12-23 最终汇总」是开发期汇总；当前发布记录看 `F:/Xiaoman/projects/releases/`。
 
 > 2026-12-21 建。总项目：`F:/Xiaoman/xiaoman-pitch-engine/`（软件 + 插件的项目总目录）。
 > 评估计划（已归档）：[_done/2026-12-21-Rust壳评估-计划.md](../docs/plans/_done/2026-12-21-Rust壳评估-计划.md) · 结论：[_done/2026-12-21-Rust壳评估-结论.md](../docs/plans/_done/2026-12-21-Rust壳评估-结论.md)
-> 现在进行：长期路线 [docs/plans/2026-12-22-Rust化长期路线-计划.md](../docs/plans/2026-12-22-Rust化长期路线-计划.md)（Phase 2 · 可分发可日用的 Rust 壳）
+> 长期路线（**已完成并归档**）：[_done/2026-12-22-Rust化长期路线-计划.md](../docs/plans/_done/2026-12-22-Rust化长期路线-计划.md) —— Phase 1 评估 / Phase 2 原生件 / Phase 3 服务层去 Node 全部走完；Phase 4（前端热点、Python 管线重写）标为可选、不做。
 
 ## 定位
 
 只做「把桌面壳换成 Rust（Tauri 2）」的评估与最小实验：
 
 - **不改** UI 前端（TS/TSX 原样复用）、**不重写** Python/PyTorch 学歌管线、不动 60 条 HTTP 路由语义、不动发布流程与许可。
-- 进度：**M0 基线已完成**（2026-12-21 23:56）→ **M1 最小 Tauri 2 壳已跑通**（2026-12-22 00:10，Tauri 2.13.1）→ **M3 同口径复测已完成**（2026-12-22 00:16：冷启动 1.245 s、空闲内存 477.4 MB、空闲 CPU 1.74% 单核）→ 评估收官（M4 结论：做、分阶段，`_done/2026-12-21-Rust壳评估-结论.md`）→ Phase 2.1 打包完成 → Phase 2.2 原生件完成（托盘/关闭到托盘/单实例/开机自启）→ **Phase 2.3 迷你播放条完成**（窗内歌词卡片/歌单页/本地文件选择）→ 下一步 2.4 更新签名 / 2.5 全功能回归。
-- 工具链：rustc/cargo 1.100.1（stable-x86_64-pc-windows-msvc）+ 本机原有 VS Build Tools 2022 MSVC 14.44.35207 / Windows SDK 10.0.26100。
+- 进度：**M0 基线已完成**（2026-12-21 23:56）→ **M1 最小 Tauri 2 壳已跑通**（2026-12-22 00:10，Tauri 2.13.1）→ **M3 同口径复测已完成**（2026-12-22 00:16：冷启动 1.245 s、空闲内存 477.4 MB、空闲 CPU 1.74% 单核）→ 评估收官（M4 结论：做、分阶段，`_done/2026-12-21-Rust壳评估-结论.md`）→ Phase 2.1–2.5 原生件 / 迷你播放条 / 回归 → **Phase 3 服务层去 Node 完成**（0.4.4 起全部路由 Rust 直答，node.exe 已移出）→ **0.4.4 正式发布**（2026-12-24）→ **0.4.5 发布**（2026-12-25；12-26 重打：中文安装向导 + 新手指引分步）；更新链路随 0.4.5 上线，独立代码签名按哥哥 12-26 决定不做。**构建前先跑 `python scripts/assemble-bundle-runtime.py`（或 `--check`）重组 `bundle-runtime/`（不入库）**。
+- 工具链：rustc/cargo 1.101.0（stable-x86_64-pc-windows-msvc）+ 本机原有 VS Build Tools 2022 MSVC 14.44.35207 / Windows SDK 10.0.26100。
 
 ## 目录
 

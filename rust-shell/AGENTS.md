@@ -1,8 +1,8 @@
 # rust-shell · 在本子项目干活时的约定（给未来的我 / 子代理）
 
-> **2026-12-23 07:08 最新交接（优先于下方旧进度）**：Windows 0.4.4-dev.36 已打包/测试完成（NSIS 6,553,135 B md5 `422e34fc8482…`；插件 `plugin/_packages/dsh-xiaoman-cover-0.4.4-dev.36.tgz` 14,019,704 B md5 `a601d95301cd…`）；`cargo test` 94 passed / 2 ignored，插件 vitest 11 文件 89 全绿，tsc 0；干净测试目录全新准备+整首学歌/薄插件端到端已验；默认链路/参数见 `README.md` 文末「2026-12-23 最终汇总」。**哥哥要切 Linux 端做 Linux 版：接手先读 `../给Linux端的工程笔记.md`**（Linux 尚未编译过，里面有系统依赖、Tauri 配置和 `taskkill/curl.exe/powershell/uv.exe/audiocpp_cli.exe/GPU 探测/资源目录/日志` 等静态阻塞点；Linux 产物分开放，别覆盖 Windows 的 nsis/tgz；测试用独立 `XIAOMAN_DATA_DIR`；DSH 重启归哥哥；working tree 未提交改动不要 reset）。旧内容（12-22 00:10 等）保留在下方作历史。
+> **2026-12-26 23:40 最新交接（优先于下方旧进度）**：Rust 壳已是正式主线，0.4.5（重打版）已发布（Windows NSIS 9,459,817 B；AppImage 98,863,608 B；deb 11,143,540 B）。本目录已提交并推送：`1fd7a49`（0.4.5 重打补登记）、`09ce022`（清旧桌面栈，−106,943 行）、tag `cleanup-20261226`。`bundle-runtime` 不入库，构建前用 `python scripts/assemble-bundle-runtime.py` 从「ui/ + dsh-xiaoman-cover(runtime/plugin + package.json + README.md + docs 说明书/screenshots)」组装，`--check` 校验；旧 node.exe 备份 `_removed-node-runtime-b8/` 已移到 attic。以下 Batch 1–60 为历史详细日志。
 
-对应计划：评估已收官 —— 评估计划 `../docs/plans/_done/2026-12-21-Rust壳评估-计划.md`（含附录 A）、结论 `../docs/plans/_done/2026-12-21-Rust壳评估-结论.md`；现在进行的是长期路线 `../docs/plans/2026-12-22-Rust化长期路线-计划.md`（Phase 2）
+对应计划：评估已收官 —— 评估计划 `../docs/plans/_done/2026-12-21-Rust壳评估-计划.md`（含附录 A）、结论 `../docs/plans/_done/2026-12-21-Rust壳评估-结论.md`；长期路线 `_done/2026-12-22-Rust化长期路线-计划.md` 已完成归档（Phase 1–3 走完，0.4.5 即成果）。
 M0 基线报告：`docs/2026-12-21-M0-基线报告.md`
 开工先读：本文件 → `README.md` → M0 报告 → 计划 → `F:/Xiaoman/tools/现状.md` 相关段。
 
