@@ -2,6 +2,8 @@
 
 > **2026-12-26 23:40 最新**：Rust 壳已是正式主线——0.4.5（重打版，中文安装向导 + 新手指引分步）已发布：Windows NSIS 9,459,817 B、AppImage 98,863,608 B、deb 11,143,540 B；安装目录只剩 exe + `bundle-runtime` + webview2，**无 node.exe**。文末「2026-12-23 最终汇总」是开发期汇总；当前发布记录看 `F:/Xiaoman/projects/releases/`。
 
+> **UI 真源（2026-12-27）**：`web/src/ui2` 是正本；插件仓 `dsh-xiaoman-cover/src/ui2` 是发布镜像。两份用 `node scripts/check-ui2-sync.mjs [--fix]` 校验/同步（两仓库各一份同内容脚本，自动找并排的仓库；`web/package.json` 的 `prebuild` 与插件 `build.mjs` 都会先跑它）。改了 UI 后 `cd web && npm run build` → 产物在 `ui/app/`（入库）→ 跑 `assemble-bundle-runtime.py` → 再打安装包。插件 npm 包的 `files` 已排除 `lib/**/*.map`（tarball 23.39→23.20 MB）。
+
 > 2026-12-21 建。总项目：`F:/Xiaoman/xiaoman-pitch-engine/`（软件 + 插件的项目总目录）。
 > 评估计划（已归档）：[_done/2026-12-21-Rust壳评估-计划.md](../docs/plans/_done/2026-12-21-Rust壳评估-计划.md) · 结论：[_done/2026-12-21-Rust壳评估-结论.md](../docs/plans/_done/2026-12-21-Rust壳评估-结论.md)
 > 长期路线（**已完成并归档**）：[_done/2026-12-22-Rust化长期路线-计划.md](../docs/plans/_done/2026-12-22-Rust化长期路线-计划.md) —— Phase 1 评估 / Phase 2 原生件 / Phase 3 服务层去 Node 全部走完；Phase 4（前端热点、Python 管线重写）标为可选、不做。
