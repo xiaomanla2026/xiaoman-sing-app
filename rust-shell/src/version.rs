@@ -233,6 +233,30 @@ fn desktop_exe_version(name: &str) -> Option<String> {
     None
 }
 
+/// 从 Linux 安装包文件名取版本号（只认 x.y.z 三段数字）：
+/// `XiaomanSing_<版本>_linux-x64.AppImage` / `.deb`；另兼容旧命名 `XiaomanSing_<版本>_amd64.AppImage` / `.deb`。
+fn desktop_linux_version(name: &str) -> Option<String> {
+    let rest = name.strip_prefix("XiaomanSing_")?;
+    for suf in ["_linux-x64.AppImage", "_linux-x64.deb", "_amd64.AppImage", "_amd64.deb"] {
+        if let Some(ver) = rest.strip_suffix(suf) {
+            let parts: Vec<&str> = ver.split('.').collect();
+            if parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())) {
+                return Some(ver.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// 桌面安装包文件名 → 版本号（按当前平台：Windows 认 setup.exe，Linux 认 AppImage/.deb）。
+fn desktop_pkg_version(name: &str) -> Option<String> {
+    if cfg!(windows) {
+        desktop_exe_version(name)
+    } else {
+        desktop_linux_version(name)
+    }
+}
+
 struct AppFound {
     source: &'static str,
     version: String,
@@ -240,15 +264,23 @@ struct AppFound {
     ms: u64,
 }
 
-fn app_pick_best(files: &[String]) -> Option<(String, String)> {
-    let mut best: Option<(String, String)> = None;
+/// 从文件列表里挑出「当前平台最高版本」的安装包文件（同版本的多个文件都返回，AppImage 排前）。
+fn app_pick_files(files: &[String]) -> Vec<(String, String)> {
+    let mut best_ver: Option<String> = None;
+    let mut best: Vec<(String, String)> = Vec::new();
     for f in files {
-        if let Some(v) = desktop_exe_version(f) {
-            if best.as_ref().map(|(bv, _)| cmp_ver(&v, bv) > 0).unwrap_or(true) {
-                best = Some((v, f.clone()));
+        if let Some(v) = desktop_pkg_version(f) {
+            let cmp = best_ver.as_ref().map(|bv| cmp_ver(&v, bv)).unwrap_or(1);
+            if cmp > 0 {
+                best_ver = Some(v.clone());
+                best.clear();
+                best.push((v, f.clone()));
+            } else if cmp == 0 {
+                best.push((v, f.clone()));
             }
         }
     }
+    best.sort_by_key(|(_, f)| if f.ends_with(".AppImage") { 0 } else { 1 });
     best
 }
 
@@ -266,13 +298,17 @@ fn source_modelscope(host: &str, label: &'static str) -> Vec<AppFound> {
                 .collect()
         })
         .unwrap_or_default();
-    let Some((ver, file)) = app_pick_best(&files) else { return Vec::new() };
-    vec![AppFound {
-        source: label,
-        version: ver.clone(),
-        url: format!("https://www.{host}/models/xiaomanla2026/xiaoman-sing-app/resolve/master/{file}"),
-        ms: t.elapsed().as_millis() as u64,
-    }]
+    let picked = app_pick_files(&files);
+    let ms = t.elapsed().as_millis() as u64;
+    picked
+        .into_iter()
+        .map(|(ver, file)| AppFound {
+            source: label,
+            version: ver,
+            url: format!("https://www.{host}/models/xiaomanla2026/xiaoman-sing-app/resolve/master/{file}"),
+            ms,
+        })
+        .collect()
 }
 
 fn source_github() -> Vec<AppFound> {
@@ -282,7 +318,7 @@ fn source_github() -> Vec<AppFound> {
     if let Some(arr) = j.get("assets").and_then(|v| v.as_array()) {
         for a in arr {
             let name = a.get("name").map(js_string).unwrap_or_default();
-            if let Some(ver) = desktop_exe_version(&name) {
+            if let Some(ver) = desktop_pkg_version(&name) {
                 if let Some(url) = a.get("browser_download_url").map(js_string).filter(|s| !s.is_empty()) {
                     out.push(AppFound { source: "GitHub", version: ver, url, ms: t.elapsed().as_millis() as u64 });
                 }
@@ -299,13 +335,17 @@ fn source_huggingface() -> Vec<AppFound> {
         .as_array()
         .map(|a| a.iter().filter_map(|f| f.get("path").map(js_string)).filter(|s| !s.is_empty()).collect())
         .unwrap_or_default();
-    let Some((ver, file)) = app_pick_best(&files) else { return Vec::new() };
-    vec![AppFound {
-        source: "Hugging Face",
-        version: ver,
-        url: format!("https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/{file}"),
-        ms: t.elapsed().as_millis() as u64,
-    }]
+    let picked = app_pick_files(&files);
+    let ms = t.elapsed().as_millis() as u64;
+    picked
+        .into_iter()
+        .map(|(ver, file)| AppFound {
+            source: "Hugging Face",
+            version: ver,
+            url: format!("https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/{file}"),
+            ms,
+        })
+        .collect()
 }
 
 fn app_sources() -> Vec<AppFound> {
@@ -385,6 +425,15 @@ pub fn app_update_response(runtime_dir: &Path, force: bool) -> Value {
                 urls.push(json!({"source": e.source, "version": e.version, "url": e.url}));
             }
         }
+        // 同版本优先把 AppImage 放第一条（deb 作为备选；url 取第一条）
+        urls.sort_by_key(|u| {
+            let is_appimage = u
+                .get("url")
+                .and_then(|v| v.as_str())
+                .map(|s| s.ends_with(".AppImage"))
+                .unwrap_or(false);
+            if is_appimage { 0 } else { 1 }
+        });
     }
     let url = urls.first().and_then(|u| u.get("url")).and_then(|v| v.as_str()).unwrap_or("").to_string();
     let update = newer && !url.is_empty();
@@ -410,7 +459,7 @@ pub fn app_update_response(runtime_dir: &Path, force: bool) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::{cmp_ver, desktop_exe_version};
+    use super::{app_pick_files, cmp_ver, desktop_exe_version, desktop_linux_version, desktop_pkg_version};
 
     #[test]
     fn cmp_ver_core_and_prerelease() {
@@ -442,5 +491,46 @@ mod tests {
         assert_eq!(desktop_exe_version("XiaomanSing_0.4.5_x64-setup.exe"), None);
         assert_eq!(desktop_exe_version("xiaoman-sing-0.4.5-dev.1-setup.exe"), None);
         assert_eq!(desktop_exe_version("xiaoman-sing--setup.exe"), None);
+    }
+
+    #[test]
+    fn desktop_linux_version_accepts_current_and_old_names() {
+        assert_eq!(desktop_linux_version("XiaomanSing_0.4.6_linux-x64.AppImage").as_deref(), Some("0.4.6"));
+        assert_eq!(desktop_linux_version("XiaomanSing_0.4.6_linux-x64.deb").as_deref(), Some("0.4.6"));
+        assert_eq!(desktop_linux_version("XiaomanSing_0.4.4_amd64.AppImage").as_deref(), Some("0.4.4"));
+        assert_eq!(desktop_linux_version("XiaomanSing_0.4.4_amd64.deb").as_deref(), Some("0.4.4"));
+        assert_eq!(desktop_linux_version("xiaoman-sing_0.4.3_amd64.deb").as_deref(), None);
+        assert_eq!(desktop_linux_version("xiaoman-sing-0.4.6-windows-x64-setup.exe").as_deref(), None);
+        assert_eq!(desktop_linux_version("XiaomanSing_0.4.6_linux-x64.zip").as_deref(), None);
+        assert_eq!(desktop_linux_version("XiaomanSing_0.4.6-dev.1_linux-x64.AppImage").as_deref(), None);
+    }
+
+    #[test]
+    fn platform_pkg_version_picks_by_platform() {
+        if cfg!(windows) {
+            assert_eq!(desktop_pkg_version("xiaoman-sing-0.4.6-windows-x64-setup.exe").as_deref(), Some("0.4.6"));
+            assert_eq!(desktop_pkg_version("XiaomanSing_0.4.6_linux-x64.AppImage").as_deref(), None);
+        } else {
+            assert_eq!(desktop_pkg_version("XiaomanSing_0.4.6_linux-x64.AppImage").as_deref(), Some("0.4.6"));
+            assert_eq!(desktop_pkg_version("xiaoman-sing-0.4.6-windows-x64-setup.exe").as_deref(), None);
+        }
+    }
+
+    #[test]
+    fn app_pick_files_prefers_newest_and_appimage() {
+        let files = vec![
+            "xiaoman-sing-0.4.5-windows-x64-setup.exe".to_string(),
+            "XiaomanSing_0.4.6_linux-x64.deb".to_string(),
+            "XiaomanSing_0.4.6_linux-x64.AppImage".to_string(),
+            "XiaomanSing_0.4.5_linux-x64.AppImage".to_string(),
+        ];
+        let picked = app_pick_files(&files);
+        if cfg!(windows) {
+            assert_eq!(picked, vec![("0.4.5".to_string(), "xiaoman-sing-0.4.5-windows-x64-setup.exe".to_string())]);
+        } else {
+            assert_eq!(picked.len(), 2);
+            assert!(picked[0].1.ends_with(".AppImage"));
+            assert!(picked.iter().all(|(v, _)| v == "0.4.6"));
+        }
     }
 }

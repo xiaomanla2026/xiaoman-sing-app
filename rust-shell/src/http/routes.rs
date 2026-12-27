@@ -11,7 +11,7 @@ use serde_json::json;
 use std::net::TcpStream;
 use std::time::Duration;
 
-/// POST 路由（`if method == "POST"` 里 match 的 arm，45 条；测试保证无重复、每条在源码里有 arm）。
+/// POST 路由（`if method == "POST"` 里 match 的 arm，46 条；测试保证无重复、每条在源码里有 arm）。
 pub(crate) const POST_ROUTES: &[&str] = &[
     "/api/dsh-xiaoman-cover/access/set",
     "/api/dsh-xiaoman-cover/access/serve",
@@ -58,6 +58,7 @@ pub(crate) const POST_ROUTES: &[&str] = &[
     "/api/dsh-xiaoman-cover/reveal",
     "/api/dsh-xiaoman-cover/open-dir",
     "/api/dsh-xiaoman-cover/open-song-dir",
+    "/api/open-url",
 ];
 /// GET 路由（`if method == "GET"` 里 match 的 arm，26 条；同路径可与 POST 重名，各自表内不重复）。
 pub(crate) const GET_ROUTES: &[&str] = &[
@@ -286,6 +287,13 @@ pub(crate) fn route(stream: &mut TcpStream, ctx: &Ctx, method: &str, target: &st
             "/api/dsh-xiaoman-cover/open-manual" => {
                 let (st, j) = handle_open_manual(&ctx.runtime_dir);
                 let reason = match st { 404 => "Not Found", _ => "OK" };
+                return write_json_ns(stream, st, reason, &j, head_only);
+            }
+            // 2026-12-27：用系统默认浏览器打开外链（Linux 壳 WebKitGTK 不会自己开 `<a target="_blank">`）
+            "/api/open-url" => {
+                let b = json_body(&body);
+                let (st, j) = handle_open_url(&b);
+                let reason = if st == 400 { "Bad Request" } else { "OK" };
                 return write_json_ns(stream, st, reason, &j, head_only);
             }
             "/api/dsh-xiaoman-cover/reveal" => {

@@ -296,6 +296,66 @@ pub(crate) fn handle_open_manual(runtime_dir: &Path) -> (u16, serde_json::Value)
     }
     (404, json!({"ok": false, "error": "这台机器上没有说明书文件（桌面版/安装包才带）"}))
 }
+
+/// 2026-12-27：POST /api/open-url {url} 的域名放行规则——
+/// 只允许 http/https、域名是更新/文档里用到的站点（github.com / modelscope.cn / modelscope.ai / huggingface.co 及其子域），
+/// 不接受 localhost、带 userinfo 的地址或别的协议（file:// 之类）。
+pub(crate) fn open_url_allowed(url: &str) -> bool {
+    let u = url.trim();
+    let rest = if let Some(r) = u.strip_prefix("https://") {
+        r
+    } else if let Some(r) = u.strip_prefix("http://") {
+        r
+    } else {
+        return false;
+    };
+    let authority = rest.split(|c| c == '/' || c == '?' || c == '#').next().unwrap_or("");
+    if authority.contains('@') {
+        return false;
+    }
+    let host = authority.split(':').next().unwrap_or("").to_ascii_lowercase();
+    if host.is_empty() {
+        return false;
+    }
+    const DOMAINS: [&str; 4] = ["github.com", "modelscope.cn", "modelscope.ai", "huggingface.co"];
+    DOMAINS.iter().any(|d| host == *d || host.ends_with(&format!(".{}", d)))
+}
+
+/// 2026-12-27：POST /api/open-url——用系统默认浏览器打开外链。
+/// Linux 壳（WebKitGTK）不会自己处理 `<a target="_blank">` 的新窗口，页面里的外链统一走这里；
+/// 用 `Command` 直接传 argv（不经过 shell），避免命令注入。
+pub(crate) fn handle_open_url(b: &serde_json::Value) -> (u16, serde_json::Value) {
+    let url = b.get("url").and_then(|v| v.as_str()).map(|s| s.trim()).unwrap_or("");
+    if url.is_empty() {
+        return (400, json!({"ok": false, "error": "缺少 url"}));
+    }
+    if !open_url_allowed(url) {
+        return (400, json!({"ok": false, "error": "只支持打开更新/文档里用到的 http(s) 链接"}));
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("rundll32.exe")
+            .args(["url.dll,FileProtocolHandler", url])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .creation_flags(0x0800_0000)
+            .spawn();
+    }
+    #[cfg(not(windows))]
+    {
+        let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+        let _ = std::process::Command::new(opener)
+            .arg(url)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+    }
+    (200, json!({"ok": true, "url": url}))
+}
+
 /// POST /reveal {path?}：只允许打开 <dataDir> 本身或其子目录（词法解析后大小写不敏感比较，Windows 用分隔符边界）；目标不存在会 mkdir。
 pub(crate) fn handle_reveal(dd: &Path, b: &serde_json::Value) -> (u16, serde_json::Value) {
     let want = b.get("path").and_then(|v| v.as_str()).map(|s| s.trim().to_string()).unwrap_or_default();
@@ -357,4 +417,26 @@ pub(crate) fn handle_open_song_dir(dd: &Path, b: &serde_json::Value) -> (u16, se
 
 pub(crate) fn valid_public_id(id: &str) -> bool {
     !id.is_empty() && id != "." && id != ".." && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::open_url_allowed;
+
+    #[test]
+    fn open_url_allows_known_sites_only() {
+        assert!(open_url_allowed("https://github.com/xiaomanla2026/xiaoman-sing-app/releases/latest"));
+        assert!(open_url_allowed("https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app"));
+        assert!(open_url_allowed("https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app"));
+        assert!(open_url_allowed("https://huggingface.co/datasets/mmsljy/xiaoman-sing-app"));
+        assert!(open_url_allowed("http://github.com/x"));
+        assert!(!open_url_allowed("https://evil.example/x"));
+        assert!(!open_url_allowed("https://github.com.evil.example/x"));
+        assert!(!open_url_allowed("https://user@github.com/x"));
+        assert!(!open_url_allowed("file:///etc/passwd"));
+        assert!(!open_url_allowed("javascript:alert(1)"));
+        assert!(!open_url_allowed("https://localhost/x"));
+        assert!(!open_url_allowed(""));
+        assert!(!open_url_allowed("ftp://github.com/x"));
+    }
 }

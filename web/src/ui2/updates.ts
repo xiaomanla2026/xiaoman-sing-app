@@ -90,3 +90,24 @@ export async function startAppUpdate(): Promise<{ ok: boolean; error?: string }>
     return { ok: false, error: '连不上软件接口' };
   }
 }
+
+/**
+ * 用系统默认浏览器打开外链（2026-12-27）：
+ * Linux 壳（WebKitGTK）不会自己处理 `<a target="_blank">` 的新窗口，点击等于没反应；
+ * 桌面壳（和 DSH 内嵌页）统一调后端 /api/open-url 用 xdg-open / rundll32 打开。
+ * 连不上或后端拒绝时返回 false，调用方回退到 window.open。
+ */
+export async function openExternal(url: string): Promise<boolean> {
+  try {
+    const r = await fetch('/api/open-url', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ url }),
+    });
+    if (!r.ok) return false;
+    const j = await r.json();
+    return !!(j && j.ok);
+  } catch {
+    return false;
+  }
+}

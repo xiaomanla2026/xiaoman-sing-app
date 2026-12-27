@@ -22,7 +22,7 @@ import { EditSheet } from './Edit';
 import { ReSingBanner } from './ReSingBanner';
 import { ModelsPage, AboutPage, UpdateDialog } from './Pages';
 import { TourCard } from './TourCard';
-import { checkUpdate, type UpdateInfo } from './updates';
+import { checkUpdate, openExternal, type UpdateInfo } from './updates';
 
 function Toast() {
   const engine = getEngine();
@@ -195,6 +195,21 @@ export function App2() {
     let alive = true;
     void checkUpdate(false).then((u) => { if (alive && u && u.update) setUpd(u); });
     return () => { alive = false; };
+  }, []);
+
+  // 2026-12-27：壳里 WebKitGTK 不会自己开 `<a target="_blank">`——所有 http(s) 外链改走后端用系统浏览器打开
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const t = e.target as Element | null;
+      const a = t && t.closest ? (t.closest('a[href]') as HTMLAnchorElement | null) : null;
+      if (!a || a.target !== '_blank') return;
+      const href = a.getAttribute('href') || '';
+      if (!/^https?:\/\//i.test(href)) return;
+      e.preventDefault();
+      void openExternal(href).then((ok) => { if (!ok) window.open(href, '_blank', 'noreferrer'); });
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
   }, []);
 
   // 第一次安装：读一次设置里的 tourSeen，没看过就弹引导；看过之后永不再弹
