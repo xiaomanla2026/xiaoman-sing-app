@@ -4,12 +4,14 @@
 
 ## 下载（Windows 安装包）
 
-**当前已发布：0.4.5（2026-12-25）**。它是 **Rust 壳**（Tauri 2）单文件 NSIS 安装包 `xiaoman-sing-0.4.5-windows-x64-setup.exe`（约 9MB，**随包附带详细说明书**），不需要 Node.js——安装完成页有两个选项：「运行 XiaomanSing（打开软件）」和「查看详细说明书」。从 0.4.5 起「关于 → 检查更新」恢复可用：查到新版会给下载直链，下载后先退出软件再运行安装包（歌库、模型、设置都在数据目录，不动）。
+**当前已发布：0.4.6（2026-12-27）**。它是 **Rust 壳**（Tauri 2）单文件 NSIS 安装包 `xiaoman-sing-0.4.6-windows-x64-setup.exe`（约 9MB，**随包附带详细说明书**），不需要 Node.js——安装完成页有两个选项：「运行 XiaomanSing（打开软件）」和「查看详细说明书」。从 0.4.5 起「关于 → 检查更新」恢复可用：查到新版会给下载直链，下载后先退出软件再运行安装包（歌库、模型、设置都在数据目录，不动）。
 
-- **ModelScope**（国内直连，直链）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.5-windows-x64-setup.exe
-- **ModelScope 国际站**：https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.5-windows-x64-setup.exe
-- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-0.4.5-windows-x64-setup.exe
-- **GitHub Releases**（直链）：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/download/v0.4.5/xiaoman-sing-0.4.5-windows-x64-setup.exe
+> **0.4.6 说明**：这一版修的是 **DSH 插件端**的问题——在 DSH 页面里放歌 / 点修音 / 点试听后 DSH 有时整个崩掉或自动重启，现在不会了（DSH 宿主 undici 的已知 bug，插件端已绕开）。**桌面软件本体和 0.4.5 内容完全一样，安装包只是把版本号统一重打。只用桌面软件、不用 DSH 插件的用户不更新也行；在 DSH 里用小满的歌的用户，把 DSH 插件 `dsh-xiaoman-cover` 也更新到 0.4.6（更新后重启 DSH 一次）。**
+
+- **ModelScope**（国内直连，直链）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.6-windows-x64-setup.exe
+- **ModelScope 国际站**：https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.6-windows-x64-setup.exe
+- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-0.4.6-windows-x64-setup.exe
+- **GitHub Releases**（直链）：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/download/v0.4.6/xiaoman-sing-0.4.6-windows-x64-setup.exe
 - 发布页（更新说明）：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/latest
 
 > 0.4.4 旧附件已按平台改名：GitHub 上 0.4.4 的 Windows 包叫 `xiaoman-sing-0.4.4-windows-x64-setup.exe`（原 `XiaomanSing_0.4.4_x64-setup.exe`），ModelScope 上仍是 `xiaoman-sing-0.4.4-setup.exe`。
