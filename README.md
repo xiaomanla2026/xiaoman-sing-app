@@ -26,7 +26,11 @@
 
 ## 下载（Linux 版）
 
-- **0.4.4（Rust 壳，Ubuntu 24.04 实测；0.4.5 的 Linux 包还没重打，要等 Linux 侧编）**：`XiaomanSing_0.4.4_linux-x64.AppImage`（绿色包，加执行权限后直接运行）与 `XiaomanSing_0.4.4_linux-x64.deb`（`sudo apt install ./XiaomanSing_0.4.4_linux-x64.deb`，装完在应用菜单找「小满的歌 / XiaomanSing」；原文件名 `XiaomanSing_0.4.4_amd64.AppImage` / `XiaomanSing_0.4.4_amd64.deb`）。不需要 Node.js、不需要浏览器壳；同一套界面与后端，含接入审核与接入记录。
+- **0.4.6（Rust 壳，Ubuntu 24.04 实测；2026-12-27 用 WSL 重打）**：`XiaomanSing_0.4.6_linux-x64.AppImage`（绿色包，加执行权限后直接运行）与 `XiaomanSing_0.4.6_linux-x64.deb`（`sudo apt install ./XiaomanSing_0.4.6_linux-x64.deb`，装完在应用菜单找「小满的歌 / XiaomanSing」；原文件名 `XiaomanSing_0.4.6_amd64.AppImage` / `XiaomanSing_0.4.6_amd64.deb`）。下载：本页 [GitHub Releases v0.4.6](https://github.com/xiaomanla2026/xiaoman-sing-app/releases/tag/v0.4.6) 附件、[ModelScope 国内](https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/files)、[ModelScope 国际站](https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/files)、[Hugging Face](https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/tree/main)。桌面本体与 0.4.5 相比只有版本号变化（0.4.6 的修复在 DSH 插件端）。
+- **0.4.5 的 Linux 包没有单独发**（当时只重打了 Windows）；Linux 用 0.4.6 即可，内容含 0.4.5 的更新（对唱双音色、说明书入口等）。
+- **0.4.4（Rust 壳，Ubuntu 24.04 实测）**：`XiaomanSing_0.4.4_linux-x64.AppImage` / `XiaomanSing_0.4.4_linux-x64.deb` 仍保留在 GitHub Releases 历史里。
+- **0.4.3 旧壳**（GitHub Releases 里的 `xiaoman-sing-linux-x64-0.4.3.tar.gz` 与 `xiaoman-sing_0.4.3_amd64.deb`）：需要 Node.js 18+ 和 Chrome/Chromium/Edge；已被 0.4.4 Rust 壳取代。
+
 - **0.4.3 旧壳**（GitHub Releases 里的 `xiaoman-sing-linux-x64-0.4.3.tar.gz` 与 `xiaoman-sing_0.4.3_amd64.deb`）：需要 Node.js 18+ 和 Chrome/Chromium/Edge；已被 0.4.4 Rust 壳取代。
 
 学歌环境、模型、音色都在软件的「更多 → 设置 → 一键准备」里下载（不碰你别的 Python 环境）。
