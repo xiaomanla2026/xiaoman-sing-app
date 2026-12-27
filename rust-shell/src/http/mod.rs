@@ -7,6 +7,7 @@
 //! 后续 Step 2（分派 → `routes.rs`）与 Step 3（handler → `handlers/*.rs`）会继续往这里搬。
 
 pub(crate) mod guard;
+pub(crate) mod handlers;
 pub(crate) mod protocol;
 pub(crate) mod routes;
 pub(crate) mod static_files;

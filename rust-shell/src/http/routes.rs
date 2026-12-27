@@ -3,8 +3,10 @@
 //! 逻辑零改动：URL、状态码、响应体、头都与搬出前逐字一致；`handle_conn` 只剩「读请求 → 同源防护 → route()」。
 //! 各 handler 仍住在 `shell_http.rs`（Step 3 再按域拆到 `handlers/*.rs`），这里通过 `crate::shell_http::*` 调它们。
 
+use crate::http::handlers::*;
+use crate::http::protocol::{json_body, write_json, write_json_ns, write_raw};
 use crate::http::static_files::find_static;
-use crate::shell_http::*;
+use crate::shell_http::{bound_port, is_headless, Ctx};
 use serde_json::json;
 use std::net::TcpStream;
 use std::time::Duration;
