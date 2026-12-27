@@ -1,4 +1,14 @@
 {
+  "0.4.7": {
+    "date": "2026-12-27",
+    "sha256": "6795861b15702f92475f3198c034e0d800bc19173aa0eca89276e3ff47d6b966",
+    "notes": [
+      "修「更新」两处问题（桌面端）：① 更新弹窗 / 关于页里的下载链接在 Linux 上点了没反应（Linux 壳没有处理外链）——现在统一改用系统浏览器打开（新增 POST /api/open-url，只放行 http/https 且仅 github.com / modelscope.cn / modelscope.ai / huggingface.co 及子域）；② Linux 上「检查更新」返回的下载链接以前是 Windows 的 exe——现在按平台选包：Linux 给 AppImage（首选）和 deb，Windows 给 exe；四个下载源都按平台匹配。",
+      "Windows 桌面软件 0.4.7 同步带上这两处修复（外链在 Windows 用 rundll32 交给默认浏览器打开；Windows 返回的仍是 exe）。",
+      "Linux 0.4.7 重新打了 AppImage 与 deb。0.4.6 的 Linux 旧包更新按钮点不动、也不会自动弹出 0.4.7，请手动下载 0.4.7 的 AppImage / deb 覆盖安装；装上 0.4.7 后以后检查更新就正常了。",
+      "配套：DSH 主插件 dsh-xiaoman-cover 0.4.7（同一套外链修复；在 DSH 插件页更新后重启 DSH 一次）。歌库、设置、模型都在数据目录，不动。"
+    ]
+  },
   "0.4.6": {
     "date": "2026-12-27",
     "sha256": "0547ad01c36b0e04b6b972e7a6d2e02d32df7a21b63da1a78dd4b43d2e882c2b",
