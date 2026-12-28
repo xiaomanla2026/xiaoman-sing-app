@@ -13,6 +13,10 @@ export interface XiaomanConfigSection {
   maxWaitMinutes: number;
   /** 本地无损曲库目录（可选，逗号分隔，如 F:/张靓颖,F:/YINYUE）；留空 = 不找本地无损库，新歌直接搜 B 站 */
   localDirs: string;
+  /** 同一首歌多少分钟内不能重复点（0 = 不限制），默认 30 —— 和 DSH「小满的 QQ」一致 */
+  cooldownMin: number;
+  /** 搜歌搜到多个版本时，最多列几个让用户选（1–10），默认 4 —— 和 DSH 一致 */
+  candidateCount: number;
 }
 
 export const XIAOMAN_DEFAULTS = (): XiaomanConfigSection => ({
@@ -20,6 +24,8 @@ export const XIAOMAN_DEFAULTS = (): XiaomanConfigSection => ({
   serverUrl: 'http://127.0.0.1:17890',
   maxWaitMinutes: 15,
   localDirs: '',
+  cooldownMin: 30,
+  candidateCount: 4,
 });
 
 export function worldLabel(language: Language): string {
@@ -57,6 +63,20 @@ export function worldConfigGroup(language: Language): ConfigGroup {
           type: 'string',
           title: zh ? '本地无损曲库目录（可选）' : 'Local lossless folders (optional)',
           description: zh ? '逗号分隔，如 F:/张靓颖,F:/YINYUE；留空 = 不找本地无损库（新歌直接搜 B 站）' : 'Comma separated folders; leave empty to skip',
+        },
+        [key('cooldownMin')]: {
+          type: 'number',
+          title: zh ? '同一首冷却（分钟）' : 'Repeat cooldown (minutes)',
+          description: zh ? '同一首歌多少分钟内不能重复点（0 = 不限制），默认 30' : 'Minutes before the same song can be ordered again; 0 = no limit; default 30',
+          minimum: 0,
+          maximum: 240,
+        },
+        [key('candidateCount')]: {
+          type: 'number',
+          title: zh ? '搜到多个版本时最多列几个' : 'Max versions listed',
+          description: zh ? '搜歌搜到多个版本时，先列出来让用户选（1–10），默认 4' : 'How many versions to list for the user to pick; default 4',
+          minimum: 1,
+          maximum: 10,
         },
       },
     },

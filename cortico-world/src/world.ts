@@ -224,6 +224,8 @@ export class XiaomanSingWorld implements World {
   private readonly opts: XiaomanWorldOptions;
   private host?: WorldHost;
   private stopped = false;
+  /** 2026-12-28：每首歌最近一次成功点歌（开始学/已学直发）的时间，用于同歌冷却（和 DSH「小满的 QQ」一致） */
+  private lastAt = new Map<string, number>();
 
   constructor(opts: XiaomanWorldOptions) {
     this.opts = opts;
@@ -248,12 +250,7 @@ export class XiaomanSingWorld implements World {
     return {
       label: worldLabel(language),
       lamps: [{ label: 'SING', state: this.stopped ? 'offline' : 'online', hint: base }],
-      panels: [{
-        id: 'settings',
-        title: zh ? '点歌设置' : 'Order settings',
-        description: zh ? '谁能在哪儿点歌，就在这里改' : 'Xiaoman Sing order settings',
-      }],
-      invoke: async (panel: string, method: string, args: unknown[]) => this.webuiInvoke(panel, method, args),
+      // 2026-12-28：去掉自定义「点歌设置」面板——它和框架根据 config.ts schema 自动生成的「配置」页完全重复；现在只保留「配置」页
       promptDocs: [],
       config: [worldConfigGroup(language)],
     };
@@ -294,6 +291,8 @@ export class XiaomanSingWorld implements World {
   private async sing(args: Record<string, unknown>): Promise<ToolOutcome> {
     const query = typeof args.query === 'string' ? args.query.trim() : '';
     if (!query) return { text: '没给歌名：要唱什么？', failed: true };
+    const wantOriginal = args.original === true || args.original === 'true' || args.original === 1;
+    const choiceRaw = typeof args.choice === 'string' || typeof args.choice === 'number' ? String(args.choice).trim() : '';
     const base = this.opts.cfg.serverUrl.replace(/\/+$/, '') + BASE;
     const getJson = async (path: string, timeoutMs = 15000): Promise<any> => {
       const r = await fetch(`${base}/${path}`, { signal: AbortSignal.timeout(timeoutMs) });
@@ -335,6 +334,16 @@ export class XiaomanSingWorld implements World {
         return { text: `软件开着一键准备还没完成：\n${needs}\n让主人打开「小满的歌 → 更多 → 设置（学歌配置）」点「一键准备」后再点。`, failed: true };
       }
       const pLine = paramsLine(st as Params);
+      // 2026-12-28 同步 DSH：放原曲（放歌/放原曲 X）走 original=true，不学、不搜、不进冷却
+      if (wantOriginal) return await this.playOriginal(query, choiceRaw, base, pLine);
+      // 同歌冷却：同一首 cooldownMin 分钟内不能重复点（默认 30，0 = 不限）；通过后立刻记时间，防连点
+      const cdMin = Number(this.opts.cfg.cooldownMin ?? 30) || 0;
+      const cdKey = norm(query) || query;
+      if (cdMin > 0) {
+        const last = this.lastAt.get(cdKey) || 0;
+        if (Date.now() - last < cdMin * 60_000) return { text: `《${query}》刚唱过，等会儿再点` };
+      }
+      // 注意：冷却时间不能在这里记——候选列表（还没学）不算点过歌；在「已学直发成功 / 学歌接单」时才记
 
       // 2) 歌库已有：直接出成品
       const target = norm(query);
@@ -345,13 +354,12 @@ export class XiaomanSingWorld implements World {
           const t = norm(s.title);
           return !!t && !!target && (t === target || (t.length >= 3 && target.includes(t)) || (target.length >= 3 && t.includes(target)));
         });
-        if (hit) return await sendAudio(String(hit.id), String(hit.title || query), `（歌库已有）${pLine}。`);
+        if (hit) { this.lastAt.set(cdKey, Date.now()); return await sendAudio(String(hit.id), String(hit.title || query), `（歌库已有）${pLine}。`); }
       } catch { /* 查库失败就照常去搜 */ }
 
       // 3) 2026-12-24：本地无损优先（与 QQ / AstrBot 同一套规则）；本地有就用本地音源学，没有才去 B 站搜
       let learnBody: Record<string, unknown> | null = null;
       let title = query;
-      const choiceRaw = typeof args.choice === 'string' || typeof args.choice === 'number' ? String(args.choice).trim() : '';
       let localCands: string[] = [];
       try { localCands = localAudioList(localAudioDirs(this.opts.cfg), query); } catch { localCands = []; }
       let localFile: string | null = localCands.length === 1 ? localCands[0] : null;
@@ -403,7 +411,35 @@ export class XiaomanSingWorld implements World {
         if (!good.length || good[0].s <= 0) {
           return { text: `没搜到像「${query}」的歌${hits[0]?.title ? `（最接近的是《${hits[0].title}》）` : ''}。说「唱 歌名 歌手」更准。`, failed: true };
         }
-        const hit = good[0].h;
+        // 2026-12-28 同步 DSH：搜到多个版本先列出来让用户选（candidateCount，默认 4），选定后带 choice 再调
+        let hit = good[0].h;
+        {
+          const candN = Math.min(10, Math.max(1, Number(this.opts.cfg.candidateCount ?? 4) || 4));
+          const pool = good.filter((g) => g.s > 0).slice(0, Math.max(2, candN));
+          if (pool.length >= 2) {
+            if (choiceRaw) {
+              const c = choiceRaw.replace(/^#/, '');
+              let pick: typeof pool[number] | null = null;
+              if (/^\d+$/.test(c)) {
+                const idx = Number(c) - 1;
+                if (idx >= 0 && idx < pool.length) pick = pool[idx];
+              }
+              if (!pick) {
+                const cq = norm(c);
+                const m = pool.filter((g) => norm(g.h.title).includes(cq) || norm(g.h.up || g.h.author || '').includes(cq));
+                if (m.length === 1) pick = m[0];
+              }
+              if (!pick) {
+                return { text: `这 ${pool.length} 个里没有你说「${choiceRaw}」的那个。回数字选，或者说「唱 新歌名」重新点。\n` + pool.map((g, i) => `${i + 1}. ${g.h.title || '（无标题）'}（${g.h.up || g.h.author || '未知'}）`).join('\n') };
+              }
+              hit = pick.h;
+            } else {
+              const lines = pool.map((g, i) => `  ${i + 1}. ${g.h.title || '（无标题）'}（${g.h.up || g.h.author || '未知'} · ${Math.floor(Number(g.h.durationSec ?? g.h.duration ?? 0) / 60)}:${String(Math.floor(Number(g.h.durationSec ?? g.h.duration ?? 0) % 60)).padStart(2, '0')}）`);
+              return { text: `《${query}》找到 ${pool.length} 个版本，回数字选一个：\n${lines.join('\n')}
+先别学——把列表告诉用户，问清楚要哪一个（编号或歌手/版本关键字），用户选定后再调用 xiaoman_sing（query 不变，choice 填编号或关键字）。如果用户说「都不学/算了」，就回复好、不学。` };
+            }
+          }
+        }
         title = String(hit.title || query);
         learnBody = { bvid: hit.bvid, page: hit.page || 1, title, artist: hit.up || hit.author || '', autoplay: false, origin: { via: 'coopanion' } };
       }
@@ -420,6 +456,7 @@ export class XiaomanSingWorld implements World {
         return { text: `学歌请求失败：${e instanceof Error ? e.message : String(e)}`, failed: true };
       }
       if (!lr || !lr.ok) return { text: `学不了：${lr?.error || '软件没接单'}`, failed: true };
+      this.lastAt.set(cdKey, Date.now());   // 开始学了才记冷却（和 DSH 一致：候选期间不拦选版本）
       const job0: Job = lr.job || {};
       const jid = String(job0.id || '');
       let job: Job = job0;
@@ -456,5 +493,58 @@ export class XiaomanSingWorld implements World {
         failed: true,
       };
     }
+  }
+
+  /** 2026-12-28 同步 DSH「放歌/放原曲」：只放原曲，不学、不搜。本地无损库（localDirs）优先 → 软件歌库里的原曲 → 没有就提示。 */
+  private async playOriginal(query: string, choiceRaw: string, base: string, pLine: string): Promise<ToolOutcome> {
+    const dirs = localAudioDirs(this.opts.cfg);
+    let cands: string[] = [];
+    try { cands = localAudioList(dirs, query); } catch { cands = []; }
+    let localFile: string | null = cands.length === 1 ? cands[0] : null;
+    if (cands.length > 1) {
+      if (choiceRaw) {
+        const c = choiceRaw.replace(/^#/, '');
+        if (/^\d+$/.test(c)) {
+          const idx = Number(c) - 1;
+          if (idx >= 0 && idx < cands.length) localFile = cands[idx];
+        }
+        if (!localFile) {
+          const cq = flatName(c);
+          const hitsC = cands.filter((p) => flatName(basename(p)).includes(cq) || flatName(guessArtist(p)).includes(cq));
+          if (hitsC.length === 1) localFile = hitsC[0];
+        }
+      }
+      if (!localFile) {
+        const lines = cands.map((p, i) => `  ${i + 1}. ${guessArtist(p) || '未知歌手'} —— ${basename(p)}`);
+        return { text: `本地曲库里有 ${cands.length} 首「${query}」：\n${lines.join('\n')}\n先问用户要放哪一首；用户选定后再调用 xiaoman_sing（query 不变，choice 填编号或歌手/文件名关键字，original 仍为 true）。` };
+      }
+    }
+    if (localFile) {
+      const ext = (localFile.split('.').pop() || 'flac').toLowerCase();
+      const mime: Record<string, string> = { flac: 'audio/flac', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', ogg: 'audio/ogg', aac: 'audio/aac', ape: 'audio/ape' };
+      const title = basename(localFile).replace(/\.[^.]+$/, '');
+      try {
+        const bytes = new Uint8Array(readFileSync(localFile));
+        return { text: `放原曲《${title}》（本地无损）。如果当前在 QQ 群/私聊里聊天，请用 qq_send 把这段音频发到当前会话（原曲较长，建议 voice=false 当文件发）。`, blobs: [{ bytes, mime: mime[ext] || 'audio/mpeg', name: `${title}.${ext}`, fallbackText: `（原曲《${title}》，${ext}）` }] };
+      } catch (e) {
+        return { text: `本地无损文件读不出来：${e instanceof Error ? e.message : String(e)}`, failed: true };
+      }
+    }
+    // 软件歌库里的原曲（学过的歌带 original）
+    try {
+      const lb: any = await (await fetch(`${base}/library`, { signal: AbortSignal.timeout(15000) })).json();
+      const target = norm(query);
+      const hit = (lb.songs || []).find((s: any) => s.kind === 'original' && norm(s.title) && (norm(s.title) === target || (norm(s.title).length >= 3 && target.includes(norm(s.title))) || (target.length >= 3 && norm(s.title).includes(target))));
+      if (hit) {
+        const ar = await fetch(`${base}/audio?id=${encodeURIComponent(String(hit.id))}`);
+        if (ar.ok) {
+          const raw = new Uint8Array(await ar.arrayBuffer());
+          const b = await audioBlob(raw, ar.headers.get('content-type') || '', String(hit.title || query));
+          const title = String(hit.title || query);
+          return { text: `放原曲《${title}》。如果当前在 QQ 群/私聊里聊天，请用 qq_send 把这段音频发到当前会话（原曲较长，建议 voice=false 当文件发）。`, blobs: [{ bytes: b.bytes, mime: b.mime, name: `${title}.${b.ext}`, fallbackText: `（原曲《${title}》，${b.ext}）` }] };
+        }
+      }
+    } catch { /* 查库失败就当没有 */ }
+    return { text: `歌库里没有《${query}》的原曲。想听的话说「唱 ${query}」，学完唱给你。` };
   }
 }
