@@ -177,14 +177,20 @@ function playAudioOnPc(mp3: Uint8Array): boolean {
   }
 }
 
-/** 找软件自带的 ffmpeg（Coopanion 进程的 PATH 里通常没有 ffmpeg；找不到再退回 PATH）。 */
+/** 找软件自带的 ffmpeg（Coopanion 进程的 PATH 里通常没有 ffmpeg；找不到再退回 PATH）。
+ *  2026-12-28：Linux 一键准备装的是 engine/bin/ffmpeg（无 .exe）、Windows 是 ffmpeg.exe —— 两个都找，平台对应的排前面。 */
 function ffmpegCandidates(): string[] {
   const out: string[] = [];
+  const names = process.platform === 'win32' ? ['ffmpeg.exe', 'ffmpeg'] : ['ffmpeg', 'ffmpeg.exe'];
   try {
     const root = process.env.XIAOMAN_HOME || process.env.DSH_HOME || join(homedir(), '.dsh');
     const dd = process.env.XIAOMAN_DATA_DIR || process.env.XIAOMAN_SING_HOME || process.env.DSH_SING_HOME || join(root, 'dsh-xiaoman-cover');
-    for (const c of [join(dd, 'engine', 'bin', 'ffmpeg.exe'), join(homedir(), '.dsh', 'dsh-xiaoman-cover', 'engine', 'bin', 'ffmpeg.exe')]) {
-      if (existsSync(c) && !out.includes(c)) out.push(c);
+    const dirs = [join(dd, 'engine', 'bin'), join(homedir(), '.dsh', 'dsh-xiaoman-cover', 'engine', 'bin')];
+    for (const dir of dirs) {
+      for (const n of names) {
+        const c = join(dir, n);
+        if (existsSync(c) && !out.includes(c)) out.push(c);
+      }
     }
   } catch { /* ignore */ }
   out.push('ffmpeg', 'ffmpeg.exe');

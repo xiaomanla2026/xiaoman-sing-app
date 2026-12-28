@@ -6,6 +6,7 @@
 
 - 去掉重复的自定义「点歌设置」面板，只保留 Coopanion 原生「配置」页 5 项：小满的歌软件地址 / 学一首最多等多久 / 本地无损曲库目录（可选）/ 同一首冷却（分钟，默认 30）/ 搜到多个版本时最多列几个（默认 4）。改完重启 Coopanion 生效。
 - Coopanion 的 QQ 点歌同步 DSH 规则：自然语言触发（唱 / 点歌 / 我想听你唱 / 来一首 / 翻唱）；放原曲 `original=true`（本地无损 → 软件歌库原曲 → 提示先学）；同一首冷却 30 分钟（候选期间不记）；搜到多个版本先列候选、带 choice 再定；本地无损曲库只读本扩展自己的配置（`worlds.xiaoman-sing.localDirs`）。
+- ffmpeg 自动查找同时认 Windows 的 `engine/bin/ffmpeg.exe` 与 Linux 的 `engine/bin/ffmpeg`（无后缀，平台对应的排前面），找不到再退回 PATH。
 - 版本号统一回点歌插件线 0.4.6（与 DSH `dsh-xiaoman-qq`、AstrBot 插件同号；不升大版本）。
 
 ## 升级须知（0.4.5）
