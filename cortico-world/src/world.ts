@@ -43,13 +43,16 @@ function flatName(s: string): string {
   return String(s || '').replace(/\s+/g, '').replace(/[-_·'’]/g, '').toLowerCase();
 }
 function localAudioDirs(): string[] {
-  try {
-    const p = join(homedir(), '.dsh', 'dsh-xiaoman-sing-qq', 'settings.json');
-    const j = JSON.parse(readFileSync(p, 'utf8'));
-    const arr = j.localDirs;
-    if (Array.isArray(arr)) return arr.map((x) => String(x || '').trim()).filter(Boolean);
-  } catch { /* 没配本地库就当没有 */ }
-  return [];
+  // 2026-12-28：本地曲库配置现在在「小满的 QQ」（dsh-xiaoman-qq）的点歌设置里；旧目录当兜底
+  const root = process.env.XIAOMAN_HOME || process.env.DSH_HOME || join(homedir(), '.dsh')
+  for (const rel of ['dsh-xiaoman-qq/cover/settings.json', 'dsh-xiaoman-cover-qq/settings.json', 'dsh-xiaoman-sing-qq/settings.json']) {
+    try {
+      const j = JSON.parse(readFileSync(join(root, ...rel.split('/')), 'utf8'))
+      const arr = j.localDirs
+      if (Array.isArray(arr) && arr.length) return arr.map((x: any) => String(x || '').trim()).filter(Boolean)
+    } catch { /* 没配本地库就当没有 */ }
+  }
+  return []
 }
 function localAudioList(dirs: string[], want: string, depth = 0): string[] {
   const q = flatName(want);
