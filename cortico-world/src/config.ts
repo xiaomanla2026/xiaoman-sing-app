@@ -11,12 +11,15 @@ export interface XiaomanConfigSection {
   serverUrl: string;
   /** 学一首最多等多少分钟。 */
   maxWaitMinutes: number;
+  /** 本地无损曲库目录（可选，逗号分隔，如 F:/张靓颖,F:/YINYUE）；留空 = 不找本地无损库，新歌直接搜 B 站 */
+  localDirs: string;
 }
 
 export const XIAOMAN_DEFAULTS = (): XiaomanConfigSection => ({
   enabled: true,
   serverUrl: 'http://127.0.0.1:17890',
   maxWaitMinutes: 15,
+  localDirs: '',
 });
 
 export function worldLabel(language: Language): string {
@@ -49,6 +52,11 @@ export function worldConfigGroup(language: Language): ConfigGroup {
           description: zh ? '默认 15 分钟；超时先回一句「还在学」' : 'Default 15',
           minimum: 1,
           maximum: 60,
+        },
+        [key('localDirs')]: {
+          type: 'string',
+          title: zh ? '本地无损曲库目录（可选）' : 'Local lossless folders (optional)',
+          description: zh ? '逗号分隔，如 F:/张靓颖,F:/YINYUE；留空 = 不找本地无损库（新歌直接搜 B 站）' : 'Comma separated folders; leave empty to skip',
         },
       },
     },

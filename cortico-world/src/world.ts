@@ -42,17 +42,10 @@ function flatName(s: string): string {
   // 2026-12-24：去掉空白和连字符等分隔符 → 「张靓颖 光芒」也能对上「张靓颖-光芒.flac」
   return String(s || '').replace(/\s+/g, '').replace(/[-_·'’]/g, '').toLowerCase();
 }
-function localAudioDirs(): string[] {
-  // 2026-12-28：本地曲库配置现在在「小满的 QQ」（dsh-xiaoman-qq）的点歌设置里；旧目录当兜底
-  const root = process.env.XIAOMAN_HOME || process.env.DSH_HOME || join(homedir(), '.dsh')
-  for (const rel of ['dsh-xiaoman-qq/cover/settings.json', 'dsh-xiaoman-cover-qq/settings.json', 'dsh-xiaoman-sing-qq/settings.json']) {
-    try {
-      const j = JSON.parse(readFileSync(join(root, ...rel.split('/')), 'utf8'))
-      const arr = j.localDirs
-      if (Array.isArray(arr) && arr.length) return arr.map((x: any) => String(x || '').trim()).filter(Boolean)
-    } catch { /* 没配本地库就当没有 */ }
-  }
-  return []
+function localAudioDirs(cfg?: { localDirs?: string }): string[] {
+  // 2026-12-28：本地无损曲库目录只读 Cortico 自己的设置（worlds.xiaoman-sing.localDirs，逗号分隔）；
+  // 留空 = 不找本地无损库（新歌直接搜 B 站）。不再读别的插件/软件目录里的设置文件。
+  return String((cfg && cfg.localDirs) || '').split(/[\s,，;；]+/).map((x) => x.trim()).filter(Boolean)
 }
 function localAudioList(dirs: string[], want: string, depth = 0): string[] {
   const q = flatName(want);
@@ -359,7 +352,7 @@ export class XiaomanSingWorld implements World {
       let title = query;
       const choiceRaw = typeof args.choice === 'string' || typeof args.choice === 'number' ? String(args.choice).trim() : '';
       let localCands: string[] = [];
-      try { localCands = localAudioList(localAudioDirs(), query); } catch { localCands = []; }
+      try { localCands = localAudioList(localAudioDirs(this.opts.cfg), query); } catch { localCands = []; }
       let localFile: string | null = localCands.length === 1 ? localCands[0] : null;
       if (localCands.length > 1) {
         // 2026-12-24：本地有多首同名歌（如《光芒》有 F.I.R. 和张靓颖两个版本）→ 不替用户挑，列出来让 Coo 问；
