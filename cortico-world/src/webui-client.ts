@@ -25,6 +25,7 @@ interface PanelLike { mount(ctx: PanelContextLike): void | Disposable; }
 const GROUP = 'world:xiaoman-sing';
 const KEY_URL = 'worlds.xiaoman-sing.serverUrl';
 const KEY_WAIT = 'worlds.xiaoman-sing.maxWaitMinutes';
+const KEY_DIRS = 'worlds.xiaoman-sing.localDirs';
 const DEFAULT_URL = 'http://127.0.0.1:17890';
 const DEFAULT_WAIT = 15;
 
@@ -75,6 +76,22 @@ const settingsPanel: PanelLike = {
     row2.append(inpWait, h('span', 'xm-ord-unit', '分钟'));
     c2.append(row2);
 
+    // 2.5) 本地无损曲库目录（可选；2026-12-28 加）——只读 Coopanion 自己的配置，不读别的插件
+    const cDirs = h('div', 'xm-ord-card');
+    cDirs.append(
+      h('h3', undefined, '本地无损曲库目录（可选）'),
+      h('p', 'xm-ord-hint', '你有本地无损歌库（flac/wav/mp3）就填这里，点歌时本地有就用本地音源学；留空 = 不找本地库，直接搜 B 站。多个目录用逗号分隔。'),
+    );
+    const rowD = h('div', 'xm-ord-row');
+    const inpDirs = h('input', 'xm-ord-input');
+    inpDirs.type = 'text';
+    inpDirs.placeholder = '例如 F:/张靓颖, F:/YINYUE';
+    inpDirs.spellcheck = false;
+    inpDirs.autocomplete = 'off';
+    inpDirs.setAttribute('aria-label', '本地无损曲库目录（可选，逗号分隔）');
+    rowD.append(inpDirs);
+    cDirs.append(rowD);
+
     // 3) 保存
     const c3 = h('div', 'xm-ord-card');
     const row3 = h('div', 'xm-ord-row');
@@ -87,7 +104,7 @@ const settingsPanel: PanelLike = {
 
     const warn = h('div', 'xm-ord-warn', '这是 Coopanion 里「小满的歌」这个点歌插件的设置，存在 Coopanion 的配置里（worlds.xiaoman-sing）；QQ 点歌、AstrBot 点歌的设置各自在它们自己的页面里。');
 
-    panel.append(head, c1, c2, c3, warn);
+    panel.append(head, c1, c2, cDirs, c3, warn);
     ctx.root.append(panel);
 
     let saving = false;
@@ -116,9 +133,11 @@ const settingsPanel: PanelLike = {
       btn.textContent = '保存中…';
       setNote('', false);
       try {
-        await ctx.setConfig(GROUP, { [KEY_URL]: url, [KEY_WAIT]: rounded });
+        const dirs = inpDirs.value.trim();
+        await ctx.setConfig(GROUP, { [KEY_URL]: url, [KEY_WAIT]: rounded, [KEY_DIRS]: dirs });
         inpUrl.value = url;
         inpWait.value = String(rounded);
+        inpDirs.value = dirs;
         setNote('已保存。', false);
       } catch (e) {
         setNote('保存失败：' + (e instanceof Error ? e.message : String(e)), true);
@@ -133,17 +152,22 @@ const settingsPanel: PanelLike = {
     inpWait.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.isComposing) void save();
     }, { signal: ctx.signal });
+    inpDirs.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) void save();
+    }, { signal: ctx.signal });
 
     // 读当前值（软件地址 / 最长等待）；读不到就用默认值
     btn.disabled = true;
     void (async () => {
       try {
-        const d = await ctx.invoke<{ serverUrl?: string; maxWaitMinutes?: number }>('load');
+        const d = await ctx.invoke<{ serverUrl?: string; maxWaitMinutes?: number; localDirs?: string }>('load');
         inpUrl.value = String(d?.serverUrl || DEFAULT_URL);
         inpWait.value = String(d?.maxWaitMinutes || DEFAULT_WAIT);
+        inpDirs.value = String(d?.localDirs || '');
       } catch {
         inpUrl.value = DEFAULT_URL;
         inpWait.value = String(DEFAULT_WAIT);
+        inpDirs.value = '';
       } finally {
         btn.disabled = false;
       }

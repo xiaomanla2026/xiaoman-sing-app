@@ -268,6 +268,7 @@ export class XiaomanSingWorld implements World {
       return Promise.resolve({
         serverUrl: String(cfg.serverUrl || d.serverUrl),
         maxWaitMinutes: Number.isFinite(wait) && wait >= 1 && wait <= 60 ? Math.round(wait) : d.maxWaitMinutes,
+        localDirs: String(cfg.localDirs || ''),
       });
     }
     return Promise.resolve({ ok: true });
