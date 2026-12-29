@@ -3,7 +3,7 @@
  */
 import React from 'react';
 
-type MoreTarget = 'models' | 'train' | 'settings' | 'about' | 'access';
+type MoreTarget = 'models' | 'train' | 'settings' | 'about' | 'access' | 'ai';
 
 const ITEMS: Array<{ id: MoreTarget; title: string; sub: string; icon: React.ReactNode }> = [
   {
@@ -17,6 +17,10 @@ const ITEMS: Array<{ id: MoreTarget; title: string; sub: string; icon: React.Rea
   {
     id: 'access', title: '接入记录', sub: '谁在远端点了歌、是不是被批准的接入',
     icon: <><path d="M12 3 5 6v6c0 4.2 2.9 7.4 7 9 4.1-1.6 7-4.8 7-9V6l-7-3z" /><path d="m9 12 2 2 4-4" /></>,
+  },
+  {
+    id: 'ai', title: 'AI 访问', sub: 'MCP：让 AI 客户端来学歌、点歌、修音（默认关）',
+    icon: <><rect x="4" y="8" width="16" height="11" rx="3" /><path d="M12 4v4" /><path d="M9 13v.01M15 13v.01" /><path d="M9 16h6" /></>,
   },
   {
     id: 'settings', title: '设置', sub: '我的声音、一键准备、路径、主题',

@@ -14,6 +14,7 @@ import { NowPlaying } from './NowPlaying';
 import { Dock } from './Dock';
 import { Home } from './Home';
 import { MorePage } from './More';
+import { AiAccessPage } from './AiAccess';
 import { AccessPage } from './Access';
 import { LearnSheet, type LearnTab } from './Learn';
 import { StudioSheet } from './Studio';
@@ -102,7 +103,7 @@ export function TourCardOld({ onClose }: { onClose: (telemetry?: boolean) => voi
   );
 }
 
-type Nav = 'home' | 'library' | 'now' | 'learn' | 'models' | 'train' | 'settings' | 'about' | 'access' | 'edit' | 'more';
+type Nav = 'home' | 'library' | 'now' | 'learn' | 'models' | 'train' | 'settings' | 'about' | 'access' | 'ai' | 'edit' | 'more';
 
 export function App2() {
   const engine = getEngine();
@@ -312,6 +313,7 @@ export function App2() {
         {nav === 'settings' ? <div className="xm-page"><StudioSheet embedded initialPanel={pendingPanel} onClose={() => { setPendingPanel(''); setNav('more'); }} onPrepareStart={() => { setPrepWatch(true); try { localStorage.setItem('dsh-xiaoman-cover.prep-waiting', '1'); } catch { /* ignore */ } }} /></div> : null}
       {nav === 'about' ? <div className="xm-page"><AboutPage onClose={() => setNav('more')} onShowTour={() => setTour(true)} /></div> : null}
       {nav === 'access' ? <div className="xm-page"><AccessPage onClose={() => setNav('more')} /></div> : null}
+      {nav === 'ai' ? <div className="xm-page"><AiAccessPage onClose={() => setNav('more')} /></div> : null}
       {nav === 'edit' && editId ? <div className="xm-page"><EditSheet id={editId} embedded onClose={() => { setEditId(null); setNav('now'); }} /></div> : null}
       {nav === 'more' ? <div className="xm-page"><MorePage onGo={(t) => setNav(t)} /></div> : null}
       {/* 底部 Dock 只在主页面出现：首页 / 全部歌曲 / 学歌 / 更多 / 正在播放；模型、训练、设置、关于、修音这些子页不显示，免得挡住内容 */}

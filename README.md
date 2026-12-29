@@ -4,14 +4,15 @@
 
 ## 下载（Windows 安装包）
 
-**当前已发布：0.4.8（2026-12-30）**。它是 **Rust 壳**（Tauri 2）单文件 NSIS 安装包 `xiaoman-sing-0.4.8-windows-x64-setup.exe`（约 9MB，**随包附带详细说明书**），不需要 Node.js——安装完成页有两个选项：「运行 XiaomanSing（打开软件）」和「查看详细说明书」。从 0.4.5 起「关于 → 检查更新」恢复可用：查到新版会给下载直链，下载后先退出软件再运行安装包（歌库、模型、设置都在数据目录，不动）。
+**当前已发布：0.4.9（2026-12-30）**。它是 **Rust 壳**（Tauri 2）单文件 NSIS 安装包 `xiaoman-sing-0.4.9-windows-x64-setup.exe`（约 9MB，**随包附带详细说明书**），不需要 Node.js——安装完成页有两个选项：「运行 XiaomanSing（打开软件）」和「查看详细说明书」。从 0.4.5 起「关于 → 检查更新」恢复可用：查到新版会给下载直链，下载后先退出软件再运行安装包（歌库、模型、设置都在数据目录，不动）。
 
+> **0.4.9 说明**：修复 0.4.8 的「AI 访问」入口——原来卡片放在已不用的旧设置页里点不到，现在单独成「更多 → 其他工具 → AI 访问」一页：打开开关，复制 MCP 配置到支持 MCP 的 AI 客户端即可（默认关）。其余同 0.4.8。
 > **0.4.8 说明**：① 新增「AI 访问（MCP）」——软件自带的 `xiaoman-rust-shell.exe --mcp` 提供标准 stdio MCP 服务（和 Argus 一样），12 个工具与 DSH 主插件的 `music_*` 一一对应；开关默认关，在学歌设置 → 常用 →「AI 访问（MCP）」打开，同处可复制配置。② 默认配方更新：人声分离换 `sep-resurrection`、拆主唱换 `kara-anvuew`（ov2 加速），推荐模型约 3.4GB → 约 1.3GB。③ 拆主唱质检修复（纯和声段不再误回退整轨）+ 警告措辞改为「主唱分轨异常」。配套 DSH 主插件 `dsh-xiaoman-cover` 0.4.8；点歌插件线按自己的节奏发版，保持 0.4.7，不随本版发布。
 
-- **ModelScope**（国内直连，直链）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.8-windows-x64-setup.exe
-- **ModelScope 国际站**：https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.8-windows-x64-setup.exe
-- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-0.4.8-windows-x64-setup.exe
-- **GitHub Releases**（直链）：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/download/v0.4.8/xiaoman-sing-0.4.8-windows-x64-setup.exe
+- **ModelScope**（国内直连，直链）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.9-windows-x64-setup.exe
+- **ModelScope 国际站**：https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.9-windows-x64-setup.exe
+- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-0.4.9-windows-x64-setup.exe
+- **GitHub Releases**（直链）：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/download/v0.4.9/xiaoman-sing-0.4.9-windows-x64-setup.exe
 - 发布页（更新说明）：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/latest
 
 > 0.4.4 旧附件已按平台改名：GitHub 上 0.4.4 的 Windows 包叫 `xiaoman-sing-0.4.4-windows-x64-setup.exe`（原 `XiaomanSing_0.4.4_x64-setup.exe`），ModelScope 上仍是 `xiaoman-sing-0.4.4-setup.exe`。
@@ -26,7 +27,7 @@
 
 ## 下载（Linux 版）
 
-- **0.4.8（Rust 壳，Ubuntu 24.04；2026-12-30 用 WSL 重打）**：`XiaomanSing_0.4.8_linux-x64.AppImage`（绿色包，加执行权限后直接运行；97,835,512 B）与 `XiaomanSing_0.4.8_linux-x64.deb`（`sudo apt install ./XiaomanSing_0.4.8_linux-x64.deb`，10,273,242 B；装完在应用菜单找「小满的歌 / XiaomanSing」；原文件名 `XiaomanSing_0.4.8_amd64.AppImage` / `XiaomanSing_0.4.8_amd64.deb`）。含 0.4.8 全部更新（AI 访问 MCP、默认配方 sep-resurrection + kara-anvuew ov2、拆主唱质检与措辞修复）。下载：本页 [GitHub Releases v0.4.8](https://github.com/xiaomanla2026/xiaoman-sing-app/releases/tag/v0.4.8) 附件、[ModelScope 国内](https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/files)、[ModelScope 国际站](https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/files)、[Hugging Face](https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/tree/main)。
+- **0.4.9（Rust 壳，Ubuntu 24.04；2026-12-30 用 WSL 重打）**：`XiaomanSing_0.4.9_linux-x64.AppImage`（绿色包，加执行权限后直接运行；97,835,512 B）与 `XiaomanSing_0.4.9_linux-x64.deb`（`sudo apt install ./XiaomanSing_0.4.9_linux-x64.deb`，10,272,098 B；装完在应用菜单找「小满的歌 / XiaomanSing」；原文件名 `XiaomanSing_0.4.9_amd64.AppImage` / `XiaomanSing_0.4.9_amd64.deb`）。含 0.4.9 全部更新（AI 访问 MCP、默认配方 sep-resurrection + kara-anvuew ov2、拆主唱质检与措辞修复）。下载：本页 [GitHub Releases v0.4.9](https://github.com/xiaomanla2026/xiaoman-sing-app/releases/tag/v0.4.9) 附件、[ModelScope 国内](https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/files)、[ModelScope 国际站](https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/files)、[Hugging Face](https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/tree/main)。
 - **0.4.7（Rust 壳，Ubuntu 24.04 实测；2026-12-27 用 WSL 重打）**：`XiaomanSing_0.4.7_linux-x64.AppImage`（绿色包，加执行权限后直接运行）与 `XiaomanSing_0.4.7_linux-x64.deb`（`sudo apt install ./XiaomanSing_0.4.7_linux-x64.deb`，装完在应用菜单找「小满的歌 / XiaomanSing」；原文件名 `XiaomanSing_0.4.7_amd64.AppImage` / `XiaomanSing_0.4.7_amd64.deb`）。下载：本页 [GitHub Releases v0.4.7](https://github.com/xiaomanla2026/xiaoman-sing-app/releases/tag/v0.4.7) 附件、[ModelScope 国内](https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/files)、[ModelScope 国际站](https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/files)、[Hugging Face](https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/tree/main)。桌面本体与 0.4.5 相比只有版本号变化（0.4.7 的修复在 DSH 插件端）。
 - **0.4.5 的 Linux 包没有单独发**（当时只重打了 Windows）；Linux 用 0.4.7 即可，内容含 0.4.5 的更新（对唱双音色、说明书入口等）。
 - **0.4.4（Rust 壳，Ubuntu 24.04 实测）**：`XiaomanSing_0.4.4_linux-x64.AppImage` / `XiaomanSing_0.4.4_linux-x64.deb` 仍保留在 GitHub Releases 历史里。
@@ -281,5 +282,5 @@
 
 语义化版本：修 bug 升 PATCH (0.3.0 → 0.3.1)，加功能升 MINOR (0.4.0)，不兼容/推翻重做升 MAJOR (1.0.0)。发版打 tag `vX.Y.Z`，附件名带版本号。
 
-- **主程序线**：桌面软件（Windows / Linux）与 DSH 主插件「小满的歌」（`dsh-xiaoman-cover`）。线上最新正式版 **0.4.8（2026-12-30）**（Windows 桌面版、Linux 桌面版与主插件；新增 AI 访问 MCP、默认配方换新模型、质检修误报）。
+- **主程序线**：桌面软件（Windows / Linux）与 DSH 主插件「小满的歌」（`dsh-xiaoman-cover`）。线上最新正式版 **0.4.9（2026-12-30）**（Windows 桌面版、Linux 桌面版与主插件；新增 AI 访问 MCP、默认配方换新模型、质检修误报）。
 - **点歌插件线**（独立版本线，不和主程序强行统一）：DSH 的 QQ 点歌插件 `dsh-xiaoman-cover-qq`、AstrBot 点歌插件 `astrbot-plugin-xiaoman-cover` / `astrbot-plugin-xiaoman-sing`、Coopanion「小满的歌」World 扩展 `cortico-world-xiaoman-sing`，这条线当前版本 **0.4.7**（自己的版本线，不和主程序/主插件强行同号；点歌功能没变化就不发）。

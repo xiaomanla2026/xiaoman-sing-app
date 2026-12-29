@@ -3,7 +3,7 @@
 //! - 不开窗口、不占端口：在 Tauri 初始化前拦截（同 `--svc-bridge` / `--headless`）。
 //! - 工具与 DSH 主插件的 12 个 `music_*` 一一对应，直接转发给正在运行的后端（17890；被别的实例占了就按
 //!   现有规则找 17900–17920 里同一个数据目录的那个）。
-//! - 开关：设置页「AI 访问（MCP）」写 settings.json 的 `aiAccess`（默认关）；关着时只答应握手/列工具，
+//! - 开关：「更多 → 其他工具 → AI 访问」页写 settings.json 的 `aiAccess`（默认关）；关着时只答应握手/列工具，
 //!   执行工具一律拒绝。
 //! - 修音的工具（music_pitch / music_pitch_edit / music_pitch_undo）用的音高算法移植自插件的
 //!   `src/pitch.ts` + `src/pitchdesk.ts`，结果文字与 DSH 插件一致。
@@ -101,7 +101,7 @@ fn initialize_result(ctx: &Ctx, params: &Value) -> Value {
     let instructions = if enabled {
         "小满的歌（唱歌/学歌/修音）的 MCP 接口。工具与 DSH 主插件的 music_* 一一对应；调用前「小满的歌」软件（或 DSH 唱歌插件）要在运行。"
     } else {
-        "AI 访问（MCP）开关现在是关的：请到「小满的歌」→ 学歌设置 →「AI 访问（MCP）」里打开开关，工具才能执行。"
+        "AI 访问开关现在是关的：请到「小满的歌」→ 更多 → 其他工具 →「AI 访问」里打开开关，工具才能执行。"
     };
     json!({
         "protocolVersion": pv,
@@ -120,7 +120,7 @@ fn call_tool_mcp(ctx: &Ctx, name: &str, args: &Value) -> Value {
         return tool_err("小满的歌服务没在运行：请先打开「小满的歌」软件（或 DSH 唱歌插件），再试。");
     };
     if !ai_access_enabled(ctx, &be) {
-        return tool_err("AI 访问没开：请到「小满的歌」→ 学歌设置 →「AI 访问（MCP）」里打开开关，再试。");
+        return tool_err("AI 访问没开：请到「小满的歌」→ 更多 → 其他工具 →「AI 访问」里打开开关，再试。");
     }
     let r: Result<String, String> = match name {
         "music_status" => tool_status(&be),
