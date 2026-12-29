@@ -303,7 +303,7 @@ export function LearnSheet({ onClose, onBack, onPlayed, initialTab, embedded, on
                     const fn = j.nodes.find((n) => n.state === 'failed')!;
                     return <div className="xm-job-fail">卡在「{jobNodeName(fn.id)}」：{jobShortReason(fn.reason || j.reason, 160) || '失败'}</div>;
                   })() : null}
-                  {/* 2026-12-23 Batch 52：检测到多人/双人合唱/副歌叠唱太多（拆主唱没分干净）时提示换歌或去模型页下载其它拆主唱模型 */}
+                  {/* 2026-12-23 Batch 52：检测到主唱分轨异常/副歌叠唱太多（拆主唱没分干净）时提示换歌或去模型页下载其它拆主唱模型 */}
                   {j.warning ? <div className="xm-warn is-tip xm-job-warning" role="status" style={{ marginTop: 6, textAlign: 'left' }}>{j.warning}</div> : null}
                 </div>
                 {j.state === 'done' ? (

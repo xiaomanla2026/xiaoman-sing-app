@@ -46,7 +46,7 @@ export interface Job {
   /** 0..1 */
   progress: number;
   reason?: string;
-  /** 2026-12-23 Batch 52：多人/双人合唱提示（拆主唱没分干净）→ 任务卡显示完整建议 */
+  /** 2026-12-23 Batch 52：主唱分轨异常提示（拆主唱没分干净）→ 任务卡显示完整建议 */
   warning?: string;
   /** play it right away once learned */
   autoplay: boolean;

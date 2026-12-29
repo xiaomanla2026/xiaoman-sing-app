@@ -96,10 +96,10 @@ export function NowPlaying({ onBack, theme, pref, onTheme, onEdit }: { onBack: (
           <span>{cur ? (cur.artist || '本地') : '点一首歌开始'}</span>
         </div>
       </div>
-      {/* 2026-12-23 Batch 52：多人/双人合唱/叠唱太多提示（读 song.json 的 multiSingerWarning，持久显示） */}
+      {/* 2026-12-23 Batch 52：主唱分轨异常/叠唱太多提示（读 song.json 的 multiSingerWarning，持久显示） */}
       {cur?.multiSingerWarning?.detected ? (
         <div className="xm-multi-warn xm-warn is-tip" role="status" aria-live="polite">
-          {cur.multiSingerWarning.message || '检测到这首歌可能是多人/双人合唱或副歌叠唱较多（拆主唱没分干净），换声后可能发糊。建议换一首独唱歌曲；或去「模型」页下载其他的拆主唱模型自己试。'}
+          {cur.multiSingerWarning.message || '检测到这首歌的主唱分轨可能异常（拆主唱没分干净），换声后可能发糊。建议换一首歌曲；或去「模型」页下载其他的拆主唱模型自己试。'}
         </div>
       ) : null}
 

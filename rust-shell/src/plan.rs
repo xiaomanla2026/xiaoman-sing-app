@@ -353,9 +353,16 @@ fn build_config(ctx: &BuildCtx, paths: Option<&Value>) -> Result<(Map<String, Va
         }
         let cfg_name = mget(ms, "config")?;
         let ckpt_name = mget(ms, "checkpoint")?;
+        // 2026-12-30：插件自带的配置（assets/msst/configs，例如 kara-anvuew 的 ov2 加速 yaml，货架里不再单独下载）
+        // 以及 install_sep 复制到 <home>/msst/configs 的那份，也要作为配置候选；权重仍认 pretrain / 旧 models/<id>/。
+        let assets_cfg = j(&path_str(&ctx.runtime_dir.join("plugin").join("assets").join("msst").join("configs")), &[cfg_name]);
         let cands = [
             (j(pre, &[cfg_name]), j(pre, &[ckpt_name])),
             (j(shelf, &[id, cfg_name]), j(shelf, &[id, ckpt_name])),
+            (j(&msst, &["configs", cfg_name]), j(pre, &[ckpt_name])),
+            (j(&msst, &["configs", cfg_name]), j(shelf, &[id, ckpt_name])),
+            (assets_cfg.clone(), j(pre, &[ckpt_name])),
+            (assets_cfg, j(shelf, &[id, ckpt_name])),
         ];
         for (cfg, ckpt) in cands {
             if exists(&cfg) && exists(&ckpt) {
@@ -824,11 +831,10 @@ mod tests {
         let pyrel = if cfg!(windows) { "engine/venv/Scripts/python.exe" } else { "engine/venv/bin/python" };
         let mut files = vec![pyrel.to_string()];
         for rel in [
-            "msst/pretrain/config_vocals_mel_band_roformer_kj.yaml",
-            "msst/pretrain/MelBandRoformer.ckpt",
-            "msst/pretrain/mel_band_roformer_karaoke_becruily.ckpt",
+            "msst/pretrain/BS-Roformer-Resurrection-Config.yaml",
+            "msst/pretrain/BS-Roformer-Resurrection.ckpt",
+            "msst/pretrain/karaoke_bs_roformer_anvuew.ckpt",
             "msst/pretrain/dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt",
-            "msst/configs/config_karaoke_becruily.yaml",
             "msst/configs/dereverb_mel_band_roformer_anvuew.yaml",
         ] { files.push(rel.to_string()); }
         for rel in files {
@@ -845,8 +851,10 @@ mod tests {
         let ids: Vec<&str> = got["steps"].as_array().unwrap().iter().filter_map(|s| s.get("id").and_then(|x| x.as_str())).collect();
         assert_eq!(ids, vec!["load", "separate", "karaoke", "dereverb", "pitch", "convert", "analyze", "mix", "lyrics"]);
         let ck = |v: &Value| v.get("checkpoint").and_then(|x| x.as_str()).unwrap_or("").replace('\\', "/");
-        assert!(ck(&got["separator"]).ends_with("msst/pretrain/MelBandRoformer.ckpt"), "separator ckpt: {}", ck(&got["separator"]));
-        assert!(ck(&got["karaoke"]).ends_with("mel_band_roformer_karaoke_becruily.ckpt"), "karaoke ckpt: {}", ck(&got["karaoke"]));
+        assert!(ck(&got["separator"]).ends_with("msst/pretrain/BS-Roformer-Resurrection.ckpt"), "separator ckpt: {}", ck(&got["separator"]));
+        assert!(ck(&got["karaoke"]).ends_with("karaoke_bs_roformer_anvuew.ckpt"), "karaoke ckpt: {}", ck(&got["karaoke"]));
+        let kara_cfg = got["karaoke"]["config"].as_str().unwrap_or("").replace('\\', "/");
+        assert!(kara_cfg.ends_with("msst/configs/karaoke_bs_roformer_anvuew_ov2.yaml"), "karaoke cfg: {}", kara_cfg);
         assert!(ck(&got["dereverb"]).ends_with("dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt"), "dereverb ckpt: {}", ck(&got["dereverb"]));
         assert_eq!(got["svc"]["step"], 25);
         assert_eq!(got["svc"]["chunkSec"], 60);
@@ -876,11 +884,14 @@ mod tests {
         let pyrel = if cfg!(windows) { "engine/venv/Scripts/python.exe" } else { "engine/venv/bin/python" };
         let mut files = vec![pyrel.to_string()];
         for rel in [
+            "msst/pretrain/BS-Roformer-Resurrection-Config.yaml",
+            "msst/pretrain/BS-Roformer-Resurrection.ckpt",
+            "msst/pretrain/karaoke_bs_roformer_anvuew.ckpt",
+            "msst/pretrain/dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt",
             "msst/pretrain/config_vocals_mel_band_roformer_kj.yaml",
             "msst/pretrain/MelBandRoformer.ckpt",
-            "msst/pretrain/mel_band_roformer_karaoke_becruily.ckpt",
-            "msst/pretrain/dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt",
             "msst/configs/config_karaoke_becruily.yaml",
+            "msst/pretrain/mel_band_roformer_karaoke_becruily.ckpt",
             "msst/configs/dereverb_mel_band_roformer_anvuew.yaml",
         ] { files.push(rel.to_string()); }
         for rel in files {
@@ -987,11 +998,10 @@ mod tests {
         let pyrel = if cfg!(windows) { "engine/venv/Scripts/python.exe" } else { "engine/venv/bin/python" };
         let mut files = vec![pyrel.to_string()];
         for rel in [
-            "msst/pretrain/config_vocals_mel_band_roformer_kj.yaml",
-            "msst/pretrain/MelBandRoformer.ckpt",
-            "msst/pretrain/mel_band_roformer_karaoke_becruily.ckpt",
+            "msst/pretrain/BS-Roformer-Resurrection-Config.yaml",
+            "msst/pretrain/BS-Roformer-Resurrection.ckpt",
+            "msst/pretrain/karaoke_bs_roformer_anvuew.ckpt",
             "msst/pretrain/dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt",
-            "msst/configs/config_karaoke_becruily.yaml",
             "msst/configs/dereverb_mel_band_roformer_anvuew.yaml",
             "models/duet-mf-aufr33/bs_male_female_aufr33_config.yaml",
             "models/duet-mf-aufr33/bs_male_female_aufr33.ckpt",

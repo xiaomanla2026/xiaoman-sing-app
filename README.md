@@ -4,14 +4,14 @@
 
 ## 下载（Windows 安装包）
 
-**当前已发布：0.4.7（2026-12-27）**。它是 **Rust 壳**（Tauri 2）单文件 NSIS 安装包 `xiaoman-sing-0.4.7-windows-x64-setup.exe`（约 9MB，**随包附带详细说明书**），不需要 Node.js——安装完成页有两个选项：「运行 XiaomanSing（打开软件）」和「查看详细说明书」。从 0.4.5 起「关于 → 检查更新」恢复可用：查到新版会给下载直链，下载后先退出软件再运行安装包（歌库、模型、设置都在数据目录，不动）。
+**当前已发布：0.4.8（2026-12-30）**。它是 **Rust 壳**（Tauri 2）单文件 NSIS 安装包 `xiaoman-sing-0.4.8-windows-x64-setup.exe`（约 9MB，**随包附带详细说明书**），不需要 Node.js——安装完成页有两个选项：「运行 XiaomanSing（打开软件）」和「查看详细说明书」。从 0.4.5 起「关于 → 检查更新」恢复可用：查到新版会给下载直链，下载后先退出软件再运行安装包（歌库、模型、设置都在数据目录，不动）。
 
-> **0.4.7 说明**：修两处「更新」问题——① 更新弹窗 / 关于页里的下载链接以前在 **Linux 上点了没反应**（Linux 壳没处理外链），现在统一交给系统浏览器打开（新增 `/api/open-url`，只放行 http/https 且仅 github.com / modelscope.cn / modelscope.ai / huggingface.co 域名）；② Linux 上「检查更新」以前返回的是 Windows 的 exe 链接，现在按平台给包（Linux 给 AppImage（首选）和 deb，Windows 给 exe，四个下载源都按平台匹配）。**Windows 端同步带上这两处修复**；在 DSH 里用小满的歌的用户，把 DSH 插件 `dsh-xiaoman-cover` 也更新到 0.4.7（更新后重启 DSH 一次）。**Linux 0.4.6 旧包的更新按钮还是坏的、也不会自动弹 0.4.7，请手动下载 0.4.7 的 AppImage / deb 覆盖安装；0.4.7 起更新按钮正常。**
+> **0.4.8 说明**：① 新增「AI 访问（MCP）」——软件自带的 `xiaoman-rust-shell.exe --mcp` 提供标准 stdio MCP 服务（和 Argus 一样），12 个工具与 DSH 主插件的 `music_*` 一一对应；开关默认关，在学歌设置 → 常用 →「AI 访问（MCP）」打开，同处可复制配置。② 默认配方更新：人声分离换 `sep-resurrection`、拆主唱换 `kara-anvuew`（ov2 加速），推荐模型约 3.4GB → 约 1.3GB。③ 拆主唱质检修复（纯和声段不再误回退整轨）+ 警告措辞改为「主唱分轨异常」。配套 DSH 主插件 `dsh-xiaoman-cover` 0.4.8；点歌插件线按自己的节奏发版，保持 0.4.7，不随本版发布。
 
-- **ModelScope**（国内直连，直链）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.7-windows-x64-setup.exe
-- **ModelScope 国际站**：https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.7-windows-x64-setup.exe
-- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-0.4.7-windows-x64-setup.exe
-- **GitHub Releases**（直链）：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/download/v0.4.7/xiaoman-sing-0.4.7-windows-x64-setup.exe
+- **ModelScope**（国内直连，直链）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.8-windows-x64-setup.exe
+- **ModelScope 国际站**：https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.8-windows-x64-setup.exe
+- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-0.4.8-windows-x64-setup.exe
+- **GitHub Releases**（直链）：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/download/v0.4.8/xiaoman-sing-0.4.8-windows-x64-setup.exe
 - 发布页（更新说明）：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/latest
 
 > 0.4.4 旧附件已按平台改名：GitHub 上 0.4.4 的 Windows 包叫 `xiaoman-sing-0.4.4-windows-x64-setup.exe`（原 `XiaomanSing_0.4.4_x64-setup.exe`），ModelScope 上仍是 `xiaoman-sing-0.4.4-setup.exe`。
@@ -26,6 +26,7 @@
 
 ## 下载（Linux 版）
 
+- **0.4.8（Rust 壳，Ubuntu 24.04；2026-12-30 用 WSL 重打）**：`XiaomanSing_0.4.8_linux-x64.AppImage`（绿色包，加执行权限后直接运行；97,823,224 B）与 `XiaomanSing_0.4.8_linux-x64.deb`（`sudo apt install ./XiaomanSing_0.4.8_linux-x64.deb`，10,264,262 B；装完在应用菜单找「小满的歌 / XiaomanSing」；原文件名 `XiaomanSing_0.4.8_amd64.AppImage` / `XiaomanSing_0.4.8_amd64.deb`）。含 0.4.8 全部更新（AI 访问 MCP、默认配方 sep-resurrection + kara-anvuew ov2、拆主唱质检与措辞修复）。下载：本页 [GitHub Releases v0.4.8](https://github.com/xiaomanla2026/xiaoman-sing-app/releases/tag/v0.4.8) 附件、[ModelScope 国内](https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/files)、[ModelScope 国际站](https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/files)、[Hugging Face](https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/tree/main)。
 - **0.4.7（Rust 壳，Ubuntu 24.04 实测；2026-12-27 用 WSL 重打）**：`XiaomanSing_0.4.7_linux-x64.AppImage`（绿色包，加执行权限后直接运行）与 `XiaomanSing_0.4.7_linux-x64.deb`（`sudo apt install ./XiaomanSing_0.4.7_linux-x64.deb`，装完在应用菜单找「小满的歌 / XiaomanSing」；原文件名 `XiaomanSing_0.4.7_amd64.AppImage` / `XiaomanSing_0.4.7_amd64.deb`）。下载：本页 [GitHub Releases v0.4.7](https://github.com/xiaomanla2026/xiaoman-sing-app/releases/tag/v0.4.7) 附件、[ModelScope 国内](https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/files)、[ModelScope 国际站](https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/files)、[Hugging Face](https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/tree/main)。桌面本体与 0.4.5 相比只有版本号变化（0.4.7 的修复在 DSH 插件端）。
 - **0.4.5 的 Linux 包没有单独发**（当时只重打了 Windows）；Linux 用 0.4.7 即可，内容含 0.4.5 的更新（对唱双音色、说明书入口等）。
 - **0.4.4（Rust 壳，Ubuntu 24.04 实测）**：`XiaomanSing_0.4.4_linux-x64.AppImage` / `XiaomanSing_0.4.4_linux-x64.deb` 仍保留在 GitHub Releases 历史里。
@@ -37,7 +38,7 @@
 
 ## 0.4.4 更新内容（2026-12-24，正式版）
 
-- **Rust 壳 + 内嵌插件**：0.4.4 起桌面版是 Tauri 2 Rust 外壳（Windows NSIS 单文件安装包约 9MB（8.95 MiB，随包附带详细说明书）；Linux AppImage / deb），不用先装 Node.js，也不需要旧版 VBS/批处理脚本。默认数据目录 `%USERPROFILE%\.dsh\dsh-xiaoman-cover`（Linux `~/.dsh/dsh-xiaoman-cover`）。
+- **Rust 壳 + 内嵌插件**：0.4.4 起桌面版是 Tauri 2 Rust 外壳（Windows NSIS 单文件安装包约 9MB（8.39 MiB，随包附带详细说明书）；Linux AppImage / deb），不用先装 Node.js，也不需要旧版 VBS/批处理脚本。默认数据目录 `%USERPROFILE%\.dsh\dsh-xiaoman-cover`（Linux `~/.dsh/dsh-xiaoman-cover`）。
 - **接入审核 + 接入记录页**（新增）：外部入口（QQ 点歌 / AstrBot / Coopanion / DSH「小满的歌」插件）默认待批准，在「更多 → 接入记录」允许后才能让软件学歌 / 直接播放成品；可拒绝 / 停用 / 重新允许；每次放行或拦截都留痕（来源、歌名、音源、结果、时间；最多 300 条，自动刷新）。本机桌面界面始终允许。
 - **主页来源提示 + 只读工作流**（新增）：QQ 群/私聊、AstrBot、Coopanion 递交的学歌任务进行中，主页显示来源（如「QQ 群「…」递交的任务 · 要翻唱《…》」）和只读工作流，完成/失败自动消失；工作流首步文案按来源变化（本地 →「读取本地音源」；YouTube →「去 YouTube 取这首歌」；否则 →「去 B 站取这首歌」）。
 - **封面按歌手搜**（修复）：本地源学来的歌，从「歌手-歌名.flac」或源目录名推断歌手再搜封面；修好了本地《光芒》（F.I.R.）被配成另一首同名歌封面的问题。
@@ -280,5 +281,5 @@
 
 语义化版本：修 bug 升 PATCH (0.3.0 → 0.3.1)，加功能升 MINOR (0.4.0)，不兼容/推翻重做升 MAJOR (1.0.0)。发版打 tag `vX.Y.Z`，附件名带版本号。
 
-- **主程序线**：桌面软件（Windows / Linux）与 DSH 主插件「小满的歌」（`dsh-xiaoman-cover`）。线上最新正式版 **0.4.7（2026-12-27）**（Windows 桌面版、Linux 桌面版与主插件；0.4.7 修了更新弹窗链接与 Linux 选包）。
-- **点歌插件线**（独立版本线，不和主程序强行统一）：DSH 的 QQ 点歌插件 `dsh-xiaoman-cover-qq`、AstrBot 点歌插件 `astrbot-plugin-xiaoman-cover` / `astrbot-plugin-xiaoman-sing`、Coopanion「小满的歌」World 扩展 `cortico-world-xiaoman-sing`，这条线当前版本 **0.4.5**。
+- **主程序线**：桌面软件（Windows / Linux）与 DSH 主插件「小满的歌」（`dsh-xiaoman-cover`）。线上最新正式版 **0.4.8（2026-12-30）**（Windows 桌面版、Linux 桌面版与主插件；新增 AI 访问 MCP、默认配方换新模型、质检修误报）。
+- **点歌插件线**（独立版本线，不和主程序强行统一）：DSH 的 QQ 点歌插件 `dsh-xiaoman-cover-qq`、AstrBot 点歌插件 `astrbot-plugin-xiaoman-cover` / `astrbot-plugin-xiaoman-sing`、Coopanion「小满的歌」World 扩展 `cortico-world-xiaoman-sing`，这条线当前版本 **0.4.7**（自己的版本线，不和主程序/主插件强行同号；点歌功能没变化就不发）。

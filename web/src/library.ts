@@ -42,7 +42,7 @@ export interface SongDetail extends SongSummary {
   sections: Section[];
   lyrics: LyricLine[];
   source: string;
-  /** 2026-12-23 Batch 52：多人/双人合唱或副歌叠唱太多（拆主唱失败）提示 */
+  /** 2026-12-23 Batch 52：主唱分轨异常或副歌叠唱太多（拆主唱失败）提示 */
   multiSingerWarning?: { detected?: boolean; badFrac?: number | null; message?: string };
 }
 

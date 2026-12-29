@@ -345,7 +345,7 @@ impl LearnerSvc {
         learner_state::push_command(commands, next_command, body)
     }
 
-    /// 2026-12-23 Batch 52b：给已完成的学习任务动态补「多人/双人合唱」警告（含旧任务/上次完成时没写进 job 的）。
+    /// 2026-12-23 Batch 52b：给已完成的学习任务动态补「主唱分轨异常」警告（含旧任务/上次完成时没写进 job 的）。
     fn enrich_job_warning(&self, jobs: Vec<Value>) -> Vec<Value> {
         let songs = songs_dir_of(&self.settings(), &self.data_dir);
         jobs.into_iter().map(|mut j| {
@@ -360,9 +360,9 @@ impl LearnerSvc {
                             if let Ok(v) = serde_json::from_str::<Value>(s.trim_start_matches('\u{feff}')) {
                                 if let Some(w) = v.get("multiSingerWarning") {
                                     if w.get("detected").and_then(|x| x.as_bool()) == Some(true) {
-                                        let msg = w.get("message").and_then(|x| x.as_str()).unwrap_or("检测到这首歌可能是多人/双人合唱或副歌叠唱较多，拆主唱没分干净。建议换一首独唱歌曲；或去「模型」页下载其他的拆主唱模型自己试。").to_string();
+                                        let msg = w.get("message").and_then(|x| x.as_str()).unwrap_or("检测到这首歌的主唱分轨可能异常（拆主唱没分干净），换声后可能发糊、发乱。建议换一首歌曲；或去「模型」页下载其他的拆主唱模型自己试。").to_string();
                                         let lbl0 = j.get("label").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                                        let lbl = if lbl0.contains("多人/双人合唱") { lbl0 } else { format!("{}（注意：可能多人/双人合唱，拆主唱没分干净；建议换独唱歌曲或去「模型」页下载其它拆主唱模型自己试）", lbl0) };
+                                        let lbl = if lbl0.contains("主唱分轨异常") { lbl0 } else { format!("{}（注意：主唱分轨异常，拆主唱没分干净；建议换一首歌曲或去「模型」页下载其它拆主唱模型自己试）", lbl0) };
                                         if let Some(o) = j.as_object_mut() {
                                             o.insert("warning".into(), json!(msg));
                                             o.insert("label".into(), json!(lbl));
@@ -541,11 +541,11 @@ impl LearnerSvc {
                                     if v.get("voiceEngine").and_then(|x| x.as_str()) == Some("passthrough") {
                                         warn = "（注意：换声失败，成品是原唱）".to_string();
                                     }
-                                    // 2026-12-23 Batch 52：检测到多人/双人合唱（拆主唱质检回退）→ 任务标签短提示 + job.warning 完整建议（Learn 任务卡显示）。
+                                    // 2026-12-23 Batch 52：检测到主唱分轨异常（拆主唱质检回退）→ 任务标签短提示 + job.warning 完整建议（Learn 任务卡显示）。
                                     if let Some(w) = v.get("multiSingerWarning") {
                                         if w.get("detected").and_then(|x| x.as_bool()) == Some(true) {
-                                            multi_warning = Some(w.get("message").and_then(|x| x.as_str()).unwrap_or("检测到这首歌可能是多人/双人合唱或副歌叠唱较多，拆主唱没分干净。建议换一首独唱歌曲；或去「模型」页下载其他的拆主唱模型自己试。").to_string());
-                                            warn.push_str("（注意：可能多人/双人合唱，拆主唱没分干净；建议换独唱歌曲或去「模型」页下载其它拆主唱模型自己试）");
+                                            multi_warning = Some(w.get("message").and_then(|x| x.as_str()).unwrap_or("检测到这首歌的主唱分轨可能异常（拆主唱没分干净），换声后可能发糊、发乱。建议换一首歌曲；或去「模型」页下载其他的拆主唱模型自己试。").to_string());
+                                            warn.push_str("（注意：主唱分轨异常，拆主唱没分干净；建议换一首歌曲或去「模型」页下载其它拆主唱模型自己试）");
                                         }
                                     }
                                 }
@@ -555,8 +555,8 @@ impl LearnerSvc {
                                     if !existing.is_empty() { multi_warning = Some(existing.to_string()); }
                                 }
                             }
-                            if multi_warning.is_some() && !warn.contains("多人/双人合唱") {
-                                warn.push_str("（注意：可能多人/双人合唱，拆主唱没分干净；建议换独唱歌曲或去「模型」页下载其它拆主唱模型自己试）");
+                            if multi_warning.is_some() && !warn.contains("主唱分轨异常") {
+                                warn.push_str("（注意：主唱分轨异常，拆主唱没分干净；建议换一首歌曲或去「模型」页下载其它拆主唱模型自己试）");
                             }
                             p.insert("state".into(), json!("done"));
                             p.insert("progress".into(), json!(1));
@@ -819,12 +819,12 @@ impl LearnerSvc {
         let _ = learner::prune_work_cache(&songs, WORK_CACHE_KEEP, &protect, WORK_CACHE_MAX_BYTES);
         let _ = learner::slim_old_songs(&songs, WORK_CACHE_KEEP, &protect);
         let _ = EDIT_KEEP_WHEN_SLIMMED;
-        // 2026-12-23 Batch 52b：换目录完成后把 song.json 里的多人合唱警告写进 job（经 on_snapshot 落进 jobs.json，不依赖 worker 收尾读取）。
+        // 2026-12-23 Batch 52b：换目录完成后把 song.json 里的主唱分轨异常警告写进 job（经 on_snapshot 落进 jobs.json，不依赖 worker 收尾读取）。
         if let Ok(s) = fs::read_to_string(final_dir.join("song.json")) {
             if let Ok(v) = serde_json::from_str::<Value>(s.trim_start_matches('\u{feff}')) {
                 if let Some(w) = v.get("multiSingerWarning") {
                     if w.get("detected").and_then(|x| x.as_bool()) == Some(true) {
-                        let msg = w.get("message").and_then(|x| x.as_str()).unwrap_or("检测到这首歌可能是多人/双人合唱或副歌叠唱较多，拆主唱没分干净。建议换一首独唱歌曲；或去「模型」页下载其他的拆主唱模型自己试。").to_string();
+                        let msg = w.get("message").and_then(|x| x.as_str()).unwrap_or("检测到这首歌的主唱分轨可能异常（拆主唱没分干净），换声后可能发糊、发乱。建议换一首歌曲；或去「模型」页下载其他的拆主唱模型自己试。").to_string();
                         let mut p = Map::new();
                         p.insert("warning".into(), json!(msg));
                         self.set_fields(job, p);

@@ -2385,7 +2385,7 @@ export const CSS = `
 .xm-roll { touch-action: none; user-select: none; -webkit-user-select: none; }
 .xm-roll-note, .xm-roll-curve, .xm-roll-sel { transition: none !important; }
 
-/* 2026-12-23 Batch 52：多人/双人合唱提示条（播放页悬浮在歌词上方） + 任务卡警告 */
+/* 2026-12-23 Batch 52：主唱分轨异常提示条（播放页悬浮在歌词上方） + 任务卡警告 */
 .xm-multi-warn { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); z-index: 8; width: max-content; max-width: min(720px, 92%); text-align: center; pointer-events: auto; box-shadow: 0 10px 30px -14px rgba(0,0,0,.5); }
 .xm-job-warning { font-size: 12px; line-height: 1.55; }
 

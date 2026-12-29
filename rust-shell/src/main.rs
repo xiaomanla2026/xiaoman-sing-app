@@ -52,6 +52,7 @@ mod dataset_svc;
 mod training_svc;
 mod voices_svc;
 mod learner_svc;
+mod mcp;
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -214,7 +215,7 @@ pub(crate) fn log(msg: &str) {
     }
     #[cfg(debug_assertions)]
     {
-        println!("{}", msg);
+        eprintln!("{}", msg);
     }
 }
 
@@ -912,6 +913,11 @@ fn main() {
     let cli_args: Vec<String> = std::env::args().collect();
     if cli_args.len() >= 3 && cli_args[1] == "--svc-bridge" {
         svc_bridge::run_bridge_cli(std::path::Path::new(&cli_args[2]));
+        return;
+    }
+    // 2026-12-30 0.4.8：MCP 模式（`--mcp`，stdio JSON-RPC）——和软件/DSH 主插件共用这一份 exe，同样在 Tauri 初始化前拦截
+    if cli_args.iter().skip(1).any(|a| a == "--mcp") {
+        mcp::run_mcp_cli(app_dir());
         return;
     }
     // 2026-12-23 Batch 32：无窗口 API 模式（DSH 薄插件的 Rust 核心）——同样必须在 Tauri 初始化前拦截

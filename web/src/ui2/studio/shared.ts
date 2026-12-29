@@ -82,6 +82,10 @@ export interface StudioState {
   asr?: { route: 'qwen' | 'whisper-cpp' | 'faster-whisper'; missing?: string[] };
   /** 工作流步骤 schema（2026-12-20：随 /studio 返回，源头 assets/steps.json） */
   stepSchema?: StepSchema[];
+  /** 2026-12-30 0.4.8：设置页「AI 访问（MCP）」开关（默认关） */
+  aiAccess?: boolean;
+  /** 当前这份程序（xiaoman-rust-shell.exe）的完整路径，MCP 配置里的 command */
+  mcpExe?: string;
 }
 
 export const gb = (b: number) => (b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB');

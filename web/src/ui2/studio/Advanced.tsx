@@ -69,6 +69,8 @@ export function Advanced({ s, reload, tab: tabProp }: { s: StudioState; reload: 
   const toggleTelemetry = (enabled: boolean) => {
     void post('telemetry', { enabled, asked: true }).then((r) => setTelemetry(r.telemetry)).catch(() => {});
   };
+  // 2026-12-30 0.4.8：AI 访问（MCP）——默认关；打开后支持 MCP 的 AI 客户端可用 `xiaoman-rust-shell.exe --mcp` 操作
+  const mcpConfig = JSON.stringify({ mcpServers: { 'xiaoman-sing': { command: s.mcpExe || 'xiaoman-rust-shell.exe', args: ['--mcp'] } } }, null, 2);
   const [openStep, setOpenStep] = useState<Record<string, boolean>>({});
   const [pathOpen, setPathOpen] = useState(false);
   const propUse = s.recipe.use as Record<string, unknown>;
@@ -338,9 +340,37 @@ export function Advanced({ s, reload, tab: tabProp }: { s: StudioState; reload: 
             </div>
           </div>
 
+          <div className="xm-panel-h xm-train-head" style={{ marginTop: 16 }}>
+            <span>AI 访问（MCP）</span>
+            <span className="xm-sub" style={{ margin: 0 }}>{s.aiAccess ? '开' : '关'}</span>
+          </div>
+          <div className="xm-sub">
+            默认关。打开后，支持 MCP 的 AI 客户端可以运行 <code>xiaoman-rust-shell.exe --mcp</code> 来操作小满的歌（查状态、学歌、播放、修音等，和 DSH 里的 music_* 工具一样）；用的时候软件（或 DSH 唱歌插件）要开着。关掉后立刻不响应。
+          </div>
+          <div className="xm-row" style={{ marginTop: 8 }}>
+            <label className="xm-switch">
+              <input type="checkbox" aria-label="允许 AI 客户端访问（MCP）" checked={!!s.aiAccess} onChange={(e) => {
+                const on = e.target.checked;
+                void post('settings', { aiAccess: on }).then((r) => { if (r.ok) reload(); else setNote(r.error ?? '没存上'); });
+              }} />
+              <i />
+            </label>
+            <span className="xm-sub" style={{ margin: 0 }}>{s.aiAccess ? '开：AI 客户端可以操作' : '关：AI 客户端连上也不会执行'}</span>
+          </div>
+          <div className="xm-sub" style={{ marginTop: 10 }}>MCP 配置（复制到 AI 客户端）：</div>
+          <textarea className="xm-input" readOnly rows={6} aria-label="MCP 配置" style={{ fontFamily: 'monospace', fontSize: 12, lineHeight: 1.5, resize: 'none' }} value={mcpConfig} />
+          <div className="xm-row" style={{ marginTop: 6, gap: 8 }}>
+            <button className="xm-btn xm-btn-sm" onClick={() => {
+              if (navigator.clipboard?.writeText) {
+                void navigator.clipboard.writeText(mcpConfig).then(() => setMsg('MCP 配置复制好了')).catch(() => setMsg('复制没成，手动复制框里的文字'));
+              } else setMsg('复制没成，手动复制框里的文字');
+            }}>复制配置</button>
+            <span className="xm-sub" style={{ margin: 0 }}>command 是当前这份程序的完整路径</span>
+          </div>
+
           <button type="button" className="xm-panel-h xm-train-head xm-cfg-fold" style={{ marginTop: 16 }} aria-expanded={moreOpen} onClick={() => setMoreOpen((x) => !x)}>
             <span>更多设置</span>
-            <span className="xm-sub">{moreOpen ? '收起 ▴' : '音高提取 · 混音比例 · 路径 · 匿名安装统计　展开 ▾'}</span>
+            <span className="xm-sub">{moreOpen ? '收起 ▴' : '音高提取 · 混音比例 · 路径 · 匿名安装统计 · AI 访问（MCP）　展开 ▾'}</span>
           </button>
           {moreOpen ? (<div className="xm-cfg-more-body">
 

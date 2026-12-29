@@ -238,7 +238,7 @@ pub(crate) fn summarize(id: &str, d: &serde_json::Value, learned_at_ms: f64) -> 
     dmap.insert("sections".into(), arr_or_empty("sections"));
     dmap.insert("lyrics".into(), Value::Array(lyrics));
     dmap.insert("source".into(), Value::String(source));
-    // 2026-12-23 Batch 52：多人/双人合唱/叠唱太多警告（拆主唱没分干净）随歌曲详情带给播放页显示。
+    // 2026-12-23 Batch 52：主唱分轨异常/叠唱太多警告（拆主唱没分干净）随歌曲详情带给播放页显示。
     if let Some(w) = d.get("multiSingerWarning") {
         if w.get("detected").and_then(|x| x.as_bool()) == Some(true) {
             dmap.insert("multiSingerWarning".into(), w.clone());
