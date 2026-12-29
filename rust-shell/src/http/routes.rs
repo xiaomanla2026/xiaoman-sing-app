@@ -59,6 +59,7 @@ pub(crate) const POST_ROUTES: &[&str] = &[
     "/api/dsh-xiaoman-cover/open-dir",
     "/api/dsh-xiaoman-cover/open-song-dir",
     "/api/open-url",
+    "/api/version/install",
 ];
 /// GET 路由（`if method == "GET"` 里 match 的 arm，26 条；同路径可与 POST 重名，各自表内不重复）。
 pub(crate) const GET_ROUTES: &[&str] = &[
@@ -88,6 +89,7 @@ pub(crate) const GET_ROUTES: &[&str] = &[
     "/api/dsh-xiaoman-cover/access/ui",
     "/api/dsh-xiaoman-cover/access/log",
     "/api/dsh-xiaoman-cover/voice-profile",
+    "/api/version/install-status",
 ];
 /// 旧 shell.mjs 兼容 API 的 GET 路由（3 条）。
 pub(crate) const LEGACY_ROUTES: &[&str] = &[
@@ -102,6 +104,12 @@ pub(crate) const FIXED_ROUTES: &[&str] = &["/api/events", "/api/sing", "/api/hea
 pub(crate) fn route(stream: &mut TcpStream, ctx: &Ctx, method: &str, target: &str, path: &str, headers: &[(String, String)], body: &[u8], head_only: bool) -> std::io::Result<()> {
     if method == "POST" {
         match path {
+            "/api/version/install" => {
+                let dd = data_dir(ctx);
+                let b = json_body(&body);
+                let j = crate::self_update::start_install(&ctx.runtime_dir, &dd, &b, is_headless());
+                return write_json_ns(stream, 200, "OK", &j, head_only);
+            }
             "/api/dsh-xiaoman-cover/access/set" => return handle_access_set(stream, ctx, &body, head_only),
             "/api/dsh-xiaoman-cover/access/serve" => return handle_access_serve(stream, ctx, &headers, &body, head_only),
             "/api/dsh-xiaoman-cover/learn" => return handle_learn(stream, ctx, &headers, &body, head_only),
@@ -325,6 +333,9 @@ pub(crate) fn route(stream: &mut TcpStream, ctx: &Ctx, method: &str, target: &st
     }
     if method == "GET" {
         match path {
+            "/api/version/install-status" => {
+                return write_json_ns(stream, 200, "OK", &crate::self_update::status_json(), head_only);
+            }
             "/api/dsh-xiaoman-cover/status" => return handle_status(stream, ctx, head_only),
             "/api/dsh-xiaoman-cover/library" => return handle_library(stream, ctx, head_only),
             "/api/dsh-xiaoman-cover/song" => return handle_song(stream, ctx, &target, head_only),

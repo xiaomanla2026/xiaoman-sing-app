@@ -2423,6 +2423,18 @@ pre.xm-ai-code { margin-bottom: 0; overflow: auto; max-height: 280px; }
   .xm-ai-code, .xm-ai-cmdline, .xm-ai-note { margin-left: 0; }
 }
 
+/* 2026-12-30 0.4.9 关于页「立即更新」：更新源下拉 + 进度条 */
+.xm-upd-src { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.xm-upd-src > span { flex: none; }
+.xm-upd-src select { flex: 1; min-width: 0; height: 34px; padding: 0 10px; font-size: 13px; }
+.xm-upd-prog { margin-top: 10px; }
+.xm-upd-bar { height: 6px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--ink) 10%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+.xm-upd-bar > i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--sky), var(--sky-2)); transition: width .25s var(--ease); }
+.xm-upd-bar > i.is-indet { animation: xm-upd-slide 1.1s ease-in-out infinite alternate; }
+@keyframes xm-upd-slide { from { transform: translateX(-60%); } to { transform: translateX(320%); } }
+.xm-upd-prog .xm-set-sub.is-bad, .xm-set-sub.is-bad { color: #b02a37; }
+.xm-night .xm-upd-prog .xm-set-sub.is-bad, .xm-night .xm-set-sub.is-bad { color: #ff9aa2; }
+
 /* 2026-12-24 接入记录页 */
 .xm-access-card { margin-top: 14px; }
 .xm-access-tip { font-size: 11.5px; color: var(--ink-2); opacity: .85; }

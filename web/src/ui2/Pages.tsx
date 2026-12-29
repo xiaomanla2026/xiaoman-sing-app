@@ -3,7 +3,7 @@
  * 2026-12-14：把原来藏在「学歌设置」抽屉里的货架和版本信息提出来做成分页。
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { checkUpdate, fetchAppVersion, type UpdateInfo } from './updates';
+import { checkUpdate, fetchAppVersion, startAppUpdate, getInstallStatus, installStatusText, isPluginBuild, UPDATE_SOURCES, type UpdateInfo, type UpdateSource, type InstallStatus } from './updates';
 
 const BASE = '/api/dsh-xiaoman-cover';
 const post = (path: string, body?: unknown) => fetch(BASE + '/' + path, {
@@ -637,6 +637,31 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
 export function UpdateDialog({ info, onClose }: { info: UpdateInfo; onClose: () => void }) {
   const isApp = info.kind === 'app';
   const dl = isApp && info.url ? info.url : '';
+  const [ist, setIst] = useState<InstallStatus | null>(null);
+  const [updErr, setUpdErr] = useState('');
+  const [starting, setStarting] = useState(false);
+  const active = !!ist && ['downloading', 'verifying', 'ready', 'installing'].includes(ist.state);
+  useEffect(() => {
+    if (!isApp) return;
+    let alive = true;
+    void getInstallStatus().then((s) => { if (alive && s && s.state !== 'idle') setIst(s); });
+    return () => { alive = false; };
+  }, [isApp]);
+  useEffect(() => {
+    if (!isApp || !active) return;
+    const t = window.setInterval(() => { void getInstallStatus().then((s) => { if (s) setIst(s); }); }, 600);
+    return () => window.clearInterval(t);
+  }, [isApp, active]);
+  const start = () => {
+    setStarting(true); setUpdErr('');
+    void startAppUpdate().then((r) => {
+      setStarting(false);
+      if (!r.ok) setUpdErr(r.error || '更新没启动起来');
+      void getInstallStatus().then((s) => { if (s) setIst(s); });
+    });
+  };
+  const text = installStatusText(ist);
+  const busy = starting || (!!ist && ['downloading', 'verifying', 'installing'].includes(ist.state));
   return (
     <div className="xm-tour" role="dialog" aria-modal="true" aria-label="更新提示">
       <div className="xm-tour-card">
@@ -653,13 +678,26 @@ export function UpdateDialog({ info, onClose }: { info: UpdateInfo; onClose: () 
         ) : (
           <p className="xm-tour-p">这一版的更新说明还没发出来。</p>
         )}
+        {isApp && (starting || text) ? (
+          <div className="xm-upd-prog" role="status" aria-live="polite">
+            {ist && (ist.state === 'downloading' || ist.state === 'verifying') ? (
+              <div className="xm-upd-bar"><i style={{ width: ist.total && ist.total > 0 ? `${Math.min(100, Math.round(((ist.downloaded || 0) / ist.total) * 100))}%` : '35%' }} className={ist.total && ist.total > 0 ? '' : 'is-indet'} /></div>
+            ) : null}
+            <div className={'xm-set-sub' + ((ist && ist.state === 'error') || updErr ? ' is-bad' : '')}>{updErr || text || '正在准备下载…'}</div>
+          </div>
+        ) : null}
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+          {isApp ? (
+            <button type="button" className="xm-tour-ok" style={{ flex: 1, marginTop: 0 }} disabled={busy} onClick={start}>
+              {starting ? '正在开始…' : ist && ist.state === 'installing' ? '正在安装…' : ist && ist.state === 'downloading' ? '正在下载…' : '立即更新'}
+            </button>
+          ) : null}
           {dl ? (
-            <a className="xm-tour-ok" style={{ flex: 1, marginTop: 0, textAlign: 'center', textDecoration: 'none' }} href={dl} target="_blank" rel="noreferrer">下载新版安装包</a>
+            <a className="xm-btn xm-btn-sm" style={{ flex: isApp ? undefined : 1, textDecoration: 'none', alignItems: 'center', display: 'inline-flex' }} href={dl} target="_blank" rel="noreferrer">手动下载</a>
           ) : null}
           <button className="xm-tour-ok" style={{ flex: isApp ? 1 : undefined, marginTop: 0, background: 'transparent', color: 'inherit' }} onClick={onClose}>{isApp ? '稍后再说' : '知道了'}</button>
         </div>
-        <div className="xm-tour-foot">{isApp ? '下载后先退出小满的歌，再运行安装包；只换程序文件，歌库、模型都不会动。' : '插件的更新在 DSH 的插件页里操作。'}</div>
+        <div className="xm-tour-foot">{isApp ? '更新源在「关于」页里选；点立即更新后会下载并校验新安装包，装完自动重新打开，只换程序文件，歌库、模型都不会动。' : '插件的更新在 DSH 的插件页里操作。'}</div>
       </div>
     </div>
   );
@@ -672,6 +710,11 @@ export function AboutPage({ onClose, onShowTour }: { onClose?: () => void; onSho
   const [checkedAt, setCheckedAt] = useState('');
   const [err, setErr] = useState('');
   const [manualMsg, setManualMsg] = useState('');
+  const [updSrc, setUpdSrc] = useState<UpdateSource>('auto');
+  const [ist, setIst] = useState<InstallStatus | null>(null);
+  const [updErr, setUpdErr] = useState('');
+  const [starting, setStarting] = useState(false);
+  const updActive = !!ist && ['downloading', 'verifying', 'ready', 'installing'].includes(ist.state);
   const openManual = () => {
     setManualMsg('');
     fetch('/api/dsh-xiaoman-cover/open-manual', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
@@ -693,6 +736,30 @@ export function AboutPage({ onClose, onShowTour }: { onClose?: () => void; onSho
     void fetchAppVersion().then((v) => { if (alive && v) setHealthVer(v); });
     return () => { alive = false; };
   }, []);
+  useEffect(() => {
+    if (isPluginBuild) return;
+    let alive = true;
+    void fetch(BASE + '/studio').then((r) => r.json()).then((j) => { if (alive && j && typeof j.updateSource === 'string') setUpdSrc(j.updateSource as UpdateSource); }).catch(() => {});
+    void getInstallStatus().then((s) => { if (alive && s && s.state !== 'idle') setIst(s); });
+    return () => { alive = false; };
+  }, []);
+  useEffect(() => {
+    if (isPluginBuild || !updActive) return;
+    const t = window.setInterval(() => { void getInstallStatus().then((s) => { if (s) setIst(s); }); }, 600);
+    return () => window.clearInterval(t);
+  }, [updActive]);
+  const saveSrc = (v: UpdateSource) => {
+    setUpdSrc(v);
+    void post('settings', { updateSource: v }).catch(() => {});
+  };
+  const startUpdate = () => {
+    setStarting(true); setUpdErr('');
+    void startAppUpdate(updSrc).then((r) => {
+      setStarting(false);
+      if (!r.ok) setUpdErr(r.error || '更新没启动起来');
+      void getInstallStatus().then((s) => { if (s) setIst(s); });
+    });
+  };
   return (
     <div className="xm-page-inner xm-about-page">
       <div className="xm-page-head">
@@ -712,10 +779,33 @@ export function AboutPage({ onClose, onShowTour }: { onClose?: () => void; onSho
               : <span className="xm-set-badge">已是最新</span>) : null}
           </div>
           {checkedAt ? <div className="xm-set-sub">{checkedAt}</div> : null}
+          {!isPluginBuild ? (
+            <div className="xm-upd-src">
+              <span className="xm-setcard-k">更新源</span>
+              <select className="xm-input" aria-label="更新源" value={updSrc} onChange={(e) => saveSrc(e.target.value as UpdateSource)}>
+                {UPDATE_SOURCES.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </select>
+            </div>
+          ) : null}
           <div className="xm-setcard-actions">
+            {ver?.update && ver.kind === 'app' && !isPluginBuild ? (
+              <button className="xm-btn xm-btn-sm xm-btn-primary" disabled={starting || updActive} onClick={startUpdate}>
+                {starting ? '正在开始…' : ist?.state === 'downloading' ? '正在下载…' : ist?.state === 'installing' ? '正在安装…' : '立即更新'}
+              </button>
+            ) : null}
             <button className="xm-btn xm-btn-sm" disabled={checking} onClick={() => check(true)}>{checking ? '检查中…' : '检查更新'}</button>
           </div>
           {err ? <div className="xm-warn is-bad" style={{ marginTop: 8 }}>{err}</div> : null}
+          {updErr ? <div className="xm-warn is-bad" style={{ marginTop: 8 }}>{updErr}</div> : null}
+          {!isPluginBuild && ist && ist.state !== 'idle' ? (
+            <div className="xm-upd-prog" role="status" aria-live="polite">
+              {ist.state === 'downloading' || ist.state === 'verifying' ? (
+                <div className="xm-upd-bar"><i style={{ width: ist.total && ist.total > 0 ? `${Math.min(100, Math.round(((ist.downloaded || 0) / ist.total) * 100))}%` : '35%' }} className={ist.total && ist.total > 0 ? '' : 'is-indet'} /></div>
+              ) : null}
+              <div className={'xm-set-sub' + (ist.state === 'error' ? ' is-bad' : '')}>{installStatusText(ist)}</div>
+              {ist.state === 'error' ? <button className="xm-btn xm-btn-sm" style={{ marginTop: 6 }} onClick={() => { setIst(null); startUpdate(); }}>重试</button> : null}
+            </div>
+          ) : null}
           {ver?.update ? (
             <div className="xm-about-update">
               <div className="xm-setcard-k" style={{ marginTop: 8 }}>这一版有什么</div>
@@ -727,7 +817,7 @@ export function AboutPage({ onClose, onShowTour }: { onClose?: () => void; onSho
               {ver.kind === 'app' ? (
                 <>
                   <div className="xm-setcard-actions">
-                    {ver.url ? <a className="xm-btn xm-btn-sm" href={ver.url} target="_blank" rel="noreferrer">下载新版安装包</a> : null}
+                    {ver.url ? <a className="xm-btn xm-btn-sm" href={ver.url} target="_blank" rel="noreferrer">手动下载安装包</a> : null}
                   </div>
                   <div className="xm-set-sub">下载后先退出小满的歌，再运行安装包；只换程序文件，歌库和模型都不会动。</div>
                 </>

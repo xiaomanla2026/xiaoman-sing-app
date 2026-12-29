@@ -75,16 +75,64 @@ export async function fetchAppVersion(): Promise<string> {
   } catch { return ''; }
 }
 
-/** 桌面软件：让壳下载安装包并拉起更新；成功返回后壳会自己退出并重启。 */
-export async function startAppUpdate(): Promise<{ ok: boolean; error?: string }> {
+/** 2026-12-30 0.4.9：桌面软件「更新源」偏好（存 settings.updateSource） */
+export type UpdateSource = 'auto' | 'github' | 'mirror' | 'proxy';
+export const UPDATE_SOURCES: Array<{ id: UpdateSource; label: string }> = [
+  { id: 'auto', label: '自动（官方镜像、GitHub、加速代理）' },
+  { id: 'github', label: '仅连接 GitHub' },
+  { id: 'mirror', label: '仅使用官方镜像' },
+  { id: 'proxy', label: '仅使用加速代理' },
+];
+export const isPluginBuild = typeof __SING_VERSION__ !== 'undefined';
+
+export type InstallStatus = {
+  ok: boolean;
+  state: 'idle' | 'downloading' | 'verifying' | 'ready' | 'installing' | 'error';
+  version?: string;
+  source?: string;
+  url?: string;
+  downloaded?: number;
+  total?: number;
+  error?: string;
+  file?: string;
+};
+
+/** 桌面软件：读取「立即更新」的下载/安装进度。 */
+export async function getInstallStatus(): Promise<InstallStatus | null> {
+  if (typeof __SING_VERSION__ !== 'undefined') return null;
+  try {
+    const r = await fetch('/api/version/install-status');
+    if (!r.ok) return null;
+    const j = await r.json();
+    return j && j.ok ? (j as InstallStatus) : null;
+  } catch { return null; }
+}
+
+/** 把进度状态翻成一句人话（两处共用）。 */
+export function installStatusText(st: InstallStatus | null): string {
+  if (!st || st.state === 'idle') return '';
+  const mb = (n?: number) => (Math.max(0, Number(n) || 0) / 1048576).toFixed(1);
+  if (st.state === 'downloading') {
+    const pct = st.total && st.total > 0 ? `（${Math.min(100, Math.round(((st.downloaded || 0) / st.total) * 100))}%）` : '';
+    return `正在下载${st.version ? ' v' + st.version : ''}${pct} · 已下载 ${mb(st.downloaded)} MB / ${st.total ? mb(st.total) + ' MB' : '…'} · 来源：${st.source || '自动'}`;
+  }
+  if (st.state === 'verifying') return '正在校验安装包（SHA-256）…';
+  if (st.state === 'ready') return '下载好了，正在准备安装…';
+  if (st.state === 'installing') return '正在安装新版，软件马上会自动重启…';
+  if (st.state === 'error') return st.error || '更新没成功';
+  return '';
+}
+
+/** 桌面软件：让壳按更新源下载安装包、校验后静默安装并重启；成功返回后壳会自己退出并重启。 */
+export async function startAppUpdate(source?: UpdateSource): Promise<{ ok: boolean; error?: string; version?: string }> {
   try {
     const r = await fetch('/api/version/install', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: '{}',
+      body: JSON.stringify(source ? { source } : {}),
     });
     const j = await r.json();
-    if (j && j.ok) return { ok: true };
+    if (j && j.ok) return { ok: true, version: j.version ? String(j.version) : undefined };
     return { ok: false, error: String((j && j.error) || '更新没启动起来') };
   } catch {
     return { ok: false, error: '连不上软件接口' };

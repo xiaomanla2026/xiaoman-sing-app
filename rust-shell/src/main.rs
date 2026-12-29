@@ -26,6 +26,7 @@ mod shell_http;
 mod studio;
 mod learner;
 mod version;
+mod self_update;
 mod plan;
 mod learner_run;
 mod learner_state;

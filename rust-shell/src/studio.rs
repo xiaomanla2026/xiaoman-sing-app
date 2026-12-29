@@ -164,6 +164,8 @@ fn default_settings(runtime_dir: &Path) -> Map<String, Value> {
     m.insert("mirror".into(), json!(""));
     // 2026-12-30 0.4.8：设置页「AI 访问（MCP）」开关，默认关（照 Argus）。
     m.insert("aiAccess".into(), json!(false));
+    // 2026-12-30 0.4.9：「立即更新」下载源偏好（自动 / 仅 GitHub / 仅官方镜像 / 仅加速代理）
+    m.insert("updateSource".into(), json!("auto"));
     m.insert("tourSeen".into(), json!(false));
     m.insert("paths".into(), Value::Object(paths));
     let _ = msst_entry; // 默认 msstEntry 由 normalize 单独处理
@@ -253,6 +255,12 @@ pub fn normalize_settings(raw: &Value, runtime_dir: &Path) -> Value {
     out.insert("pretrainModel".into(), Value::String(trim_or(rv("pretrainModel"), "ddsp6.3_6x512_10x2048")));
     out.insert("mirror".into(), Value::String(trim_or(rv("mirror"), "")));
     out.insert("aiAccess".into(), json!(rv("aiAccess").map(|v| v == &Value::Bool(true)).unwrap_or(false)));
+    out.insert("updateSource".into(), Value::String(match rv("updateSource").and_then(|v| v.as_str()) {
+        Some("github") => "github",
+        Some("mirror") => "mirror",
+        Some("proxy") => "proxy",
+        _ => "auto",
+    }.to_string()));
     out.insert("tourSeen".into(), json!(rv("tourSeen").map(|v| v == &Value::Bool(true)).unwrap_or(false)));
 
     let rp = rv("paths");
@@ -282,7 +290,7 @@ pub fn normalize_settings(raw: &Value, runtime_dir: &Path) -> Value {
         "lyricsEngine", "duetMode", "duetTarget", "duetVoiceFemale", "duetVoiceMale", "separatorEngine", "uvr6Model", "uvr6Method", "uvr6KaraokeModel", "uvr6KaraokeMethod",
         "uvr6DereverbModel", "uvr6DereverbMethod", "uvr6EnsembleModels", "uvr6EnsembleAlgorithm", "harmonyMix",
         "accompanimentMix", "pretrainModel", "mirror", "tourSeen", "paths",
-        "aiAccess",
+        "aiAccess", "updateSource",
     ] {
         if let Some(v) = out.remove(k) {
             ordered.insert(k.to_string(), v);
@@ -1405,6 +1413,7 @@ pub fn studio_body(runtime_dir: &Path, data_dir: &Path) -> Option<Value> {
         o.insert("duetVoiceMale".into(), Value::String(str_field("duetVoiceMale", "")));
         // 2026-12-30 0.4.8：设置页「AI 访问（MCP）」开关 + 本进程 exe 路径（MCP 配置里的 command）
         o.insert("aiAccess".into(), s.get("aiAccess").cloned().unwrap_or(json!(false)));
+        o.insert("updateSource".into(), Value::String(str_field("updateSource", "auto")));
         o.insert("mcpExe".into(), Value::String(std::env::current_exe().map(|p| norm_path(&p)).unwrap_or_default()));
     }
     Some(body)
