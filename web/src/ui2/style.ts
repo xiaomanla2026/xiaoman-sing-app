@@ -2389,6 +2389,40 @@ export const CSS = `
 .xm-multi-warn { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); z-index: 8; width: max-content; max-width: min(720px, 92%); text-align: center; pointer-events: auto; box-shadow: 0 10px 30px -14px rgba(0,0,0,.5); }
 .xm-job-warning { font-size: 12px; line-height: 1.55; }
 
+/* 2026-12-30 0.4.9 AI 访问（MCP）页：分组行布局（对齐「其他工具」的玻璃卡片风格） */
+.xm-ai-card { margin-top: 14px; padding: 2px 20px; }
+.xm-ai-row { padding: 14px 0; border-top: 1px solid var(--line); }
+.xm-ai-row:first-child { border-top: none; }
+.xm-ai-rowhead { display: flex; align-items: flex-start; gap: 12px; }
+.xm-ai-ico { flex: none; width: 34px; height: 34px; margin-top: 1px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--sky); }
+.xm-ai-ico svg { width: 18px; height: 18px; }
+.xm-ai-rowtext { flex: 1; min-width: 0; }
+.xm-ai-rowtitle { font-size: 14px; font-weight: 800; color: var(--ink); line-height: 1.5; }
+.xm-ai-rowsub { margin-top: 3px; font-size: 12.5px; line-height: 1.65; color: var(--ink-2); }
+.xm-ai-rowsub code { font-family: ui-monospace, "SFMono-Regular", Consolas, "Cascadia Mono", monospace; font-size: 12px; }
+.xm-ai-ctl { flex: none; display: flex; align-items: center; gap: 8px; margin-left: 8px; }
+.xm-ai-statetxt { font-size: 12px; color: var(--ink-2); margin-right: 2px; }
+.xm-ai-pill { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--ink-2); background: color-mix(in srgb, var(--ink) 8%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+.xm-ai-pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); }
+.xm-ai-pill.is-on { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.xm-ai-pill.is-on i { background: var(--ok); }
+.xm-ai-note { margin: 10px 0 0 46px; font-size: 12.5px; line-height: 1.6; color: var(--ok); }
+.xm-ai-note.is-bad { color: #b02a37; }
+.xm-night .xm-ai-note.is-bad { color: #ff9aa2; }
+.xm-ai-code { display: block; margin: 10px 0 0 46px; padding: 10px 14px; border-radius: 12px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); font-family: ui-monospace, "SFMono-Regular", Consolas, "Cascadia Mono", monospace; font-size: 12px; line-height: 1.65; color: var(--ink); white-space: pre-wrap; word-break: break-all; }
+pre.xm-ai-code { margin-bottom: 0; overflow: auto; max-height: 280px; }
+.xm-ai-cmdline { margin: 8px 0 0 46px; display: flex; align-items: baseline; gap: 8px; font-size: 12px; line-height: 1.6; }
+.xm-ai-cmdlabel { flex: none; color: var(--ink-3); }
+.xm-ai-cmdline code { font-family: ui-monospace, "SFMono-Regular", Consolas, "Cascadia Mono", monospace; word-break: break-all; color: var(--ink); }
+.xm-ai-footico { width: 14px; height: 14px; vertical-align: -2px; margin-right: 5px; color: var(--ink-3); }
+.xm-ai-card .xm-btn { white-space: nowrap; }
+.xm-ai-card .xm-btn:focus-visible, .xm-ai-card .xm-switch input:focus-visible + i { outline: 2px solid var(--sky); outline-offset: 2px; }
+@media (max-width: 760px) {
+  .xm-ai-rowhead { flex-wrap: wrap; }
+  .xm-ai-ctl { margin-left: 46px; }
+  .xm-ai-code, .xm-ai-cmdline, .xm-ai-note { margin-left: 0; }
+}
+
 /* 2026-12-24 接入记录页 */
 .xm-access-card { margin-top: 14px; }
 .xm-access-tip { font-size: 11.5px; color: var(--ink-2); opacity: .85; }
