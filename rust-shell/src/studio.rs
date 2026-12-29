@@ -1146,7 +1146,7 @@ fn recipe_compat(env: &Env, recipe: &Value) -> Option<String> {
     let mname = m.get("name").and_then(|v| v.as_str()).unwrap_or(sep);
     let rname = recipe.get("name").and_then(|v| v.as_str()).unwrap_or("");
     Some(format!(
-        "「{}」配方要用 {} 分离人声，它依赖 flash-attn，只有 NVIDIA 显卡跑得动；这台是 {}，硬跑几秒就会吃光内存。到「配方」里换成「推荐」（KIM 分离，质量更好）。",
+        "「{}」配方要用 {} 分离人声，它依赖 flash-attn，只有 NVIDIA 显卡跑得动；这台是 {}，硬跑几秒就会吃光内存。到「配方」里换成「推荐」（Resurrection 分离，质量更好）。",
         rname, mname, gname
     ))
 }

@@ -26,13 +26,13 @@
 
 ## 下载（Linux 版）
 
-- **0.4.8（Rust 壳，Ubuntu 24.04；2026-12-30 用 WSL 重打）**：`XiaomanSing_0.4.8_linux-x64.AppImage`（绿色包，加执行权限后直接运行；97,823,224 B）与 `XiaomanSing_0.4.8_linux-x64.deb`（`sudo apt install ./XiaomanSing_0.4.8_linux-x64.deb`，10,264,262 B；装完在应用菜单找「小满的歌 / XiaomanSing」；原文件名 `XiaomanSing_0.4.8_amd64.AppImage` / `XiaomanSing_0.4.8_amd64.deb`）。含 0.4.8 全部更新（AI 访问 MCP、默认配方 sep-resurrection + kara-anvuew ov2、拆主唱质检与措辞修复）。下载：本页 [GitHub Releases v0.4.8](https://github.com/xiaomanla2026/xiaoman-sing-app/releases/tag/v0.4.8) 附件、[ModelScope 国内](https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/files)、[ModelScope 国际站](https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/files)、[Hugging Face](https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/tree/main)。
+- **0.4.8（Rust 壳，Ubuntu 24.04；2026-12-30 用 WSL 重打）**：`XiaomanSing_0.4.8_linux-x64.AppImage`（绿色包，加执行权限后直接运行；97,835,512 B）与 `XiaomanSing_0.4.8_linux-x64.deb`（`sudo apt install ./XiaomanSing_0.4.8_linux-x64.deb`，10,273,242 B；装完在应用菜单找「小满的歌 / XiaomanSing」；原文件名 `XiaomanSing_0.4.8_amd64.AppImage` / `XiaomanSing_0.4.8_amd64.deb`）。含 0.4.8 全部更新（AI 访问 MCP、默认配方 sep-resurrection + kara-anvuew ov2、拆主唱质检与措辞修复）。下载：本页 [GitHub Releases v0.4.8](https://github.com/xiaomanla2026/xiaoman-sing-app/releases/tag/v0.4.8) 附件、[ModelScope 国内](https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/files)、[ModelScope 国际站](https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/files)、[Hugging Face](https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/tree/main)。
 - **0.4.7（Rust 壳，Ubuntu 24.04 实测；2026-12-27 用 WSL 重打）**：`XiaomanSing_0.4.7_linux-x64.AppImage`（绿色包，加执行权限后直接运行）与 `XiaomanSing_0.4.7_linux-x64.deb`（`sudo apt install ./XiaomanSing_0.4.7_linux-x64.deb`，装完在应用菜单找「小满的歌 / XiaomanSing」；原文件名 `XiaomanSing_0.4.7_amd64.AppImage` / `XiaomanSing_0.4.7_amd64.deb`）。下载：本页 [GitHub Releases v0.4.7](https://github.com/xiaomanla2026/xiaoman-sing-app/releases/tag/v0.4.7) 附件、[ModelScope 国内](https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/files)、[ModelScope 国际站](https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/files)、[Hugging Face](https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/tree/main)。桌面本体与 0.4.5 相比只有版本号变化（0.4.7 的修复在 DSH 插件端）。
 - **0.4.5 的 Linux 包没有单独发**（当时只重打了 Windows）；Linux 用 0.4.7 即可，内容含 0.4.5 的更新（对唱双音色、说明书入口等）。
 - **0.4.4（Rust 壳，Ubuntu 24.04 实测）**：`XiaomanSing_0.4.4_linux-x64.AppImage` / `XiaomanSing_0.4.4_linux-x64.deb` 仍保留在 GitHub Releases 历史里。
 - **0.4.3 旧壳**（GitHub Releases 里的 `xiaoman-sing-linux-x64-0.4.3.tar.gz` 与 `xiaoman-sing_0.4.3_amd64.deb`）：需要 Node.js 18+ 和 Chrome/Chromium/Edge；已被 0.4.4 Rust 壳取代。
 
-- **0.4.3 旧壳**（GitHub Releases 里的 `xiaoman-sing-linux-x64-0.4.3.tar.gz` 与 `xiaoman-sing_0.4.3_amd64.deb`）：需要 Node.js 18+ 和 Chrome/Chromium/Edge；已被 0.4.4 Rust 壳取代。
+
 
 学歌环境、模型、音色都在软件的「更多 → 设置 → 一键准备」里下载（不碰你别的 Python 环境）。
 
@@ -85,7 +85,7 @@
 
 ### 四、一键准备与下载：更完整、更透明、全程校验
 
-- **一键准备三档链路**：推荐（全新安装约 13.0GB，补 6 项）/ 快速（约 6.5GB）/ 轻量（约 7.6GB），在设置页「新用户引导大卡」和「安装与准备」展开面板都能选；点选后缺失清单、总大小、按钮文字实时变化；准备中禁止切换链路；首页未就绪时显示「学歌环境还没准备好 · 去一键准备 →」。
+- **一键准备三档链路**：推荐（全新安装约 11.0GB，补 6 项）/ 快速（约 6.5GB）/ 轻量（约 7.6GB），在设置页「新用户引导大卡」和「安装与准备」展开面板都能选；点选后缺失清单、总大小、按钮文字实时变化；准备中禁止切换链路；首页未就绪时显示「学歌环境还没准备好 · 去一键准备 →」。
 - **准备完成自动引导**：一键准备完成后自动跳回主页，底部 Dock 三选项里的「学歌」按钮蓝紫渐变 + 光环脉冲高亮，上方弹出提示「已经可以开始学歌了」（15 秒或点「学歌」消失）；中途切走页面/重开软件也能继续等待并提示；准备失败不跳转并显示原因。
 - **全新引导文案**：首次安装引导说明三条链路差别、大小和推荐链路，更新「更多 → 设置（学歌配置）」入口说明。
 - **下载全部强制校验（重点修复）**：新增统一 `downloadVerified`：每个文件下完必须**大小完全一致 + SHA-256 一致**才算成功；不对就删掉换下一个镜像；全部失败抛出可读错误（哪个文件、实际/期望大小或哈希）并在准备页显示 `prepareError`，不再静默使用坏文件。覆盖 RMVPE、ContentVec、NSF-HiFiGAN、DDSP 源码关键文件、Qwen3-ASR 两个 GGUF、分离/拆主唱/去混响六件权重、默认音色模型+配置；AudioCPP/OpenTune 原有校验保留并统一；货架带 sha256 的模型照旧边下边校验。
@@ -228,7 +228,7 @@
 
 - Windows 10 / 11 64 位，或 Linux（Ubuntu 24.04 实测，AppImage / deb）
 - 学歌要显卡：NVIDIA（CUDA）或 AMD（ROCm）独显；显存 8GB 可跑、推荐 12GB+；纯 CPU 能学但很慢
-- 一键准备：推荐链路全新约 13.0 GB 模型/环境（快速约 6.5 GB，轻量约 7.6 GB）；建议磁盘留 20 GB 以上
+- 一键准备：推荐链路全新约 11.0 GB 模型/环境（快速约 6.5 GB，轻量约 7.6 GB）；建议磁盘留 20 GB 以上
 
 
 ## 第一次用

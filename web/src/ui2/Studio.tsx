@@ -18,7 +18,7 @@ export { TrainCard } from './studio/TrainCard';
 
 /** 2026-12-20：一键准备页也可以先选链路（推荐 / 快速 / 轻量），不用再钻到常用设置里换配方。 */
 const PRESET_META: Record<string, { tag: string; desc: string }> = {
-  recommended: { tag: '质量最好', desc: 'Kim 人声分离（Mel-RoFormer）+ becruily 拆主唱 + anvuew 去混响 + 轻修不移调 + 25 步换声 + 三裁判 F0；全新安装约 13.0 GB' },
+  recommended: { tag: '质量最好', desc: 'Resurrection 人声分离（BS-RoFormer）+ anvuew 拆主唱（BS-RoFormer，ov2 加速）+ anvuew 去混响 + 轻修不移调 + 25 步换声 + 三裁判 F0；全新安装约 11.0 GB' },
   fast: { tag: '最快最省', desc: 'deux 双轨直出伴奏；不拆主唱、不去混响、不带歌词；全新安装约 6.5 GB' },
   light: { tag: '低配友好', desc: 'deux 双轨 + frazer 小模型拆主唱 + 去混响；省显存、不带歌词；全新安装约 7.6 GB' },
 };
@@ -342,7 +342,7 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
                 <input className="xm-input" value={installDir} placeholder="留空 = 数据目录" onChange={(e) => setInstallDir(e.target.value)} onBlur={normalizeDir} aria-label="安装目录" />
                 <button className="xm-btn xm-btn-sm" disabled={dirBusy} onClick={() => { void saveDir(); }}>{dirBusy ? '在存…' : '保存'}</button>
               </div>
-              <div className="xm-sub" style={{ marginTop: 4 }}>模型目录最多约 15G（推荐配方约 13GB）：建议放在空间充足的分区。只填目录（如 /home/用户）会自动建「DSH-唱歌」文件夹，下次准备装这里。</div>
+              <div className="xm-sub" style={{ marginTop: 4 }}>模型目录最多约 15G（推荐配方约 11GB）：建议放在空间充足的分区。只填目录（如 /home/用户）会自动建「DSH-唱歌」文件夹，下次准备装这里。</div>
               {(s.separatorEngine ?? 'msst') !== 'uvr6' ? (
                 <div className="xm-prep-presets">
                   <div className="xm-preset-pick-h">准备哪条链路 <span>（切换后清单和大小跟着变）</span></div>
@@ -392,7 +392,7 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
               <div className="xm-sub">{s?.recipe.id === 'recommended' ? '推荐路线：质量最好，分离最干净。' : s?.recipe.id === 'fast' ? '快速：学得快一些，伴奏可能略残留。' : s?.recipe.id === 'light' ? '轻量：最省显存，音质降一档。' : '自定义：按你自己选的链路走。'}</div>
               {!s.env.gpu ? (
                 <div className="xm-warn" style={{ marginTop: 8 }}>
-                  没检测到独立显卡（只有核显或没有）。推荐配方大约要下 13GB，分离和换声都会走 CPU，一首歌要很久。
+                  没检测到独立显卡（只有核显或没有）。推荐配方大约要下 11GB，分离和换声都会走 CPU，一首歌要很久。
                   {s.recipe.id !== 'light' ? (
                     <button className="xm-btn xm-btn-sm" style={{ marginLeft: 8 }} disabled={!!recipeBusy || s.preparing || prepBusy} onClick={() => void switchLight()}>换成轻量配方</button>
                   ) : null}
@@ -522,7 +522,7 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
               <div className="xm-set-sub">{s.recipe?.id === 'recommended' || !s.recipe?.id
                 ? (s.separatorEngine === 'uvr6'
                   ? 'UVR6 接管分离、拆主唱、去混响；后面照旧修音高 → 定调 → 换声 → 对歌词。'
-                  : 'Kim 人声分离（Mel-RoFormer）→ becruily 拆主唱 → anvuew 去混响 → 修音高（轻修、三裁判 F0、不自动移调）→ 25 步换声 → 节拍/歌词。')
+                  : 'Resurrection 人声分离（BS-RoFormer）→ anvuew 拆主唱（ov2 加速）→ anvuew 去混响 → 修音高（轻修、三裁判 F0、不自动移调）→ 25 步换声 → 节拍/歌词。')
                 : s.recipe?.id === 'fast'
                   ? '快速：deux 双轨直出伴奏（不拆主唱、不去混响）→ 修音高 → 定调 → 换声；不带歌词，最快最省。'
                   : s.recipe?.id === 'light'

@@ -63,7 +63,7 @@ export function TourCardOld({ onClose }: { onClose: (telemetry?: boolean) => voi
         </ol>
 
         <div className="xm-tour-sec">第一次先按预设跑通</div>
-        <p className="xm-tour-p"><b>推荐</b>：质量最好（<b>Kim 人声分离（Mel-RoFormer）+ becruily 拆主唱 + anvuew 去混响 + 听词</b>；<b>默认轻修、不自动移调、25 步换声、不开降噪/去齿音、音高提取用三裁判 F0</b>），有独立显卡优先选它（全新安装约 13 GB）。<b>快速</b>：最快最省（deux 双轨直出伴奏，不拆主唱、不去混响、不带歌词，约 6.5 GB）。<b>轻量</b>：低配友好、省显存（deux 双轨 + frazer 小模型拆主唱 + 去混响，不带歌词，约 7.6 GB）。三条链路在「一键准备」卡片上直接点，切换后下面的清单和大小会跟着变；<b>链路/参数改了只对下一首新学的歌生效，已经学会的歌要重学才变，第一次先别乱动。</b></p>
+        <p className="xm-tour-p"><b>推荐</b>：质量最好（<b>Resurrection 人声分离（BS-RoFormer）+ anvuew 拆主唱（BS-RoFormer，ov2 加速）+ anvuew 去混响 + 听词</b>；<b>默认轻修、不自动移调、25 步换声、不开降噪/去齿音、音高提取用三裁判 F0</b>），有独立显卡优先选它（全新安装约 11 GB）。<b>快速</b>：最快最省（deux 双轨直出伴奏，不拆主唱、不去混响、不带歌词，约 6.5 GB）。<b>轻量</b>：低配友好、省显存（deux 双轨 + frazer 小模型拆主唱 + 去混响，不带歌词，约 7.6 GB）。三条链路在「一键准备」卡片上直接点，切换后下面的清单和大小会跟着变；<b>链路/参数改了只对下一首新学的歌生效，已经学会的歌要重学才变，第一次先别乱动。</b></p>
 
         <div className="xm-tour-sec">默认音色先知道</div>
         <p className="xm-tour-p"><b>默认模型是「小满」女声：唱男声的低音会吃力；如果你翻唱多男声的歌，请自己训练一个模型（在「训练」页）。</b></p>
