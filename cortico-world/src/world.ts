@@ -246,12 +246,9 @@ export class XiaomanSingWorld implements World {
     return [{ ...decl, handler: (args) => this.sing(args) }];
   }
 
-  /** 2026-12-24：Coopanion 的「小满的歌」页加上「点歌设置」面板——和 DSH 的 QQ 点歌设置、AstrBot 的点歌设置
-   *  是同一个意思（三个点歌插件各自的设置页）。面板实现见 src/webui-client.ts（打包成 dist/webui.js），
-   *  这里声明面板 id + 数据面 invoke（load 返回当前软件地址/最长等待）+ 配置组（保存走 ctx.setConfig）。
-   *  之前那条「打开小满的歌界面」的 links 去掉了：这个页面只是点歌插件的设置页，不是软件本体界面。 */
+  /** World 页声明：不再带自定义面板，只保留框架按 config.ts schema 自动生成的「配置」页
+   *  （软件地址 / 学一首最多等多久 / 本地无损曲库目录 / 同一首冷却 / 最多列几个）。 */
   webUi(language: Language = 'zh'): WorldWebUiDecl {
-    const zh = String(language || 'zh').toLowerCase().startsWith('zh');
     const base = String(this.opts.cfg.serverUrl || XIAOMAN_DEFAULTS().serverUrl).replace(/\/+$/, '');
     return {
       label: worldLabel(language),
@@ -260,21 +257,6 @@ export class XiaomanSingWorld implements World {
       promptDocs: [],
       config: [worldConfigGroup(language)],
     };
-  }
-
-  /** 「点歌设置」面板的数据面：load 返回当前生效的软件地址、学一首最多等多久（保存由面板走框架的 ctx.setConfig）。 */
-  private webuiInvoke(panel: string, method: string, _args: unknown[]): Promise<unknown> {
-    if (panel === 'settings' && method === 'load') {
-      const d = XIAOMAN_DEFAULTS();
-      const cfg: any = this.opts.cfg || {};
-      const wait = Number(cfg.maxWaitMinutes);
-      return Promise.resolve({
-        serverUrl: String(cfg.serverUrl || d.serverUrl),
-        maxWaitMinutes: Number.isFinite(wait) && wait >= 1 && wait <= 60 ? Math.round(wait) : d.maxWaitMinutes,
-        localDirs: String(cfg.localDirs || ''),
-      });
-    }
-    return Promise.resolve({ ok: true });
   }
 
   async start(host: WorldHost): Promise<void> {

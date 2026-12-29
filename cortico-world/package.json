@@ -47,7 +47,6 @@
   "devDependencies": {
     "@types/node": "^22.10.0",
     "cortico": "^0.2.3",
-    "esbuild": "^0.28.2",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
@@ -56,10 +55,6 @@
     "src",
     "LICENSE",
     "README.md",
-    "describe.json",
-    "dist"
-  ],
-  "scripts": {
-    "build:webui": "esbuild src/webui-client.ts --bundle --format=esm --minify --outfile=dist/webui.js"
-  }
+    "describe.json"
+  ]
 }
