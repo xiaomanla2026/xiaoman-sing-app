@@ -85,6 +85,8 @@ fn step_param_map(step_id: &str, key: &str) -> Option<&'static str> {
         ("pitch", "preserveVibrato") => Some("pitchParams.tuning.preserveVibrato"),
         ("convert", "step") => Some("svc.step"),
         ("convert", "chunkSec") => Some("svc.chunkSec"),
+        ("convert", "method") => Some("svc.method"),
+        ("convert", "tStart") => Some("svc.tStart"),
         ("mix", "harmonyMix") => Some("harmonyMix"),
         ("mix", "accompanimentMix") => Some("accompanimentMix"),
         ("denoise", "nf") => Some("denoiseNf"),

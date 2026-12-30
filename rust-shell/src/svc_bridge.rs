@@ -285,7 +285,7 @@ pub fn build_engine_body(fields: &[(String, String)], file_field: &str, filename
 
 /// 同 convert：sampleRate 44100 / sample_method None / sample_interval 10 / skip_steps 0 / fPitchChange key||0 / sSpeakId 0，
 /// f0 非空才带 f0，step 非 0 才带 inferStep（顺序同 TS）。返回引擎 /voiceChangeModel 的 multipart 表单（boundary 由调用方给）。
-pub fn convert_fields(key: f64, f0: &str, step: f64) -> Vec<(String, String)> {
+pub fn convert_fields(key: f64, f0: &str, step: f64, method: &str, t_start: &str) -> Vec<(String, String)> {
     let mut f: Vec<(String, String)> = vec![
         ("sampleRate".into(), "44100".into()),
         ("sample_method".into(), "None".into()),
@@ -299,6 +299,17 @@ pub fn convert_fields(key: f64, f0: &str, step: f64) -> Vec<(String, String)> {
     }
     if step != 0.0 && step.is_finite() {
         f.push(("inferStep".into(), fmt_num(step)));
+    }
+    // 2026-12-30: 推理采样器 / 起点 t_start（可选；空或非法值不发，让引擎用配置默认 euler / 0.0）
+    let m = method.trim().to_ascii_lowercase();
+    if m == "euler" || m == "rk4" {
+        f.push(("method".into(), m));
+    }
+    let ts = t_start.trim();
+    if let Ok(v) = ts.parse::<f64>() {
+        if v.is_finite() && (0.0..=1.0).contains(&v) {
+            f.push(("tStart".into(), ts.to_string()));
+        }
     }
     f
 }
@@ -714,13 +725,13 @@ fn truncate_chars(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
-fn convert_work(srv: &BridgeSrv, buf: Vec<u8>, key: f64, f0: String, step: f64) -> Result<Vec<u8>, String> {
+fn convert_work(srv: &BridgeSrv, buf: Vec<u8>, key: f64, f0: String, step: f64, method: String, t_start: String) -> Result<Vec<u8>, String> {
     ensure_engine(srv)?;
     {
         let mut st = srv.state.lock().unwrap();
         st.last_used = now_ms();
     }
-    let fields = convert_fields(key, &f0, step);
+    let fields = convert_fields(key, &f0, step, &method, &t_start);
     let boundary = new_boundary();
     let body = build_engine_body(&fields, "sample", "in.wav", &buf, &boundary);
     let headers = vec![
@@ -1026,10 +1037,17 @@ fn handle_conn(srv: &Arc<BridgeSrv>, mut stream: TcpStream) {
         };
         let pitch: f64 = part_text("pitch").trim().parse::<f64>().ok().filter(|v| v.is_finite()).unwrap_or(0.0);
         let step: f64 = part_text("inferStep").trim().parse::<f64>().ok().filter(|v| v.is_finite()).unwrap_or(0.0);
+        let method_raw = part_text("method").trim().to_ascii_lowercase();
+        let method = if method_raw == "euler" || method_raw == "rk4" { method_raw } else { String::new() };
+        let t_start_raw = part_text("tStart").trim().to_string();
+        let t_start = match t_start_raw.parse::<f64>() {
+            Ok(v) if v.is_finite() && (0.0..=1.0).contains(&v) => t_start_raw.clone(),
+            _ => String::new(),
+        };
         let f0 = part_text("f0");
         let warm = srv.state.lock().unwrap().engine_ready;
         srv.log(&format!("convert in bytes={} pitch={} f0={} warm={}", data.len(), fmt_num(pitch), f0.chars().count(), warm));
-        let result = enqueue(srv, || convert_work(srv, data, pitch, f0, step));
+        let result = enqueue(srv, || convert_work(srv, data, pitch, f0, step, method, t_start));
         match result {
             Ok(audio) => {
                 srv.state.lock().unwrap().last_error = None;
@@ -1334,14 +1352,23 @@ mod tests {
     #[test]
     fn multipart_parse_and_engine_body_roundtrip() {
         let payload: Vec<u8> = (0u8..=255).chain(0u8..=255).collect(); // 含 0x00/0xFF 二进制
-        let fields = convert_fields(3.0, "0.0,440.1,0.0", 50.0);
+        let fields = convert_fields(3.0, "0.0,440.1,0.0", 50.0, "", "");
         assert_eq!(fields.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(), vec!["sampleRate", "sample_method", "sample_interval", "skip_steps", "fPitchChange", "sSpeakId", "f0", "inferStep"]);
         assert_eq!(fields.iter().find(|(k, _)| k == "fPitchChange").unwrap().1, "3");
         assert_eq!(fields.iter().find(|(k, _)| k == "inferStep").unwrap().1, "50");
         // 可选字段缺省
-        let f2 = convert_fields(0.0, "", 0.0);
-        assert!(!f2.iter().any(|(k, _)| k == "f0" || k == "inferStep"));
+        let f2 = convert_fields(0.0, "", 0.0, "", "");
+        assert!(!f2.iter().any(|(k, _)| k == "f0" || k == "inferStep" || k == "method" || k == "tStart"));
         assert_eq!(f2.iter().find(|(k, _)| k == "fPitchChange").unwrap().1, "0");
+        // 2026-12-30: 采样器 / 起点透传；非法值忽略
+        let f3 = convert_fields(0.0, "", 0.0, "rk4", "0.2");
+        assert_eq!(f3.iter().find(|(k, _)| k == "method").unwrap().1, "rk4");
+        assert_eq!(f3.iter().find(|(k, _)| k == "tStart").unwrap().1, "0.2");
+        let f4 = convert_fields(0.0, "", 0.0, "bad", "2.0");
+        assert!(!f4.iter().any(|(k, _)| k == "method" || k == "tStart"));
+        let f5 = convert_fields(0.0, "", 0.0, "euler", "auto");
+        assert_eq!(f5.iter().find(|(k, _)| k == "method").unwrap().1, "euler");
+        assert!(!f5.iter().any(|(k, _)| k == "tStart"));
         let boundary = new_boundary();
         assert!(boundary.starts_with("----svcbridge") && boundary.len() == 4 + 9 + 16);
         let body = build_engine_body(&fields, "sample", "in.wav", &payload, &boundary);
