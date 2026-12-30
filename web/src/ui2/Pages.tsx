@@ -3,7 +3,7 @@
  * 2026-12-14：把原来藏在「学歌设置」抽屉里的货架和版本信息提出来做成分页。
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { checkUpdate, fetchAppVersion, startAppUpdate, getInstallStatus, installStatusText, isPluginBuild, UPDATE_SOURCES, type UpdateInfo, type UpdateSource, type InstallStatus } from './updates';
+import { checkUpdate, fetchAppVersion, startAppUpdate, getInstallStatus, installStatusText, isPluginBuild, UPDATE_SOURCES, UPDATE_SOURCE_NOTE, type UpdateInfo, type UpdateSource, type InstallStatus } from './updates';
 
 const BASE = '/api/dsh-xiaoman-cover';
 const post = (path: string, body?: unknown) => fetch(BASE + '/' + path, {
@@ -780,12 +780,15 @@ export function AboutPage({ onClose, onShowTour }: { onClose?: () => void; onSho
           </div>
           {checkedAt ? <div className="xm-set-sub">{checkedAt}</div> : null}
           {!isPluginBuild ? (
+            <>
             <div className="xm-upd-src">
               <span className="xm-setcard-k">更新源</span>
               <select className="xm-input" aria-label="更新源" value={updSrc} onChange={(e) => saveSrc(e.target.value as UpdateSource)}>
                 {UPDATE_SOURCES.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
               </select>
             </div>
+            <div className="xm-upd-note">{UPDATE_SOURCE_NOTE[updSrc] ?? ''}</div>
+            </>
           ) : null}
           <div className="xm-setcard-actions">
             {ver?.update && ver.kind === 'app' && !isPluginBuild ? (

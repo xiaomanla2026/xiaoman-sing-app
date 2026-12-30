@@ -2427,9 +2427,10 @@ pre.xm-ai-code { margin-bottom: 0; overflow: auto; max-height: 280px; }
 }
 
 /* 2026-12-30 0.4.9 关于页「立即更新」：更新源下拉 + 进度条 */
-.xm-upd-src { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.xm-upd-src { display: flex; align-items: center; gap: 10px; margin-top: 12px; width: 100%; max-width: 100%; box-sizing: border-box; }
 .xm-upd-src > span { flex: none; }
-.xm-upd-src select { flex: 1; min-width: 0; height: 34px; padding: 0 10px; font-size: 13px; }
+.xm-upd-src select { flex: 1 1 0; min-width: 0; width: 100%; max-width: 100%; height: 34px; padding: 0 10px; font-size: 13px; text-overflow: ellipsis; }
+.xm-upd-note { margin-top: 6px; font-size: 12px; line-height: 1.45; color: var(--ink-2); text-align: center; max-width: 100%; overflow-wrap: anywhere; }
 .xm-upd-prog { margin-top: 10px; }
 .xm-upd-bar { height: 6px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--ink) 10%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
 .xm-upd-bar > i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--sky), var(--sky-2)); transition: width .25s var(--ease); }

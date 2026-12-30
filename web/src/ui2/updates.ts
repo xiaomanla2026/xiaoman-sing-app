@@ -78,11 +78,18 @@ export async function fetchAppVersion(): Promise<string> {
 /** 2026-12-30 0.4.9：桌面软件「更新源」偏好（存 settings.updateSource） */
 export type UpdateSource = 'auto' | 'github' | 'mirror' | 'proxy';
 export const UPDATE_SOURCES: Array<{ id: UpdateSource; label: string }> = [
-  { id: 'auto', label: '自动（ModelScope 国内 → ModelScope 国际站 → Hugging Face → GitHub → 加速代理）' },
+  { id: 'auto', label: '自动（推荐，按顺序换源）' },
   { id: 'github', label: '仅连接 GitHub' },
   { id: 'mirror', label: '仅使用 ModelScope' },
-  { id: 'proxy', label: '仅使用加速代理（gh-proxy）' },
+  { id: 'proxy', label: '仅使用加速代理' },
 ];
+/** 2026-12-30：选项文字精简（长标签会把关于页卡片撑破）；真实源名放在下拉下面一行小字里 */
+export const UPDATE_SOURCE_NOTE: Record<UpdateSource, string> = {
+  auto: '按顺序试：ModelScope 国内 → ModelScope 国际站 → Hugging Face → GitHub → 加速代理（哪个能下载就用哪个）',
+  github: '只从 GitHub Releases 下载安装包',
+  mirror: '只从 ModelScope 下载安装包',
+  proxy: '只走加速代理（gh-proxy）下载 GitHub 上的安装包',
+};
 export const isPluginBuild = typeof __SING_VERSION__ !== 'undefined';
 
 export type InstallStatus = {
