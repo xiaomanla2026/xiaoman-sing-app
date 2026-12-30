@@ -106,7 +106,9 @@ impl BridgeConfig {
             f0_port,
             engine_port,
             idle_ms: num("SVC_IDLE_MS", 10 * 60 * 1000),
-            f0_idle_ms: num("SVC_F0_IDLE_MS", 60 * 1000),
+            // 2026-12-30：f0 服务常驻 5 分钟再回收（原来 60s）。对唱两轨/重跑要在“修音→换声→下一轨修音”之间复用同一个 f0 进程：
+            // 否则每轨都要付一次 f0 服务加载 ~13s + RMVPE 首次全曲 ~14s 的冷启动。
+            f0_idle_ms: num("SVC_F0_IDLE_MS", 5 * 60 * 1000),
             load_wait_ms: num("SVC_LOAD_WAIT_MS", 240_000),
             ckpt_roots: roots,
             engine: format!("http://127.0.0.1:{}", engine_port),
@@ -946,8 +948,12 @@ fn handle_conn(srv: &Arc<BridgeSrv>, mut stream: TcpStream) {
         return respond_json(&mut stream, 200, &serde_json::json!({"ok": true, "parentPids": pids}));
     }
     if (method == "GET" || method == "POST") && url == "/stop-engine" {
+        // 2026-12-30：默认只停换声 engine，不再顺手杀 f0 服务——同一首歌的下一轨修音（对唱两轨）直接复用热着的 f0 进程。
+        // 本地 CREPE 兜底前需要腾显存时调用方带 ?f0=1 才连 f0 一起停；f0 自己也按 f0_idle_ms（5 分钟）空闲回收。
         enqueue(srv, || stop_engine(srv, "stopped by request"));
-        enqueue(srv, || stop_f0(srv, "stopped by request"));
+        if req.path.contains("f0=1") {
+            enqueue(srv, || stop_f0(srv, "stopped by request"));
+        }
         return respond_json(&mut stream, 200, &serde_json::json!({"ok": true}));
     }
     if method == "POST" && url == "/shutdown" {
@@ -1300,7 +1306,7 @@ mod tests {
         let cfg = BridgeConfig::from_home(&home, &env);
         assert_eq!(cfg.f0_port, 6845);
         assert_eq!(cfg.idle_ms, 600_000);
-        assert_eq!(cfg.f0_idle_ms, 60_000);
+        assert_eq!(cfg.f0_idle_ms, 300_000);
         assert_eq!(cfg.load_wait_ms, 240_000);
         assert!(cfg.ckpt_roots.len() >= 1);
         let root = &cfg.ckpt_roots[0];
