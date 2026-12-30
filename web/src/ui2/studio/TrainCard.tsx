@@ -40,6 +40,10 @@ export function TrainCard({ onOpenLearn }: { onOpenLearn?: () => void } = {}) {
   // 音高范围：普通女声 65–800 就够；语料里有海豚音（>1000Hz）才把上限提到 1300–1400
   const [f0Min, setF0Min] = useState(65);
   const [f0Max, setF0Max] = useState(800);
+  // 2026-12-30：训练高级项（验证间隔按步 / 随机变调增强 / 优化器）——默认跟 SVC Fusion 配置对齐（150 步、开、Muon）
+  const [valEvery, setValEvery] = useState(150);
+  const [optName, setOptName] = useState<'muon' | 'adamw'>('muon');
+  const [pitchAug, setPitchAug] = useState(true);
   // 底模：训练从哪个结构起步（点了就下载、选中就记住）
   const [packs, setPacks] = useState<Array<{ id: string; size: number; ready: boolean }>>([]);
   // 分段折叠：每一段默认收起，用户打开过就记住他最后一次的样子
@@ -160,7 +164,7 @@ export function TrainCard({ onOpenLearn }: { onOpenLearn?: () => void } = {}) {
       }
       if (!dataset) { setMsg('先选歌曲文件夹，或者选一个已经切好的干声目录'); return; }
       setMsg('开始训练……');
-      const r = await post('train-start', { datasetDir: dataset, name: name.trim() || undefined, outDir: outRoot.trim() || undefined, epochs: Math.max(20, Math.min(2000, Math.round(epochs))), f0Min: Math.max(30, Math.min(300, Math.round(f0Min))), f0Max: Math.max(200, Math.min(2000, Math.round(f0Max))) });
+      const r = await post('train-start', { datasetDir: dataset, name: name.trim() || undefined, outDir: outRoot.trim() || undefined, epochs: Math.max(20, Math.min(2000, Math.round(epochs))), f0Min: Math.max(30, Math.min(300, Math.round(f0Min))), f0Max: Math.max(200, Math.min(2000, Math.round(f0Max))), intervalVal: Math.max(10, Math.min(2000, Math.round(valEvery || 150))), usePitchAug: pitchAug, optimizer: optName });
       setMsg(r.ok ? '开始了：' + r.job.name + '（后台跑，进度下面看）' : '没开始：' + r.error);
       void load();
     } finally { setStarting(false); }
@@ -293,6 +297,9 @@ export function TrainCard({ onOpenLearn }: { onOpenLearn?: () => void } = {}) {
               <label className="xm-tfield2"><span>模型名（可选）<i className="xm-i" title="建议用英文或数字（如 voice-1）；中文名在部分环境会撞编码问题。不起名会自动排 voice-N。">i</i></span><input className="xm-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="voice-1" aria-label="模型名" title="建议英文或数字：中文名有些环境会撞编码问题，起名 voice-1 这种最稳" /></label>
               <label className="xm-tfield2"><span>轮数<i className="xm-i" title="建议 200–250 轮（约 2400–3000 步），声音更清楚；100 轮约 20 分钟。段越多每轮越久。">i</i></span><input className="xm-input" type="number" min={20} max={2000} value={epochs} onChange={(e) => setEpochs(Number(e.target.value) || 100)} aria-label="训练轮数" title="每轮 = 训练段数 / batch；段少时别调太大，容易过拟合" /></label>
               <div className="xm-tfield2"><span>音高范围 Hz<i className="xm-i" title="普通女声 65–800；有海豚音调到 1300–1400。">i</i></span><span className="xm-tf0"><input className="xm-input" type="number" min={30} max={300} value={f0Min} onChange={(e) => setF0Min(Number(e.target.value) || 65)} aria-label="最低音高（Hz）" title="最低音高（Hz）" />–<input className="xm-input" type="number" min={200} max={2000} value={f0Max} onChange={(e) => setF0Max(Number(e.target.value) || 800)} aria-label="最高音高（Hz）" title="最高音高（Hz）" /></span></div>
+              <label className="xm-tfield2"><span>验证间隔（步）<i className="xm-i" title="每多少步跑一次验证并保存模型（默认 150 步）。调太小（例如 5）会一直验证、存 1 GB 模型，训练时间全耗在这上面。">i</i></span><input className="xm-input" type="number" min={10} max={2000} step={10} value={valEvery} onChange={(e) => setValEvery(Number(e.target.value) || 150)} aria-label="验证间隔（步）" title="每多少步验证一次并保存模型（默认 150 步）" /></label>
+              <label className="xm-tfield2"><span>优化器<i className="xm-i" title="Muon（默认）对 2D 权重做正交化更新，收敛快；AdamW 是常见基准。不清楚就用 Muon。">i</i></span><select className="xm-input" value={optName} onChange={(e) => setOptName(e.target.value === 'adamw' ? 'adamw' : 'muon')} aria-label="优化器"><option value="muon">Muon（默认）</option><option value="adamw">AdamW</option></select></label>
+              <label className="xm-tfield2"><span>随机变调增强<i className="xm-i" title="训练时对音高做随机平移（pitch augmentation）的数据增强，让音域泛化更好；默认开。">i</i></span><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><input type="checkbox" checked={pitchAug} onChange={(e) => setPitchAug(e.target.checked)} aria-label="随机变调增强" /><span>{pitchAug ? '开' : '关'}</span></span></label>
             </div>
           ) : null}
           <button className="xm-btn xm-btn-primary xm-sidecard-btn xm-train-go" disabled={starting} onClick={() => void start()} title="会先自动拆干声再接着训；全程后台跑，可以去听歌">{starting ? '提交中…' : '开始训练'}</button>

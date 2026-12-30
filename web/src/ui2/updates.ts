@@ -78,10 +78,10 @@ export async function fetchAppVersion(): Promise<string> {
 /** 2026-12-30 0.4.9：桌面软件「更新源」偏好（存 settings.updateSource） */
 export type UpdateSource = 'auto' | 'github' | 'mirror' | 'proxy';
 export const UPDATE_SOURCES: Array<{ id: UpdateSource; label: string }> = [
-  { id: 'auto', label: '自动（官方镜像、GitHub、加速代理）' },
+  { id: 'auto', label: '自动（ModelScope 国内 → ModelScope 国际站 → Hugging Face → GitHub → 加速代理）' },
   { id: 'github', label: '仅连接 GitHub' },
-  { id: 'mirror', label: '仅使用官方镜像' },
-  { id: 'proxy', label: '仅使用加速代理' },
+  { id: 'mirror', label: '仅使用 ModelScope' },
+  { id: 'proxy', label: '仅使用加速代理（gh-proxy）' },
 ];
 export const isPluginBuild = typeof __SING_VERSION__ !== 'undefined';
 

@@ -286,16 +286,22 @@ impl TrainingSvc {
         let epochs = if epochs_f.is_finite() { epochs_f as i64 } else { 100 };
         let f0min = js_num_opt(body.get("f0Min"), 65.0);
         let f0max = js_num_opt(body.get("f0Max"), 800.0);
-        std::thread::spawn(move || me.run(&id2, epochs, if f0min.is_finite() { f0min } else { 65.0 }, if f0max.is_finite() { f0max } else { 800.0 }));
+        // 2026-12-30：训练高级项（验证间隔按步 / 随机变调增强 / 优化器），默认 150 步、开、Muon
+        let iv_f = js_num_opt(body.get("intervalVal"), 150.0);
+        let interval_val = if iv_f.is_finite() { (iv_f as i64).clamp(10, 2000) } else { 150 };
+        let use_pitch_aug = body.get("usePitchAug").and_then(|v| v.as_bool()).unwrap_or(true);
+        let opt_raw = body.get("optimizer").and_then(|v| v.as_str()).unwrap_or("muon").trim().to_ascii_lowercase();
+        let optimizer = if opt_raw == "adamw" { "adamw".to_string() } else { "muon".to_string() };
+        std::thread::spawn(move || me.run(&id2, epochs, if f0min.is_finite() { f0min } else { 65.0 }, if f0max.is_finite() { f0max } else { 800.0 }, interval_val, use_pitch_aug, optimizer));
         Ok(job)
     }
 
-    fn run(&self, id: &str, epochs: i64, f0_min: f64, f0_max: f64) {
+    fn run(&self, id: &str, epochs: i64, f0_min: f64, f0_max: f64, interval_val: i64, use_pitch_aug: bool, optimizer: String) {
         let _guard = self.run_lock.lock();
         if self.is_cancelled(id) {
             return;
         }
-        let res = self.run_inner(id, epochs, f0_min, f0_max);
+        let res = self.run_inner(id, epochs, f0_min, f0_max, interval_val, use_pitch_aug, optimizer);
         if let Err(e) = res {
             if !self.is_cancelled(id) && !e.is_empty() {
                 let cut: String = { let c: Vec<char> = e.chars().collect(); if c.len() > 300 { c[c.len() - 300..].iter().collect() } else { e } };
@@ -304,7 +310,7 @@ impl TrainingSvc {
         }
     }
 
-    fn run_inner(&self, id: &str, epochs: i64, f0_min: f64, f0_max: f64) -> Result<(), String> {
+    fn run_inner(&self, id: &str, epochs: i64, f0_min: f64, f0_max: f64, interval_val: i64, use_pitch_aug: bool, optimizer: String) -> Result<(), String> {
         let job = { self.state.lock().ok().and_then(|g| g.jobs.iter().find(|j| j.get("id").and_then(|v| v.as_str()) == Some(id)).cloned()) }.ok_or_else(|| String::new())?;
         let job_dir = PathBuf::from(job.get("dir").and_then(|v| v.as_str()).unwrap_or(""));
         let dataset = job.get("dataset").and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -344,7 +350,7 @@ impl TrainingSvc {
         let pack_id = settings.get("pretrainModel").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()).unwrap_or("ddsp6.3_6x512_10x2048");
         let pack = trainer::pretrain_pack(pack_id);
         let device = detect_device();
-        let inp = trainer::TrainConfigInput { expdir: crate::studio::norm_path(&job_dir), device: device.clone(), epochs, f0_min, f0_max, pack };
+        let inp = trainer::TrainConfigInput { expdir: crate::studio::norm_path(&job_dir), device: device.clone(), epochs, f0_min, f0_max, pack, interval_val, use_pitch_aug, optimizer: optimizer.clone() };
         let cfg = trainer::build_train_cfg(&tpl, &inp);
         let cfg_path = job_dir.join("config.yaml");
         fs::write(&cfg_path, &cfg).map_err(|e| e.to_string())?;
@@ -359,6 +365,17 @@ impl TrainingSvc {
             let new = "f0 = self.fcpe.infer(_audio, sr=self.sample_rate, f0_min=self.f0_min, f0_max=self.f0_max, decoder_mode=\"local_argmax\", threshold=0.006)";
             if src.contains(old) {
                 let _ = fs::write(svc.join("ddsp/vocoder.py"), src.replace(old, new));
+            }
+        }
+        // 2026-12-30：优化器可选（config 里 optimizer: 'adamw' 走 AdamW，默认仍是 Muon_AdamW）；改 engine/svc 副本，幂等
+        if let Ok(src) = fs::read_to_string(svc.join("train_reflow.py")) {
+            if !src.contains("_XM_OPT_SWITCH") {
+                let old = "    optimizer = Muon_AdamW(model, \n                    muon_args={'weight_decay': args.train.weight_decay}, \n                    adamw_args={'weight_decay': 0})";
+                let new = "    # _XM_OPT_SWITCH\n    if str(getattr(args, 'optimizer', 'muon')).lower() == 'adamw':\n        optimizer = torch.optim.AdamW(model.parameters(), lr=args.train.lr, weight_decay=args.train.weight_decay)\n    else:\n        optimizer = Muon_AdamW(model, \n                    muon_args={'weight_decay': args.train.weight_decay}, \n                    adamw_args={'weight_decay': 0})";
+                let src2 = src.replace("\r\n", "\n");
+                if src2.contains(old) {
+                    let _ = fs::write(svc.join("train_reflow.py"), src2.replacen(old, new, 1));
+                }
             }
         }
         // 底模种子 model_0.pt + .seed-pack；baseline 追加

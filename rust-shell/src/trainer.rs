@@ -392,6 +392,12 @@ pub struct TrainConfigInput {
     pub f0_min: f64,
     pub f0_max: f64,
     pub pack: &'static PretrainPack,
+    /// 2026-12-30：每多少步验证/保存一次（<=0 用默认 train_interval_val）
+    pub interval_val: i64,
+    /// 2026-12-30：训练时随机变调数据增强（写 config 的 use_pitch_aug）
+    pub use_pitch_aug: bool,
+    /// 2026-12-30：优化器 "muon"（默认，Muon_AdamW）/ "adamw"
+    pub optimizer: String,
 }
 
 fn replace_first_key_line(tpl: &str, key: &str, val: &str) -> String {
@@ -417,7 +423,16 @@ pub fn build_train_cfg(tpl: &str, inp: &TrainConfigInput) -> String {
         ],
     );
     cfg = replace_first_key_line(&cfg, "epochs", &format!("{}", inp.epochs));
-    cfg = replace_first_key_line(&cfg, "interval_val", &format!("{}", train_interval_val(inp.epochs)));
+    let iv = if inp.interval_val > 0 { inp.interval_val } else { train_interval_val(inp.epochs) };
+    cfg = replace_first_key_line(&cfg, "interval_val", &format!("{}", iv));
+    cfg = replace_first_key_line(&cfg, "use_pitch_aug", if inp.use_pitch_aug { "true" } else { "false" });
+    let opt = match inp.optimizer.trim().to_ascii_lowercase().as_str() { "adamw" => "adamw", _ => "muon" };
+    if cfg.lines().any(|l| l.trim_start().starts_with("optimizer:")) {
+        cfg = replace_first_key_line(&cfg, "optimizer", &format!("'{}'", opt));
+    } else {
+        if !cfg.ends_with('\n') { cfg.push('\n'); }
+        cfg.push_str(&format!("optimizer: '{}'\n", opt));
+    }
     let p = inp.pack;
     cfg = replace_first_key_line(&cfg, "n_chans", &format!("{}", p.chans));
     cfg = replace_first_key_line(&cfg, "n_layers", &format!("{}", p.layers));
@@ -630,14 +645,18 @@ mod tests {
         assert_eq!(train_steps_per_epoch(10, 30), 1);
         assert_eq!(train_steps_per_epoch(31, 30), 2);
         assert_eq!(train_steps_per_epoch(100, 30), 4);
-        let inp = TrainConfigInput { expdir: "F:\\exp\\我的模型".into(), device: "cuda".into(), epochs: 200, f0_min: 65.4, f0_max: 800.6, pack: p2048 };
+        let inp = TrainConfigInput { expdir: "F:\\exp\\我的模型".into(), device: "cuda".into(), epochs: 200, f0_min: 65.4, f0_max: 800.6, pack: p2048, interval_val: 0, use_pitch_aug: true, optimizer: "muon".into() };
         let out = build_train_cfg(tpl, &inp);
-        let expect = "train_path: data/train\nvalid_path: data/val\nexpdir: F:/exp/我的模型\ndevice: 'cuda'\ninfer_step: 25\n  epochs: 200\n  interval_val: 150\n  n_chans: 2048\n  n_layers: 10\n  n_aux_chans: 512\n  n_aux_layers: 6\n  f0_extractor: 'fcpe'\n  f0_min: 65\n  f0_max: 801\n  batch_size: 30\n  lr: 0.0002\n  cache_all_data: false\n";
+        let expect = "train_path: data/train\nvalid_path: data/val\nexpdir: F:/exp/我的模型\ndevice: 'cuda'\ninfer_step: 25\n  epochs: 200\n  interval_val: 150\n  n_chans: 2048\n  n_layers: 10\n  n_aux_chans: 512\n  n_aux_layers: 6\n  f0_extractor: 'fcpe'\n  f0_min: 65\n  f0_max: 801\n  batch_size: 30\n  lr: 0.0002\n  cache_all_data: false\noptimizer: 'muon'\n";
         assert_eq!(out, expect);
         // 小 epochs：interval 150；cpu 设备；模板缺 key 不追加
-        let inp2 = TrainConfigInput { expdir: "exp/x".into(), device: "cpu".into(), epochs: 5, f0_min: 50.0, f0_max: 1300.0, pack: p1024 };
+        let inp2 = TrainConfigInput { expdir: "exp/x".into(), device: "cpu".into(), epochs: 5, f0_min: 50.0, f0_max: 1300.0, pack: p1024, interval_val: 0, use_pitch_aug: true, optimizer: "muon".into() };
         let out2 = build_train_cfg("epochs: 1\nbatch_size: 2\n", &inp2);
-        assert_eq!(out2, "epochs: 5\nbatch_size: 48\n");
+        assert_eq!(out2, "epochs: 5\nbatch_size: 48\noptimizer: 'muon'\n");
+        let inp3 = TrainConfigInput { expdir: "exp/x".into(), device: "cuda".into(), epochs: 5, f0_min: 65.0, f0_max: 800.0, pack: p2048, interval_val: 0, use_pitch_aug: false, optimizer: "adamw".into() };
+        let out3 = build_train_cfg("use_pitch_aug: true \n", &inp3);
+        assert!(out3.contains("use_pitch_aug: false"));
+        assert!(out3.contains("optimizer: 'adamw'"));
     }
 
     #[test]
