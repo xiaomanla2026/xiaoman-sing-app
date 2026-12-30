@@ -131,6 +131,24 @@ export function App2() {
   };
 
   useEffect(() => { void engine.refresh(); engine.startJobs(); }, [engine]);
+  // 2026-12-30：DSH 右侧面板里宿主的分栏拖拽条（cursor: col-resize）画在插件 tab 之上，会压住弹层按钮并吃掉点击
+  // （鼠标停上去变左右箭头、点了没反应）。把真正的弹层（.xm-overlay:not(.is-embedded)）提升到浏览器 top layer（popover），
+  // 宿主叠层就盖不到它；不支持 popover 的内核自动降级成原来的普通弹层。
+  useEffect(() => {
+    const lift = () => {
+      document.querySelectorAll<HTMLElement>('.xm-overlay:not(.is-embedded)').forEach((el) => {
+        try {
+          if (!el.hasAttribute('popover')) el.setAttribute('popover', 'manual');
+          const pop = el as HTMLElement & { showPopover?: () => void };
+          if (typeof pop.showPopover === 'function' && !el.matches(':popover-open')) pop.showPopover();
+        } catch { /* ignore */ }
+      });
+    };
+    lift();
+    const mo = new MutationObserver(lift);
+    mo.observe(document.body, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, []);
   // 2026-12-23 Batch 45：消费 engine 的交互请求——「打开修音页」（DSH 工具卡片/外部调用）与「去准备页」（学歌未准备时）。
   useEffect(() => {
     if (s.editing) { setEditId(s.editing); setNav('edit'); engine.consumeEditing(); }

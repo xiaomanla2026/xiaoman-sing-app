@@ -1061,6 +1061,9 @@ export const CSS = `
 .xm-overlay.is-embedded > .xm-drawer > .xm-drawer-head > .xm-x { display: none; }
 /* 2026-12-18 选歌/选目录这类真正的弹层：固定盖在窗口最上层（不受嵌入式页面样式影响），否则会透明、内容重叠 */
 .xm-overlay:not(.is-embedded) { position: fixed; z-index: 300; }
+/* 2026-12-30：提升到 top layer 的弹层（popover，由 App.tsx 调 showPopover）——重置 popover 的默认居中/边框/背景，
+   铺满视口；top layer 不受宿主（DSH 分栏拖拽条等）叠层与裁剪影响 */
+.xm-overlay[popover]:not(.is-embedded) { inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; overflow: visible; }
 
 
 /* 2026-12-17: 模型页：单一引擎切换条 + 单面抽屉列表（按 frontend-design 审查改） */
