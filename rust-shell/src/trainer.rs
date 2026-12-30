@@ -335,9 +335,10 @@ pub fn batch_for_pack(p: &PretrainPack) -> u32 {
     if p.chans >= 2048 { 30 } else if p.chans >= 1024 { 48 } else { 64 }
 }
 
-/// 同 `epochs>=100 ? Math.max(50, Math.floor(epochs/10)) : 5`。
-pub fn train_interval_val(epochs: i64) -> i64 {
-    if epochs >= 100 { 50.max(epochs / 10) } else { 5 }
+/// 2026-12-30 哥哥定：验证/保存间隔按「步」算（solver 里是 global_step % interval_val），固定每 150 步一次。
+/// 旧规则跟轮数走：epochs<100 时每 5 步就验证/存一次（30 步一轮要验 6 次，时间全耗在验证 + 存 1GB 模型上）。
+pub fn train_interval_val(_epochs: i64) -> i64 {
+    150
 }
 
 /// 同 `Math.max(1, Math.ceil(cut / batch))`（cut/batch 整数除法向上取整）。
@@ -399,7 +400,7 @@ fn replace_first_key_line(tpl: &str, key: &str, val: &str) -> String {
 
 /// 同 Trainer.run() 里配置生成段（按 TS 顺序）：
 /// patchYaml(train_path=data/train, valid_path=data/val, expdir=<反斜杠→/>, device='<device>', infer_step=25)
-/// → epochs=epochs → interval_val=iv(epochs) → n_chans/n_layers/n_aux_chans/n_aux_layers=pack.*
+/// → epochs=epochs → interval_val=150 → n_chans/n_layers/n_aux_chans/n_aux_layers=pack.*
 /// → f0_extractor='fcpe' → f0_min=round(f0Min) → f0_max=round(f0Max) → batch_size=batch(pack) → lr=0.0002 → cache_all_data=false。
 /// 每个 key 只替换它第一次出现的 `^\s*key:.*$` 行；没出现的 key 不追加。
 pub fn build_train_cfg(tpl: &str, inp: &TrainConfigInput) -> String {
@@ -622,18 +623,18 @@ mod tests {
         let p1024 = pretrain_pack("ddsp6.3_6x512_6x1024");
         let p2048 = pretrain_pack("ddsp6.3_6x512_10x2048");
         assert_eq!((batch_for_pack(p512), batch_for_pack(p768), batch_for_pack(p1024), batch_for_pack(p2048)), (64, 64, 48, 30));
-        assert_eq!(train_interval_val(99), 5);
-        assert_eq!(train_interval_val(100), 50);
-        assert_eq!(train_interval_val(600), 60);
-        assert_eq!(train_interval_val(1200), 120);
+        // 2026-12-30：验证/保存间隔固定 150 步，不随轮数变
+        for e in [5, 99, 100, 600, 1200] {
+            assert_eq!(train_interval_val(e), 150);
+        }
         assert_eq!(train_steps_per_epoch(10, 30), 1);
         assert_eq!(train_steps_per_epoch(31, 30), 2);
         assert_eq!(train_steps_per_epoch(100, 30), 4);
         let inp = TrainConfigInput { expdir: "F:\\exp\\我的模型".into(), device: "cuda".into(), epochs: 200, f0_min: 65.4, f0_max: 800.6, pack: p2048 };
         let out = build_train_cfg(tpl, &inp);
-        let expect = "train_path: data/train\nvalid_path: data/val\nexpdir: F:/exp/我的模型\ndevice: 'cuda'\ninfer_step: 25\n  epochs: 200\n  interval_val: 50\n  n_chans: 2048\n  n_layers: 10\n  n_aux_chans: 512\n  n_aux_layers: 6\n  f0_extractor: 'fcpe'\n  f0_min: 65\n  f0_max: 801\n  batch_size: 30\n  lr: 0.0002\n  cache_all_data: false\n";
+        let expect = "train_path: data/train\nvalid_path: data/val\nexpdir: F:/exp/我的模型\ndevice: 'cuda'\ninfer_step: 25\n  epochs: 200\n  interval_val: 150\n  n_chans: 2048\n  n_layers: 10\n  n_aux_chans: 512\n  n_aux_layers: 6\n  f0_extractor: 'fcpe'\n  f0_min: 65\n  f0_max: 801\n  batch_size: 30\n  lr: 0.0002\n  cache_all_data: false\n";
         assert_eq!(out, expect);
-        // 小 epochs：interval 5；cpu 设备；模板缺 key 不追加
+        // 小 epochs：interval 150；cpu 设备；模板缺 key 不追加
         let inp2 = TrainConfigInput { expdir: "exp/x".into(), device: "cpu".into(), epochs: 5, f0_min: 50.0, f0_max: 1300.0, pack: p1024 };
         let out2 = build_train_cfg("epochs: 1\nbatch_size: 2\n", &inp2);
         assert_eq!(out2, "epochs: 5\nbatch_size: 48\n");
