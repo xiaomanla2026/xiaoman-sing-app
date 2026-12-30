@@ -348,7 +348,23 @@ fn source_huggingface() -> Vec<AppFound> {
         .collect()
 }
 
+/// 测试钩子（2026-12-30）：XIAOMAN_UPDATE_FEED 指向本地 JSON（{version,url,sha256,notes}）时，更新检查只看这一条，
+/// 用于真机 GUI 自动更新 E2E（不设则完全走原网络源）。
+fn mock_feed() -> Option<Value> {
+    let p = std::env::var("XIAOMAN_UPDATE_FEED").ok()?;
+    if p.trim().is_empty() { return None; }
+    let s = fs::read_to_string(p.trim()).ok()?;
+    serde_json::from_str(&s).ok()
+}
+
 fn app_sources() -> Vec<AppFound> {
+    if let Some(js) = mock_feed() {
+        let ver = js.get("version").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+        let url = js.get("url").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+        if !ver.is_empty() && !url.is_empty() {
+            return vec![AppFound { source: "ModelScope", version: ver, url, ms: 0 }];
+        }
+    }
     let hs = [
         std::thread::spawn(|| source_modelscope("modelscope.cn", "ModelScope")),
         std::thread::spawn(|| source_modelscope("modelscope.ai", "ModelScope 国际站")),
@@ -370,6 +386,14 @@ fn normalize_sha256(v: &Value) -> Option<String> {
 }
 
 fn app_update_meta(version: &str) -> (Vec<String>, Option<String>) {
+    if let Some(js) = mock_feed() {
+        let mv = js.get("version").and_then(|v| v.as_str()).unwrap_or("").trim();
+        if mv == version {
+            let notes: Vec<String> = js.get("notes").and_then(|v| v.as_array()).map(|a| a.iter().map(js_string).collect()).unwrap_or_default();
+            let sha = js.get("sha256").and_then(normalize_sha256);
+            if !notes.is_empty() || sha.is_some() { return (notes, sha); }
+        }
+    }
     const URLS: [&str; 4] = [
         "https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/CHANGELOG.json",
         "https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/CHANGELOG.json",
