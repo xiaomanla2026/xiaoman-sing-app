@@ -97,7 +97,12 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
     const extra = extraRef.current, inner = extraInnerRef.current;
     if (!bar || !main || !arrow || !extra || !inner) return;
     const base = main.offsetWidth + arrow.offsetWidth + 10;
-    const extraW = inner.scrollWidth;
+    // 插件端面板可能很窄：拉长后的条不能挤动右上角两个圆按钮，按顶栏可用宽度上限收窄（多余文字省略）
+    const header = wrapRef.current?.parentElement as HTMLElement | null;
+    const acts = header?.querySelector('.xm-home-top-acts') as HTMLElement | null;
+    const actsW = acts ? acts.offsetWidth : 84;
+    const avail = header ? Math.max(base, header.clientWidth - actsW - 14) : base + inner.scrollWidth;
+    const extraW = Math.max(0, Math.min(inner.scrollWidth, avail - base));
     cancelAnimationFrame(anim.current);
     if (firstAnim.current) {
       firstAnim.current = false;

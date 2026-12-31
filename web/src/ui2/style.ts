@@ -2475,7 +2475,8 @@ pre.xm-ai-code { margin-bottom: 0; overflow: auto; max-height: 280px; }
 
 /* 2026-12-31 17:50 左上角 LOGO 条展开式「我的声音 / 双人合唱」快捷条（像播放条一样拉长/缩回，8 秒不操作自动缩回） */
 .xm-home-top { z-index: 65; align-items: flex-start; }
-.xm-brandbar-wrap { position: relative; display: flex; flex-direction: column; align-items: flex-start; max-width: calc(100vw - 130px); z-index: 66; }
+.xm-home-top-acts { position: absolute; right: 0; top: 0; flex: none; }
+.xm-brandbar-wrap { position: relative; display: flex; flex-direction: column; align-items: flex-start; max-width: calc(100% - 96px); z-index: 66; }
 .xm-brandbar { display: inline-flex; align-items: center; max-width: 100%; height: 38px; overflow: hidden; flex: none; border-radius: 999px; background: rgba(255,255,255,.5); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.62), 0 10px 26px -18px rgba(30,52,102,.5); padding: 0 5px; transition: background .22s var(--ease), box-shadow .22s var(--ease); }
 .xm-night .xm-brandbar { background: rgba(14,24,50,.5); box-shadow: inset 0 0 0 1px rgba(160,200,255,.18), 0 10px 26px -18px rgba(0,0,0,.6); }
 .xm-brandbar-wrap.is-open .xm-brandbar, .xm-brandbar-wrap.is-panel .xm-brandbar { background: rgba(255,255,255,.66); box-shadow: inset 0 0 0 1px rgba(255,255,255,.78), 0 14px 34px -18px rgba(30,52,102,.55); }
@@ -2552,6 +2553,8 @@ pre.xm-ai-code { margin-bottom: 0; overflow: auto; max-height: 280px; }
 .xm-island-train { display: inline-flex; align-items: center; height: 32px; padding: 0 13px; border-radius: 999px; font-size: 12.5px; font-weight: 700; color: var(--ink); background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; cursor: pointer; }
 .xm-island-train:hover { background: var(--panel-hover); }
 @media (max-width: 900px) { .xm-brand-part-v { max-width: 120px; } .xm-brand-part-txt { max-width: 120px; } }
+@container (max-width: 760px) { .xm-brand-part { padding: 0 5px; gap: 5px; } .xm-brand-part-ico { width: 22px; height: 22px; } .xm-brand-part-v { max-width: 128px; } .xm-brand-part-txt { max-width: 128px; } .xm-brandbar-sep { margin: 0 2px; } }
+@container (max-width: 640px) { .xm-brand-part-ico { display: none; } .xm-brand-part-v { max-width: 108px; } .xm-brand-part-txt { max-width: 108px; } }
 @media (prefers-reduced-motion: reduce) { .xm-brandbar, .xm-brand-arrow, .xm-brandbar-wrap.is-alert .xm-brandbar, .xm-island-toast, .xm-island-panel { transition: none; animation: none; } }
 `;
 
