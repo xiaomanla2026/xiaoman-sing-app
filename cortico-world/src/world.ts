@@ -97,7 +97,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const POLL_MS = 5000;
 
 type SongHit = { bvid?: string; page?: number; title?: string; up?: string; author?: string; durationSec?: number; duration?: number; views?: number };
-type Job = { id?: string; title?: string; state?: string; label?: string; reason?: string; error?: string; durationSec?: number; progress?: number; worker?: string; nodes?: unknown[] };
+type Job = { id?: string; title?: string; state?: string; label?: string; reason?: string; error?: string; durationSec?: number; progress?: number; worker?: string; nodes?: unknown[]; duet?: { enabled?: boolean; mode?: string; target?: string; [k: string]: unknown } };
 type Params = {
   recipe?: { id?: string; name?: string; use?: { steps?: Array<string | { id?: string }> } };
   harmonyMix?: number; accompanimentMix?: number;
@@ -117,6 +117,15 @@ function paramsLine(p: Params): string {
   return `软件当前参数：${p.recipe?.name || '默认配方'}（${ids.length} 步）· 音色 ${voiceName}`
     + ` · 和声 ${fmt(p.harmonyMix)} / 伴奏 ${fmt(p.accompanimentMix)}`
     + ` · 音高 ${String(p.pitchEngine || '—').toUpperCase()} · 分离 ${String(p.separatorEngine || '—').toUpperCase()}`;
+}
+
+/** 2026-12-31：0.4.10 起任务里带 job.duet（是否按对唱处理 / 换哪个声部）；学完给一句提示。没有或 enabled !== true 不提示。 */
+export function duetNoteOf(job: Job | null | undefined): string {
+  const duet = job && typeof job === 'object' ? job.duet : undefined;
+  if (!duet || duet.enabled !== true) return '';
+  const target = String(duet.target || 'female');
+  const who = target === 'both' ? '两个声部一起换' : target === 'male' ? '只换男声' : '只换女声';
+  return (duet.mode === 'auto' ? '这首是对唱，已拆男女声，' : '这首按双人合唱处理：') + who;
 }
 
 function runConvert(ffmpeg: string, args: string[]): Promise<boolean> {
@@ -474,7 +483,8 @@ export class XiaomanSingWorld implements World {
       // 5) 取成品（done；若换声失败标签会提示原唱）
       const doneTitle = job.title || title;
       const warn = job.label && /原唱|失败/.test(job.label) && !/重唱/.test(job.label) ? `（${job.label}）` : '';
-      return await sendAudio(jid || doneTitle, doneTitle, `${warn}${pLine}。`);
+      const duetNote = duetNoteOf(job);
+      return await sendAudio(jid || doneTitle, doneTitle, `${warn}${pLine}。${duetNote ? duetNote + '。' : ''}`);
     } catch (e) {
       return {
         text: `连不上小满的歌（${this.opts.cfg.serverUrl}）：${e instanceof Error ? e.message : String(e)}。先打开软件再试。`,
