@@ -31,7 +31,6 @@ export const hoarseAt = (m: number) => HOARSE[Math.min(HOARSE.length - 1, Math.m
 /** her clean range (hoarseness under 10%): A#3–E5 */
 export const HER_LOW = 58, HER_HIGH = 76;
 
-interface Range { a: number; b: number }
 export interface Note { a: number; b: number; midi: number }
 
 /** scissors and merge: only change which frames count as one note, not the pitch */

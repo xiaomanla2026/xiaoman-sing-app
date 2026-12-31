@@ -3,8 +3,7 @@
  * 学歌/重跑进行中时实时看到每一步（等待/进行中/完成+耗时/用缓存/失败）的缩小版节点图；
  * 纯展示：没有按钮、没有参数、不能拖不能点，也不会写任何配置。
  */
-import React from 'react';
-import type { JobNode } from '../learner';
+import type { JobNode } from '../core/jobTypes';
 import { buildMiniFlow } from './miniFlow';
 
 export function MiniWorkflow({ nodes, title }: { nodes: JobNode[]; title?: string }) {

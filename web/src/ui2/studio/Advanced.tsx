@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { BASE, post, cleanName, gb, fmtSec, PITCH_ENGINES, optStyle, type StudioState } from './shared';
+import { useEffect, useRef, useState } from 'react';
+import { BASE, post, cleanName, PITCH_ENGINES, optStyle, type StudioState } from './shared';
 import { Workflow } from './Workflow';
 import { effectiveSteps, type WfStep, type WfUse } from './workflowModel';
 import type { StepSchema } from '../../stepSchema';
@@ -140,23 +140,6 @@ export function Advanced({ s, reload, tab: tabProp }: { s: StudioState; reload: 
     if (ids.includes('pitch') && !localRef.current.pitch) patch.pitch = true;
     return patch;
   };
-  const saveChain = (ids: string[]) => {
-    const prev = currentSteps();
-    const next = ids.map((id) => prev.find((x) => x.id === id) ?? { id });
-    const patch = fillModels({ steps: next }, ids);
-    setCustom(patch);
-    setMsg('链路已保存：下次学歌按新顺序，不用重启');
-  };
-  const move = (i: number, d: number) => {
-    const j = i + d;
-    if (j < 0 || j >= chain.length) return;
-    const next = [...chain];
-    [next[i], next[j]] = [next[j], next[i]];
-    // 顺序由依赖决定：换完只要还有步骤排在它依赖的前面，就不让换（不然换声会直接跑不起来）
-    if (!chainOk(next)) { setNote('换不了：这一步要排在它依赖的步骤后面，反过来唱不了'); return; }
-    setNote('');
-    saveChain(next);
-  };
   const applyStep = (id: string, value: unknown) => {
     const prev = currentSteps();
     const on = !!value;
@@ -230,8 +213,8 @@ export function Advanced({ s, reload, tab: tabProp }: { s: StudioState; reload: 
     return m ? cleanName(m.name) : String(val);
   };
   const [v, setV] = useState<Record<string, string>>({});
-  const [ckpt, setCkpt] = useState('');
-  const [note, setNote] = useState('');
+  const [, setCkpt] = useState('');
+  const [, setNote] = useState('');
   const inited = useRef(false);
   useEffect(() => {
     if (inited.current || !s.paths) return;
@@ -249,13 +232,6 @@ export function Advanced({ s, reload, tab: tabProp }: { s: StudioState; reload: 
     delete rest.svcCkpt;
     const r = await post('settings', { paths: rest });
     setNote(r.ok ? '路径存好了，下一首学歌就用这些' : (r.error ?? '没存上'));
-    reload();
-  };
-  const useCkpt = async () => {
-    if (!ckpt.trim()) { setNote('先填训练出来的 .pt 路径'); return; }
-    setNote('在换……桥会在后台重新加载模型，第一次约半分钟');
-    const r = await post('svc-model', { path: ckpt.trim() });
-    setNote(r.ok ? '桥换好了，下一次学歌就用这个音色' : (r.error ?? '没换成'));
     reload();
   };
   return (

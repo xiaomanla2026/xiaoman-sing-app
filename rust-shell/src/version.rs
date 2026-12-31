@@ -261,7 +261,6 @@ struct AppFound {
     source: &'static str,
     version: String,
     url: String,
-    ms: u64,
 }
 
 /// 从文件列表里挑出「当前平台最高版本」的安装包文件（同版本的多个文件都返回，AppImage 排前）。
@@ -285,7 +284,6 @@ fn app_pick_files(files: &[String]) -> Vec<(String, String)> {
 }
 
 fn source_modelscope(host: &str, label: &'static str) -> Vec<AppFound> {
-    let t = std::time::Instant::now();
     let api = format!("https://{host}/api/v1/models/xiaomanla2026/xiaoman-sing-app/repo/files?Revision=master&Recursive=true");
     let Some(j) = curl_json(&api, 8) else { return Vec::new() };
     let files: Vec<String> = j
@@ -299,20 +297,17 @@ fn source_modelscope(host: &str, label: &'static str) -> Vec<AppFound> {
         })
         .unwrap_or_default();
     let picked = app_pick_files(&files);
-    let ms = t.elapsed().as_millis() as u64;
     picked
         .into_iter()
         .map(|(ver, file)| AppFound {
             source: label,
             version: ver,
             url: format!("https://www.{host}/models/xiaomanla2026/xiaoman-sing-app/resolve/master/{file}"),
-            ms,
         })
         .collect()
 }
 
 fn source_github() -> Vec<AppFound> {
-    let t = std::time::Instant::now();
     let Some(j) = curl_json("https://api.github.com/repos/xiaomanla2026/xiaoman-sing-app/releases/latest", 8) else { return Vec::new() };
     let mut out = Vec::new();
     if let Some(arr) = j.get("assets").and_then(|v| v.as_array()) {
@@ -320,7 +315,7 @@ fn source_github() -> Vec<AppFound> {
             let name = a.get("name").map(js_string).unwrap_or_default();
             if let Some(ver) = desktop_pkg_version(&name) {
                 if let Some(url) = a.get("browser_download_url").map(js_string).filter(|s| !s.is_empty()) {
-                    out.push(AppFound { source: "GitHub", version: ver, url, ms: t.elapsed().as_millis() as u64 });
+                    out.push(AppFound { source: "GitHub", version: ver, url });
                 }
             }
         }
@@ -329,21 +324,18 @@ fn source_github() -> Vec<AppFound> {
 }
 
 fn source_huggingface() -> Vec<AppFound> {
-    let t = std::time::Instant::now();
     let Some(j) = curl_json("https://huggingface.co/api/datasets/mmsljy/xiaoman-sing-app/tree/main?recursive=true", 8) else { return Vec::new() };
     let files: Vec<String> = j
         .as_array()
         .map(|a| a.iter().filter_map(|f| f.get("path").map(js_string)).filter(|s| !s.is_empty()).collect())
         .unwrap_or_default();
     let picked = app_pick_files(&files);
-    let ms = t.elapsed().as_millis() as u64;
     picked
         .into_iter()
         .map(|(ver, file)| AppFound {
             source: "Hugging Face",
             version: ver,
             url: format!("https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/{file}"),
-            ms,
         })
         .collect()
 }
@@ -362,7 +354,7 @@ fn app_sources() -> Vec<AppFound> {
         let ver = js.get("version").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
         let url = js.get("url").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
         if !ver.is_empty() && !url.is_empty() {
-            return vec![AppFound { source: "ModelScope", version: ver, url, ms: 0 }];
+            return vec![AppFound { source: "ModelScope", version: ver, url }];
         }
     }
     let hs = [

@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { BASE, gb, fmtSec, post } from './shared';
+import { useEffect, useRef, useState } from 'react';
+import { BASE, post } from './shared';
 import { DirPick } from './DirPick';
 
 interface TrainJob { id: string; name: string; dataset: string; state: string; label: string; tail: string[]; dir: string; startedAt: number; reason?: string; step?: number; steps?: number; trainStartedAt?: number }

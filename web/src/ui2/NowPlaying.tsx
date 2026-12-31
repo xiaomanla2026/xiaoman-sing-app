@@ -3,7 +3,7 @@
  * 进度从 engine.time 读（每 250ms 取一次，不订阅高频事件）。
  */
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { IcoTrash, IcoBroom, IcoFolder, IcoVolume, IcoMusic, IcoDoc, IcoDisc, IcoCheck } from './icons';
+import { IcoVolume } from './icons';
 import { getEngine } from '../core/engine';
 import { api } from '../core/api';
 import { fmtTime, type Theme, type ThemePref } from './theme';
@@ -20,7 +20,7 @@ function currentIndex(lines: { start: number }[] | undefined, t: number): number
   return hit;
 }
 
-export function NowPlaying({ onBack, theme, pref, onTheme, onEdit }: { onBack: () => void; theme: Theme; pref: ThemePref; onTheme: () => void; onEdit: (id: string) => void }) {
+export function NowPlaying({ onBack, theme, onEdit }: { onBack: () => void; theme: Theme; pref: ThemePref; onTheme: () => void; onEdit: (id: string) => void }) {
   const engine = getEngine();
   const s = useSyncExternalStore(engine.subscribe, engine.getState);
   const cur = s.current;

@@ -445,7 +445,7 @@ export function MiniPlayerWindow() {
     return () => { alive = false; };
   }, [curId, curKind, curHasLyrics]);
 
-  const { prevLine, curLine, nextLine, hasLyrics, lyrLines, lyrIdx } = useMemo(() => {
+  const { hasLyrics, lyrLines, lyrIdx } = useMemo(() => {
     const lines = ((cur?.lyrics?.length ? cur.lyrics : extraLyrics) ?? []).filter((x) => typeof x?.text === 'string') as Array<{ text: string; start?: number }>;
     const texts = lines.map((x) => x.text || '');
     if (!lines.length) return { prevLine: '', curLine: '暂无歌词', nextLine: '', hasLyrics: false, lyrLines: [] as string[], lyrIdx: -1 };

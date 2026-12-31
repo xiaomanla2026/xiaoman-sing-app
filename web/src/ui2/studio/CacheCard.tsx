@@ -3,7 +3,7 @@
  * 2026-12-22（哥哥）：学完自动整理——只保留最新一首的完整中间产物（work/ + edit/ 全，供修音和单节点重跑）；
  * 更早的歌只留成品、歌词、封面、伴奏 inst.mp3、干声 dry.flac（不转码：无损保持无损、MP3 保持 MP3）。
  */
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../../core/api';
 
 function gbOf(bytes: number): string {

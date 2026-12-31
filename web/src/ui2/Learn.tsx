@@ -2,8 +2,8 @@
  * 学歌（ui2）：B 站搜索 / 本地文件 / 学歌进度，一个抽屉。
  * 只复用 engine（learn / jobs / playSong）和 api；不引用旧 ui/ 的组件和样式。
  */
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { IcoTrash, IcoBroom, IcoFolder, IcoVolume, IcoMusic, IcoDoc, IcoDisc, IcoCheck } from './icons';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { IcoTrash } from './icons';
 import { api, type BrowseList, type Hit } from '../core/api';
 import { DirPick } from './studio/DirPick';
 import { getEngine } from '../core/engine';
@@ -36,8 +36,6 @@ interface Pick {
   title: string;
   artist: string;
 }
-
-const isAudio = (name: string) => /\.(wav|mp3|flac|m4a|aac|ogg|opus)$/i.test(name);
 
 export function LearnSheet({ onClose, onBack, onPlayed, initialTab, embedded, onTabChange, onOpenSettings, onOpenAdvanced }: { onClose: () => void; onBack?: () => void; onPlayed?: () => void; initialTab?: LearnTab; embedded?: boolean; onTabChange?: (tab: LearnTab) => void; onOpenSettings?: () => void; onOpenAdvanced?: () => void }) {
   // 2026-12-18：学歌进度默认只列最近 5 首，其余折叠在下面，点开才看
@@ -84,7 +82,7 @@ export function LearnSheet({ onClose, onBack, onPlayed, initialTab, embedded, on
 
   // —— 本地文件 ——
   const [browse, setBrowse] = useState<BrowseList | null>(null);
-  const [bErr, setBErr] = useState<string | null>(null);
+  const [, setBErr] = useState<string | null>(null);
 
   const openDir = (p?: string) => {
     setBErr(null);

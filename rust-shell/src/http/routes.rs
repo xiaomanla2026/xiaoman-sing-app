@@ -12,6 +12,7 @@ use std::net::TcpStream;
 use std::time::Duration;
 
 /// POST 路由（`if method == "POST"` 里 match 的 arm，46 条；测试保证无重复、每条在源码里有 arm）。
+#[cfg(test)]
 pub(crate) const POST_ROUTES: &[&str] = &[
     "/api/dsh-xiaoman-cover/access/set",
     "/api/dsh-xiaoman-cover/access/serve",
@@ -62,6 +63,7 @@ pub(crate) const POST_ROUTES: &[&str] = &[
     "/api/version/install",
 ];
 /// GET 路由（`if method == "GET"` 里 match 的 arm，26 条；同路径可与 POST 重名，各自表内不重复）。
+#[cfg(test)]
 pub(crate) const GET_ROUTES: &[&str] = &[
     "/api/dsh-xiaoman-cover/status",
     "/api/dsh-xiaoman-cover/library",
@@ -92,12 +94,14 @@ pub(crate) const GET_ROUTES: &[&str] = &[
     "/api/version/install-status",
 ];
 /// 旧 shell.mjs 兼容 API 的 GET 路由（3 条）。
+#[cfg(test)]
 pub(crate) const LEGACY_ROUTES: &[&str] = &[
     "/api/alive",
     "/api/quit",
     "/api/xm-clipboard",
 ];
 /// 不走 `match path.as_str()` 的固定分支（同源放行后的 GET/POST 特例）：`/api/events`(SSE)、`/api/sing`、`/api/health`、`/api/version`、`/api/songs`。
+#[cfg(test)]
 pub(crate) const FIXED_ROUTES: &[&str] = &["/api/events", "/api/sing", "/api/health", "/api/version", "/api/songs"];
 
 /// 读请求并过同源防护之后的所有分派（原 `handle_conn` 自 `if method == "POST" {` 起至函数尾的 343 行）。

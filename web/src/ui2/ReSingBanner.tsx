@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { getReSing, subscribeReSing } from './resing';
 
 /** 全局重唱状态条：修音页保存后离开页面，也能在首页/歌库/设置看到重唱进度。 */

@@ -448,9 +448,6 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
       </button>
     );
   };
-  const summary = tab === 'all'
-    ? (showAllModels ? '点任意模型右边的「下载」就能装上；装好会出现在上面。' : '')
-    : '已装好的在上面；想要更多就往下看可下载的。';
   const allInstalled = allModels.filter((m) => m.installed).length;
   // 当前 tab 要平铺的分组（引擎页 = 已下载可用 + 专属货架），chips 按用途筛选
   const baseKey = (k: string) => k.replace(/^all:/, '').replace(/^(msst|uvr6)(-shelf)?:/, '');

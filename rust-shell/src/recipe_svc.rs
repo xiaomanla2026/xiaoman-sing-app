@@ -9,7 +9,6 @@
 //!   - `normalize({...settings, recipe: body})` 写 settings.json（先 .tmp 再 rename）；返回 `{ok:true, recipe: resolveRecipe(...), needs: studio.needs()}`。
 //! 键序：serde_json 默认 Map 按对象键排序；params 内部键序可能与 Node 的插入顺序不同（JSON 语义一致）。
 
-use std::fs;
 use std::path::Path;
 
 use serde_json::{json, Map, Value};
@@ -227,6 +226,7 @@ pub fn handle_recipe_post(runtime_dir: &Path, data_dir: &Path, body: &Value) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 

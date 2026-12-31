@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { IcoTrash, IcoBroom, IcoFolder, IcoVolume, IcoMusic, IcoDoc, IcoDisc, IcoCheck } from '../icons';
+import { useEffect, useState } from 'react';
+import { IcoFolder, IcoMusic, IcoDisc, IcoCheck } from '../icons';
 import { BASE } from './shared';
 
 export function DirPick({ start, title, hint, multi, fileMode, ext, onPick, onClose }: { start: string; title: string; hint?: string; multi?: boolean; fileMode?: boolean; ext?: string; onPick: (p: string) => void; onClose: () => void }) {

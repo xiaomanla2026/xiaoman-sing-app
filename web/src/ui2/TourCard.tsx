@@ -2,7 +2,7 @@
  * 2026-12-26：分步新手指引（3 步向导）。替换原来的一屏长文（旧的 TourCard 在 App.tsx 里留作 TourCardOld 备查）。
  * 触发：settings.tourSeen !== true（第一次打开）；「关于」页可再看一遍。
  */
-import React, { useState } from 'react';
+import { useState } from 'react';
 
 type Props = { onClose: (telemetry?: boolean) => void };
 

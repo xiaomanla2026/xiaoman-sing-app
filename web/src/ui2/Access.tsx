@@ -2,7 +2,7 @@
  * 「接入记录」页（2026-12-24）：谁在远端点了歌 / 调用了本软件、是不是被批准的接入。
  * 上半：接入名单（允许 / 停用）；下半：最近调用记录（放行的任务 + 被拦下的尝试）。
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type AccessClient, type AccessRecord } from '../core/api';
 
 const STATUS_TEXT: Record<string, string> = { approved: '已批准', pending: '待批准', blocked: '已停用' };

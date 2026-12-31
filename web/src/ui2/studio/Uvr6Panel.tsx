@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { post, type StudioState } from './shared';
 
 // 只留常用的几种；值必须与 UVR6 CLI 的 --algorithm 名称一致

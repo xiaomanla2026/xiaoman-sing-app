@@ -2,15 +2,15 @@
  * 歌库页（ui2）：一张大图 + 全部歌曲网格。
  * 数据来自 api.library()；点歌走 engine.playSong；删除走 api.songDelete。
  */
-import React, { useEffect, useMemo, useState, useSyncExternalStore , useRef } from 'react';
-import { IcoTrash, IcoBroom, IcoFolder, IcoVolume, IcoMusic, IcoDoc, IcoDisc, IcoCheck } from './icons';
+import { useEffect, useMemo, useState, useSyncExternalStore, useRef } from 'react';
+import { IcoTrash, IcoBroom, IcoFolder } from './icons';
 import { api, type SongSummary } from '../core/api';
 import { getEngine } from '../core/engine';
 import type { ThemePref } from './theme';
 
 type Sort = 'recent' | 'name';
 
-export function Library({ heroImage, onHome, onOpenNow, onOpenLearn, onEdit, pref, onTheme }: { heroImage: string | null; onHome: () => void; onOpenNow: () => void; onOpenLearn: (tab: 'bili' | 'local' | 'jobs') => void; onEdit?: (id: string) => void; pref: ThemePref; onTheme: () => void }) {
+export function Library({ onHome, onOpenNow, onOpenLearn, onEdit }: { heroImage: string | null; onHome: () => void; onOpenNow: () => void; onOpenLearn: (tab: 'bili' | 'local' | 'jobs') => void; onEdit?: (id: string) => void; pref: ThemePref; onTheme: () => void }) {
   const engine = getEngine();
   const st = useSyncExternalStore(engine.subscribe, engine.getState);
   const [songs, setSongs] = useState<SongSummary[] | null>(null);
@@ -97,12 +97,6 @@ export function Library({ heroImage, onHome, onOpenNow, onOpenLearn, onEdit, pre
     }
   };
 
-  const playRandom = () => {
-    if (!songs?.length) return;
-    const pick = songs[Math.floor(Math.random() * songs.length)];
-    play(pick.id);
-  };
-
   const del = async (s: SongSummary) => {
     // 2026-12-17: 哥哥怕误点，删除前在鼠标旁弹就地确认（取消 / 删除）再删整个目录
     try {
@@ -163,8 +157,6 @@ export function Library({ heroImage, onHome, onOpenNow, onOpenLearn, onEdit, pre
     const timeout = window.setTimeout(done, 25 * 60 * 1000);
     redoPoll.current = { timer, timeout };
   };
-
-  const first = songs?.[0];
 
   return (
     <div className="xm-lib">

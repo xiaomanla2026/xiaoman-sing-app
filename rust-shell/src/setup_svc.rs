@@ -517,7 +517,7 @@ fn copy_if_changed(src: &Path, dst: &Path, retries: u32) -> std::io::Result<bool
 /// 同 installBridgeCtx 的文件部分 + Rust 桥启动：
 ///  - 若 <home>/svc 存在：把插件 bridge/ 的 ddsp63_server.py、f0_server.py 覆盖进 svc/；把插件 assets/pitch/ 递归覆盖到 svc/pitch/（忽略失败）；
 ///  - 若插件包缺 bridge/server.mjs → Skipped「插件包里没有 bridge/，跳过（不影响学歌，会用原声）」；
-///  - 把 bridge/ 下 server.mjs、ddsp63_server.py、f0_server.py、dsvc_server.py、README.md（存在才）复制到 <home>/bridge/，内容相同不重写（EBUSY 重试 8×80ms）；
+///  - 把 bridge/ 下 server.mjs、ddsp63_server.py、f0_server.py、README.md（存在才）复制到 <home>/bridge/，内容相同不重写（EBUSY 重试 8×80ms）；
 ///  - 文件有变化且之前有自己的桥在跑：先 stop_bridge（防旧代码/旧端口被复用）；
 ///  - start=false：只放文件，返回 Done「换声桥文件就位（学歌/修音重唱时才启动）」；start=true：调 bridge::ensure_bridge（Rust 桥）并按其返回文案 Done/Failed。
 pub fn install_bridge(home: &Path, runtime_dir: &Path, start: bool) -> SetupOutcome {
@@ -545,7 +545,7 @@ pub fn install_bridge(home: &Path, runtime_dir: &Path, start: bool) -> SetupOutc
         return SetupOutcome::Failed(format!("桥起不来：{}", e));
     }
     let mut changed = false;
-    for f in ["ddsp63_server.py", "f0_server.py", "dsvc_server.py", "README.md"] {
+    for f in ["ddsp63_server.py", "f0_server.py", "README.md"] {
         let s = src_bridge.join(f);
         if !s.exists() { continue; }
         match copy_if_changed(&s, &dst.join(f), 8) {

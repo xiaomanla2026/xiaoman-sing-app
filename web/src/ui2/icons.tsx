@@ -1,5 +1,4 @@
 /** 2026-12-23 Batch 49：统一的线性 SVG 图标（替代界面里的 emoji/Unicode 结构图标，跨字体渲染一致、随文字颜色变化）。 */
-import React from 'react';
 
 const base = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, width: '1em', height: '1em', 'aria-hidden': true as const };
 

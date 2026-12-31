@@ -3,7 +3,7 @@
  * 一页四行：允许 AI 客户端访问（开关）/ 访问状态 / 交给 AI 配置（复制指令）/ 客户端配置（复制配置、复制命令）。
  * 默认关；后端 MCP 是同一份 xiaoman-rust-shell.exe 的 --mcp 模式（12 个工具与 DSH 插件的 music_* 一一对应）。
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { BASE, post } from './studio/shared';
 
 const S = {

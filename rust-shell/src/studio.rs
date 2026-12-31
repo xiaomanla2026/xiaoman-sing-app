@@ -539,10 +539,6 @@ pub fn pretrain_state(data_dir: &Path) -> Vec<Value> {
     crate::setup_base::pretrain_state(data_dir)
 }
 
-pub fn setup_steps() -> Vec<Value> {
-    crate::setup_run::steps()
-}
-
 fn run_cmd(cmd: &str, args: &[&str]) -> Option<String> {
     let mut c = Command::new(cmd);
     c.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());

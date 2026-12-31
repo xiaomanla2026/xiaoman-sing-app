@@ -1,7 +1,7 @@
 import type { SongDetail, SongSummary } from '../library';
-import type { Job } from '../learner';
+import type { Job } from './jobTypes';
 
-export type { Job } from '../learner';
+export type { Job } from './jobTypes';
 
 export interface Hit { bvid: string; ytId?: string; page: number; title: string; up: string; durationSec: number; views: number; cover: string; guess: string }
 

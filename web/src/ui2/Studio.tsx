@@ -3,9 +3,9 @@
  * 只调插件自己的 /studio 接口。大的子块拆到 ./studio/：
  *   shared.ts 接口与工具；TrainCard.tsx / DirPick.tsx 训练；Advanced.tsx 高级设置；Uvr6Panel.tsx UVR6 说明。
  */
-import React, { useEffect, useRef, useState } from 'react';
-import { IcoTrash, IcoBroom, IcoFolder, IcoVolume, IcoMusic, IcoDoc, IcoDisc, IcoCheck } from './icons';
-import { BASE, post, cleanName, gb, fmtSec, PITCH_ENGINES, type StudioState } from './studio/shared';
+import { useEffect, useRef, useState } from 'react';
+import { IcoMusic, IcoDoc } from './icons';
+import { BASE, post, gb, fmtSec, type StudioState } from './studio/shared';
 import { checkUpdate } from './updates';
 import { Advanced } from './studio/Advanced';
 import { CacheCard } from './studio/CacheCard';
@@ -74,13 +74,12 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
   const [engBusy, setEngBusy] = useState<'' | 'msst' | 'uvr6'>('');
   const [duetBusy, setDuetBusy] = useState(false);
   // 配方明细的展开状态也记住（不自动折叠）
-  const [detailOpen, setDetailOpen] = useState(() => {
+  const [detailOpen] = useState(() => {
     try { return localStorage.getItem('dsh-xiaoman-cover.detail') === '1'; } catch { return false; }
   });
   useEffect(() => {
     try { localStorage.setItem('dsh-xiaoman-cover.detail', detailOpen ? '1' : '0'); } catch { /* 存不了就收起 */ }
   }, [detailOpen]);
-  const [importing, setImporting] = useState(false);
   const [installDir, setInstallDir] = useState('');
   const normalizeDir = () => {
     const v = installDir.trim();
@@ -153,31 +152,6 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
     return () => { stopped = true; window.clearTimeout(timer.current); document.removeEventListener('visibilitychange', onVis); };
   }, []);
 
-
-  const importPath = async (pth: string) => {
-    const raw = String(pth ?? '').trim().replace(/^["']|["']$/g, '');
-    if (!raw) return;
-    setImporting(true);
-    okMsg('正在从本机导入……');
-    try {
-      const chk = await post('voice-check', { path: raw }).catch(() => null);
-      const kind = String(chk?.kind ?? 'unknown');
-      if (kind === 'rvc' || kind === 'sovits') {
-        badMsg((kind === 'rvc' ? '没导入：这个像 RVC 的模型' : '没导入：这个像 SoVITS 的模型') + '，DDSP 换声引擎加载不了。要用这个音色，得拿它的干声重新训练一版 DDSP-SVC。');
-        return;
-      }
-      if (kind === 'unreadable') { badMsg('没导入：读不出这个模型的结构，可能不是 DDSP-SVC 的 .pt。'); return; }
-      const r = await post('voice-import', { path: raw });
-      if (!r.ok) { badMsg('导入失败：' + (r.error ?? '路径不对，或者不是 DDSP-SVC 的 .pt')); return; }
-      if (kind === 'unknown') okMsg('导入了，但没认出模型结构，不确定能不能换声；不行就用干声重训一版。');
-      else okMsg('导入好了：' + raw.split(/[\\/]/).pop());
-      void load();
-    } catch (e) {
-      badMsg('导入失败：' + String((e as Error)?.message ?? e));
-    } finally {
-      setImporting(false);
-    }
-  };
 
   const needBytes = (s?.needs ?? []).reduce((sum, n) => sum + (n.bytes ?? 0), 0);
   // 2026-12-23 Batch 36：正在某个准备步骤里下载的模型，进度已写在那一步的 detail 里，别在列表下面再重复一行「下载 xxx」

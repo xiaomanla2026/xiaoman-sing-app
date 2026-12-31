@@ -4,11 +4,11 @@
  * 货架和版本信息独立成「模型」「关于」两页。
  * 不依赖旧 ui/ 的 App、样式或组件；只复用 engine（播放状态）和 api（后端接口）。
  */
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api } from '../core/api';
 import { getEngine } from '../core/engine';
 import { CSS } from './style';
-import { useTheme, type Theme } from './theme';
+import { useTheme } from './theme';
 import { Library } from './Library';
 import { NowPlaying } from './NowPlaying';
 import { Dock } from './Dock';
@@ -115,7 +115,7 @@ export function App2() {
   const [bg, setBg] = useState<string | null>(null);
   const [tour, setTour] = useState(false);
   const [needSetup, setNeedSetup] = useState(false);
-  const [tourChecked, setTourChecked] = useState(false);
+  const [, setTourChecked] = useState(false);
   const [upd, setUpd] = useState<UpdateInfo | null>(null);
   const [learnTab, setLearnTab] = useState<LearnTab>('bili');
   // 2026-12-20：一键准备完成 → 跳回主页，脉冲高亮底部 Dock 的「学歌」并提示「已经可以开始学歌了」

@@ -252,6 +252,7 @@ fn hwnd_of(w: &WebviewWindow) -> Option<isize> {
 }
 
 /// 当前是否走 Wayland 的 GTK 后端（main 不再强制 x11；外部可传 GDK_BACKEND=x11 回退）
+#[cfg(target_os = "linux")]
 fn is_wayland_backend() -> bool {
     match std::env::var("GDK_BACKEND") {
         Ok(v) => v.to_ascii_lowercase().split(',').next().unwrap_or("").trim().starts_with("wayland"),

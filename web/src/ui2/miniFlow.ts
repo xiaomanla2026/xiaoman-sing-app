@@ -2,7 +2,7 @@
  * 学歌进度里的只读迷你工作流（2026-12-20）：把一次学歌任务里每个节点的状态，按步骤依赖画成缩小的节点图。
  * 纯展示逻辑：只读 job.nodes，不读参数、不写配置、不可编辑；纯函数方便 vitest。
  */
-import type { JobNode } from '../learner';
+import type { JobNode } from '../core/jobTypes';
 import { jobNodeName, jobNodeStateLabel, jobShortReason } from './jobNodes';
 
 /** 步骤依赖（与 assets/steps.json 的 needs 一致；不引 schema，旧后端没返回步骤库时也能画） */

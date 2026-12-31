@@ -177,7 +177,7 @@ function F0Preview({ songId }: { songId: string }) {
   );
 }
 
-export function Workflow({ s, localUse, setCustom, reload, saveState, saveError }: WorkflowProps) {
+export function Workflow({ s, localUse, reload, saveState, saveError }: WorkflowProps) {
   const schemas = s.stepSchema ?? EMPTY;
   const hasSchema = schemas.length > 0;
   const [selectedId, setSelectedId] = useState('pitch');

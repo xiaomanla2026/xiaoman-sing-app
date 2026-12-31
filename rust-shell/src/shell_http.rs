@@ -8,10 +8,9 @@
 //!   （Batch 1–10g 逐批迁入：studio/settings/library/songs/lyrics/cover/search/learner/editor/trainer/bridge/voices/shelf/recipe/…）。
 //! - 未匹配的 `/api/*` 路径返回 404 JSON `{"ok":false,"error":"not found"}`（旧 Node 壳的 `/api/version*` 等旧桌面壳专用接口已随 shell.mjs 删除，不再提供）。
 
-use std::fs;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::net::{TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,7 +21,7 @@ use serde_json::json;
 // write_raw / write_json / write_json_ns / json_body 在这里 pub(crate) 重导出，其它 *_svc.rs 的 crate::shell_http::write_* 继续可用。
 use crate::http::guard::local_api_allowed;
 use crate::http::protocol::{find_head_end, MAX_BODY};
-pub(crate) use crate::http::protocol::{json_body, write_json, write_json_ns, write_raw};
+pub(crate) use crate::http::protocol::{write_json, write_raw};
 use crate::http::handlers::common::data_dir;
 
 /// 2026-12-22 Batch 6b：修音常驻 worker（edit_worker.py），按需启动/串行/5 分钟空闲回收。
@@ -49,11 +48,6 @@ pub(crate) fn is_headless() -> bool {
 pub(crate) struct Ctx {
     /// 运行目录（bundle-runtime）：里面有 ui/、plugin/、home.txt
     pub(crate) runtime_dir: PathBuf,
-}
-
-/// 尝试在 127.0.0.1:17890 启动 Rust 外壳 HTTP 服务。绑定失败（端口已被别的进程占用）返回 false，由调用方沿用旧逻辑复用外部服务。
-pub fn start(runtime_dir: PathBuf) -> bool {
-    start_on(runtime_dir, SHELL_PORT)
 }
 
 /// 2026-12-23 Batch 45：在指定端口启动。桌面版与 DSH headless 各自的数据目录不同时，
