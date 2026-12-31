@@ -907,7 +907,9 @@ fn voice_state(settings: &Value, data_dir: &str) -> Value {
     }
     let mut bridge_ckpt = String::new();
     let base = resolved_svc_url(settings, data_dir);
-    if let Some(h) = http_get_json(&format!("{}/health", base), 1200) {
+    // 2026-12-31：桥没起时 Windows 连一个关闭的本地端口要 ~2s 才失败；旧 1200ms 超时让每次 /studio
+    // （学歌配置页轮询）都固定卡 1.2s。本地 /health 正常几毫秒就回，超时压到 200ms；桥没起最多等 0.2s。
+    if let Some(h) = http_get_json(&format!("{}/health", base), 200) {
         if let Some(c) = h.get("ckpt").and_then(|v| v.as_str()) {
             bridge_ckpt = c.to_string();
         }
