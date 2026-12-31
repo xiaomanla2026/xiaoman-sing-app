@@ -48,6 +48,16 @@ pub fn error_of(id: &str) -> Option<String> {
     state().lock().unwrap_or_else(|e| e.into_inner()).errors.get(id).cloned()
 }
 
+/// 通用任务收尾：清掉 busy 进度；Err 时记下错误（官方音色按需下载也走这张表，键 = voice:<vid>）。
+pub(crate) fn finish_task(id: &str, err: Option<String>) {
+    let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
+    s.busy.remove(id);
+    match err {
+        Some(e) => { s.errors.insert(id.to_string(), e); }
+        None => { s.errors.remove(id); }
+    }
+}
+
 fn is_yaml(name: &str) -> bool {
     let l = name.to_ascii_lowercase();
     l.ends_with(".yaml") || l.ends_with(".yml")
@@ -403,7 +413,7 @@ fn fetch_parallel(id: &str, url: &str, target: &Path, part: &Path, size: u64, sh
 /// （已有 .part 时 `curl -C -` 续传；续传失败删掉从零重来一次），期间每 200ms 用 .part 大小更新 busy 进度；
 /// 完成后大小必须等于 size，sha 非空则再校验哈希（不符删 part 报「校验不对（文件内容和预期的不一样）」）；通过后删旧 target 并 rename。
 #[allow(clippy::too_many_arguments)]
-fn fetch_file(id: &str, url: &str, target: &Path, size: u64, sha: &str, base: u64, total: u64, name: &str) -> Result<(), String> {
+pub(crate) fn fetch_file(id: &str, url: &str, target: &Path, size: u64, sha: &str, base: u64, total: u64, name: &str) -> Result<(), String> {
     let part = PathBuf::from(format!("{}.part", target.to_string_lossy()));
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;

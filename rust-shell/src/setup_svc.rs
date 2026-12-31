@@ -131,16 +131,20 @@ pub fn handle_pretrain_download(runtime_dir: &Path, data_dir: &Path, body: &Valu
     (200, json!({"ok": true, "started": true}))
 }
 
-// ====================== Batch 8e：默认音色（小满）安装基础件（installDefaultVoice 的 Rust 版；尚未接路由） ======================
+// ====================== 默认音色（opencpop 专业女声 1500 步）+ 男声（按需下载） ======================
+// 2026-12-31：主插件默认下载的女声音色换成新训练的 opencpop-专业女声（1500步）；
+// 男声 nansheng-tenor2 不再跟着一键准备默认下载，只在「换声谁 = 两个声部一起换 / 只换男声」且缺它时按需下载。
+pub const DEFAULT_VOICE_ID: &str = "opencpop-1500";
+pub const DEFAULT_VOICE_NAME: &str = "opencpop-专业女声（1500步）";
 pub const VOICE_MODEL_SIZE: u64 = 1_037_295_771;
-pub const VOICE_MODEL_SHA256: &str = "98dc105b0f25c259546b0db2bf68f7b6d490109414da843860eaf83a4586f046";
-pub const VOICE_CONFIG_SIZE: u64 = 1178;
-pub const VOICE_CONFIG_SHA256: &str = "1ee17c37223ddc54d339a53f3604f0f35bb023093e1f2930660d90982868c697";
+pub const VOICE_MODEL_SHA256: &str = "064b61fedbf57882b8076b10608aba043e882114e1aadce703d6a36a8622bb79";
+pub const VOICE_CONFIG_SIZE: u64 = 1080;
+pub const VOICE_CONFIG_SHA256: &str = "26faf78b4e2a6a5cdf0dde48cebd5015e3840c2a0ce781ba6dec3d666fda071a";
 pub const VOICE_REPO_CN: &str = "https://modelscope.cn/api/v1/models/xiaomanla2026/xiaoman-voice/repo?Revision=master&FilePath=";
 pub const VOICE_REPO_INTL: &str = "https://modelscope.ai/api/v1/models/xiaomanla2026/xiaoman-voice/repo?Revision=master&FilePath=";
 
-// 2026-12-25：男声音色 nansheng-tenor2（对唱双音色用）——同 xiaoman-voice 仓的 nansheng-tenor2/ 子目录（model.pth + config.yaml + voice.json）
 pub const MALE_VOICE_ID: &str = "nansheng-tenor2";
+pub const MALE_VOICE_NAME: &str = "nansheng-tenor2（男声）";
 pub const MALE_VOICE_MODEL_SIZE: u64 = 1_037_295_771;
 pub const MALE_VOICE_MODEL_SHA256: &str = "82aad9fe054c04d558c5c711be2d828fd4f46634a76dddea654bdecd3e6b69d0";
 pub const MALE_VOICE_CONFIG_SIZE: u64 = 1082;
@@ -166,56 +170,48 @@ fn download_verified(urls: &[String], dest: &Path, size: u64, sha: &str) -> Resu
     Err(format!("下载/校验失败：{}", last))
 }
 
-/// 默认音色是否已就位（同 installDefaultVoice 开头：voices/xiaoman-dsvc/model.pth 与 voice.json 都在）。
-pub fn default_voice_ready(home: &Path) -> bool {
-    let vd = home.join("voices").join("xiaoman-dsvc");
-    vd.join("model.pth").exists() && vd.join("voice.json").exists()
-}
+/// 音色下载进度在 shelf_svc busy 表里的键（studio 的 officialVoices 读取同一键）。
+pub fn voice_dl_key(vid: &str) -> String { format!("voice:{}", vid) }
 
-/// 同 installDefaultVoice：下载带 SHA-256 校验的 model_3000.pt 与 config.yaml 到 svc/exp/xiaoman-dsvc/，
-/// 硬链接（失败复制）到 voices/xiaoman-dsvc/model.pth，写 voice.json（name「小满（DDSP-SVC 6.3 · 3000 步）」、addedAt）。
-/// 已就位直接返回；失败删除 part 并返回 Err（调用方按 TS 记 skipped）。
-pub fn install_default_voice(home: &Path) -> Result<String, String> {
-    if default_voice_ready(home) {
-        return Ok("默认音色已经在（小满）".to_string());
-    }
-    let exp_dir = home.join("svc").join("exp").join("xiaoman-dsvc");
-    let voice_dir = home.join("voices").join("xiaoman-dsvc");
-    fs::create_dir_all(&exp_dir).map_err(|e| e.to_string())?;
-    fs::create_dir_all(&voice_dir).map_err(|e| e.to_string())?;
-    let model = exp_dir.join("model.pth");
-    let voice_model = voice_dir.join("model.pth");
-    if !setup_base::verify_file(&model, VOICE_MODEL_SIZE, Some(VOICE_MODEL_SHA256)) {
-        download_verified(&[format!("{}model_3000.pt", VOICE_REPO_CN), format!("{}model_3000.pt", VOICE_REPO_INTL)], &model, VOICE_MODEL_SIZE, VOICE_MODEL_SHA256)?;
-    }
-    let voice_cfg = exp_dir.join("config.yaml");
-    if !setup_base::verify_file(&voice_cfg, VOICE_CONFIG_SIZE, Some(VOICE_CONFIG_SHA256)) {
-        download_verified(&[format!("{}config.yaml", VOICE_REPO_CN), format!("{}config.yaml", VOICE_REPO_INTL)], &voice_cfg, VOICE_CONFIG_SIZE, VOICE_CONFIG_SHA256)?;
-    }
-    if !voice_model.exists() {
-        if fs::hard_link(&model, &voice_model).is_err() {
-            fs::copy(&model, &voice_model).map_err(|e| e.to_string())?;
+/// 带进度的下载：源顺序试，下到 <dest>.part，校验大小+SHA-256；进度写 busy[pid]（shelf_svc::fetch_file）。
+fn download_verified_progress(urls: &[String], dest: &Path, size: u64, sha: &str, pid: &str, base: u64, total: u64, fname: &str) -> Result<(), String> {
+    let part = PathBuf::from(format!("{}.part", dest.to_string_lossy()));
+    let mut last = String::new();
+    for u in urls {
+        let _ = fs::remove_file(&part);
+        match crate::shelf_svc::fetch_file(pid, u, dest, size, sha, base, total, fname) {
+            Ok(()) => return Ok(()),
+            Err(e) => { last = e; }
         }
     }
-    let vj = voice_dir.join("voice.json");
-    if !vj.exists() {
-        let meta = format!("{{\n  \"name\": \"小满（DDSP-SVC 6.3 · 3000 步）\",\n  \"addedAt\": {}\n}}", now_ms());
-        fs::write(&vj, meta).map_err(|e| e.to_string())?;
-    }
-    Ok("默认音色装好了（小满）".to_string())
+    let _ = fs::remove_file(&part);
+    Err(format!("下载/校验失败：{}", last))
 }
 
-/// 男声音色 nansheng-tenor2 是否已就位：voices/nansheng-tenor2/model.pth 严格校验（大小+SHA-256）且 config.yaml、voice.json 都在。
-pub fn male_voice_ready(home: &Path) -> bool {
-    let vd = home.join("voices").join(MALE_VOICE_ID);
-    setup_base::verify_file(&vd.join("model.pth"), MALE_VOICE_MODEL_SIZE, Some(MALE_VOICE_MODEL_SHA256))
-        && vd.join("config.yaml").exists()
-        && vd.join("voice.json").exists()
+/// 任意已导入/训练音色是否存在（voices/<id>/model.pth 非空）。
+pub fn voice_present(home: &Path, id: &str) -> bool {
+    let id = id.trim();
+    if id.is_empty() || id.chars().count() > 60 || id.contains('/') || id.contains('\\') || id.contains("..") { return false; }
+    fs::metadata(home.join("voices").join(id).join("model.pth")).map(|m| m.is_file() && m.len() > 0).unwrap_or(false)
 }
 
-fn ensure_male_voice_import(home: &Path) {
-    let vd = home.join("voices").join(MALE_VOICE_ID);
-    let dir = home.join("svc").join("exp").join("voice-import").join(MALE_VOICE_ID);
+/// 声音库里是否至少有一个可用音色（model.pth + voice.json）。
+pub fn any_voice_ready(home: &Path) -> bool {
+    fs::read_dir(home.join("voices")).map(|rd| rd.flatten().any(|e| {
+        let p = e.path();
+        p.is_dir() && p.join("model.pth").is_file() && p.join("voice.json").is_file()
+    })).unwrap_or(false)
+}
+
+/// 默认女声音色是否已就位：voices/opencpop-1500/{model.pth, config.yaml, voice.json} 都在。
+pub fn default_voice_ready(home: &Path) -> bool {
+    let vd = home.join("voices").join(DEFAULT_VOICE_ID);
+    vd.join("model.pth").is_file() && vd.join("config.yaml").is_file() && vd.join("voice.json").is_file()
+}
+
+fn ensure_voice_import(home: &Path, vid: &str) {
+    let vd = home.join("voices").join(vid);
+    let dir = home.join("svc").join("exp").join("voice-import").join(vid);
     if fs::create_dir_all(&dir).is_err() { return; }
     let dst = dir.join("model.pth");
     if !dst.exists() {
@@ -225,7 +221,7 @@ fn ensure_male_voice_import(home: &Path) {
     }
     let cfg_src = vd.join("config.yaml");
     let cfg_dst = dir.join("config.yaml");
-    if cfg_src.exists() {
+    if cfg_src.is_file() {
         let same = match (fs::metadata(&cfg_src).ok(), fs::metadata(&cfg_dst).ok()) {
             (Some(a), Some(b)) => a.len() == b.len() && a.modified().ok() == b.modified().ok(),
             _ => false,
@@ -234,30 +230,121 @@ fn ensure_male_voice_import(home: &Path) {
     }
 }
 
-/// 2026-12-25：装男声音色（对唱双音色用）。从 xiaoman-voice 仓下 nansheng-tenor2/ 的 model.pth + config.yaml（严格大小+SHA-256），
-/// 落到 voices/nansheng-tenor2/（写 voice.json），并硬链接/复制到 svc/exp/voice-import/nansheng-tenor2/（学对唱时直接可用）。
-pub fn install_male_voice(home: &Path) -> Result<String, String> {
-    if male_voice_ready(home) {
-        ensure_male_voice_import(home);
-        return Ok("男声音色已经在（nansheng-tenor2）".to_string());
-    }
+/// 默认女声音色（opencpop-专业女声 1500 步）：voices/opencpop-1500/ 下 model.pth + config.yaml + voice.json，
+/// 并链接/复制到 svc/exp/voice-import/opencpop-1500/。已就位直接返回；失败清 part 并返回 Err。
+/// 下载进度写 busy["voice:opencpop-1500"]（studio 的 officialVoices.default 读取）。
+pub fn install_default_voice(home: &Path) -> Result<String, String> {
+    let pid = voice_dl_key(DEFAULT_VOICE_ID);
+    crate::shelf_svc::finish_task(&pid, None);
+    let res = (|| -> Result<String, String> {
+        if default_voice_ready(home) {
+            ensure_voice_import(home, DEFAULT_VOICE_ID);
+            return Ok(format!("默认音色已经在（{}）", DEFAULT_VOICE_NAME));
+        }
+        let vd = home.join("voices").join(DEFAULT_VOICE_ID);
+        fs::create_dir_all(&vd).map_err(|e| e.to_string())?;
+        let model = vd.join("model.pth");
+        let total = VOICE_MODEL_SIZE + VOICE_CONFIG_SIZE;
+        if !model.is_file() || fs::metadata(&model).map(|m| m.len()).unwrap_or(0) != VOICE_MODEL_SIZE {
+            download_verified_progress(
+                &[format!("{}{}/model.pth", VOICE_REPO_CN, DEFAULT_VOICE_ID), format!("{}{}/model.pth", VOICE_REPO_INTL, DEFAULT_VOICE_ID)],
+                &model, VOICE_MODEL_SIZE, VOICE_MODEL_SHA256, &pid, 0, total, "model.pth",
+            )?;
+        }
+        let cfg = vd.join("config.yaml");
+        if !setup_base::verify_file(&cfg, VOICE_CONFIG_SIZE, Some(VOICE_CONFIG_SHA256)) {
+            download_verified_progress(
+                &[format!("{}{}/config.yaml", VOICE_REPO_CN, DEFAULT_VOICE_ID), format!("{}{}/config.yaml", VOICE_REPO_INTL, DEFAULT_VOICE_ID)],
+                &cfg, VOICE_CONFIG_SIZE, VOICE_CONFIG_SHA256, &pid, VOICE_MODEL_SIZE, total, "config.yaml",
+            )?;
+        }
+        let vj = vd.join("voice.json");
+        if !vj.is_file() {
+            let meta = format!("{{\n  \"name\": \"{}\",\n  \"addedAt\": {}\n}}", DEFAULT_VOICE_NAME, now_ms());
+            fs::write(&vj, meta).map_err(|e| e.to_string())?;
+        }
+        ensure_voice_import(home, DEFAULT_VOICE_ID);
+        Ok(format!("默认音色装好了（{}）", DEFAULT_VOICE_NAME))
+    })();
+    crate::shelf_svc::finish_task(&pid, res.as_ref().err().cloned());
+    res
+}
+
+/// 男声音色 nansheng-tenor2 是否已就位：voices/nansheng-tenor2/model.pth 大小对（下载时已验 SHA-256）+ config.yaml、voice.json 都在。
+/// 2026-12-31：这里改用元数据大小判断（不再每次对 1GB 模型做 SHA-256）——studio 每次轮询 needs/官方音色状态都会调它，哈希会把 /studio 拖慢。
+pub fn male_voice_ready(home: &Path) -> bool {
     let vd = home.join("voices").join(MALE_VOICE_ID);
-    fs::create_dir_all(&vd).map_err(|e| e.to_string())?;
-    let model = vd.join("model.pth");
-    if !setup_base::verify_file(&model, MALE_VOICE_MODEL_SIZE, Some(MALE_VOICE_MODEL_SHA256)) {
-        download_verified(&[format!("{}nansheng-tenor2/model.pth", VOICE_REPO_CN), format!("{}nansheng-tenor2/model.pth", VOICE_REPO_INTL)], &model, MALE_VOICE_MODEL_SIZE, MALE_VOICE_MODEL_SHA256)?;
+    fs::metadata(vd.join("model.pth")).map(|m| m.is_file() && m.len() == MALE_VOICE_MODEL_SIZE).unwrap_or(false)
+        && vd.join("config.yaml").exists()
+        && vd.join("voice.json").exists()
+}
+
+/// 按需装男声音色（只在对唱「两个声部一起换 / 只换男声」且缺它时使用；一键准备不再默认下）。
+/// 从 xiaoman-voice 仓下 nansheng-tenor2/ 的 model.pth + config.yaml（严格大小+SHA-256），
+/// 落到 voices/nansheng-tenor2/（写 voice.json），并硬链接/复制到 svc/exp/voice-import/nansheng-tenor2/。
+pub fn install_male_voice(home: &Path) -> Result<String, String> {
+    let pid = voice_dl_key(MALE_VOICE_ID);
+    crate::shelf_svc::finish_task(&pid, None);
+    let res = (|| -> Result<String, String> {
+        if male_voice_ready(home) {
+            ensure_voice_import(home, MALE_VOICE_ID);
+            return Ok(format!("男声音色已经在（{}）", MALE_VOICE_NAME));
+        }
+        let vd = home.join("voices").join(MALE_VOICE_ID);
+        fs::create_dir_all(&vd).map_err(|e| e.to_string())?;
+        let model = vd.join("model.pth");
+        let total = MALE_VOICE_MODEL_SIZE + MALE_VOICE_CONFIG_SIZE;
+        if !setup_base::verify_file(&model, MALE_VOICE_MODEL_SIZE, Some(MALE_VOICE_MODEL_SHA256)) {
+            download_verified_progress(
+                &[format!("{}{}/model.pth", VOICE_REPO_CN, MALE_VOICE_ID), format!("{}{}/model.pth", VOICE_REPO_INTL, MALE_VOICE_ID)],
+                &model, MALE_VOICE_MODEL_SIZE, MALE_VOICE_MODEL_SHA256, &pid, 0, total, "model.pth",
+            )?;
+        }
+        let cfg = vd.join("config.yaml");
+        if !setup_base::verify_file(&cfg, MALE_VOICE_CONFIG_SIZE, Some(MALE_VOICE_CONFIG_SHA256)) {
+            download_verified_progress(
+                &[format!("{}{}/config.yaml", VOICE_REPO_CN, MALE_VOICE_ID), format!("{}{}/config.yaml", VOICE_REPO_INTL, MALE_VOICE_ID)],
+                &cfg, MALE_VOICE_CONFIG_SIZE, MALE_VOICE_CONFIG_SHA256, &pid, MALE_VOICE_MODEL_SIZE, total, "config.yaml",
+            )?;
+        }
+        let vj = vd.join("voice.json");
+        if !vj.is_file() {
+            let meta = format!("{{\n  \"name\": \"{}\",\n  \"addedAt\": {}\n}}", MALE_VOICE_NAME, now_ms());
+            fs::write(&vj, meta).map_err(|e| e.to_string())?;
+        }
+        ensure_voice_import(home, MALE_VOICE_ID);
+        Ok(format!("男声音色装好了（{}）", MALE_VOICE_NAME))
+    })();
+    crate::shelf_svc::finish_task(&pid, res.as_ref().err().cloned());
+    res
+}
+
+/// POST /voice-download {id: DEFAULT_VOICE_ID | MALE_VOICE_ID | "default" | "male"}：后台按需下载官方音色（1GB），立即返回。
+pub fn handle_voice_download(_runtime_dir: &Path, data_dir: &Path, body: &Value) -> (u16, Value) {
+    let raw = body.get("id").and_then(|v| v.as_str()).unwrap_or("").trim();
+    let vid = match raw {
+        "default" | DEFAULT_VOICE_ID => DEFAULT_VOICE_ID,
+        "male" | MALE_VOICE_ID => MALE_VOICE_ID,
+        _ => return (400, json!({"ok": false, "error": "不认识这个官方音色"})),
+    };
+    let key = format!("voice-dl:{}", vid);
+    {
+        let mut g = INFLIGHT.lock().unwrap_or_else(|e| e.into_inner());
+        let setg = g.get_or_insert_with(HashSet::new);
+        if setg.contains(&key) {
+            return (200, json!({"ok": true, "started": true}));
+        }
+        setg.insert(key.clone());
     }
-    let cfg = vd.join("config.yaml");
-    if !setup_base::verify_file(&cfg, MALE_VOICE_CONFIG_SIZE, Some(MALE_VOICE_CONFIG_SHA256)) {
-        download_verified(&[format!("{}nansheng-tenor2/config.yaml", VOICE_REPO_CN), format!("{}nansheng-tenor2/config.yaml", VOICE_REPO_INTL)], &cfg, MALE_VOICE_CONFIG_SIZE, MALE_VOICE_CONFIG_SHA256)?;
-    }
-    let vj = vd.join("voice.json");
-    if !vj.exists() {
-        let meta = format!("{{\n  \"name\": \"nansheng-tenor2（男声）\",\n  \"addedAt\": {}\n}}", now_ms());
-        fs::write(&vj, meta).map_err(|e| e.to_string())?;
-    }
-    ensure_male_voice_import(home);
-    Ok("男声音色装好了（nansheng-tenor2）".to_string())
+    let home = data_dir.to_path_buf();
+    let vid_s = vid.to_string();
+    std::thread::spawn(move || {
+        let _ = if vid_s == DEFAULT_VOICE_ID { install_default_voice(&home) } else { install_male_voice(&home) };
+        if let Ok(mut g) = INFLIGHT.lock() {
+            if let Some(setg) = g.as_mut() { setg.remove(&key); }
+        }
+    });
+    (200, json!({"ok": true, "started": true}))
 }
 // ====================== Batch 8f：OpenTune 安装基础件（installOpenTune 的 Rust 版；尚未接路由） ======================
 pub const OPENTUNE_FILES: [(&str, u64, &str); 5] = [
@@ -1022,14 +1109,17 @@ mod tests {
         let d = std::env::temp_dir().join(format!("xm-setup-svc-{}-{}", std::process::id(), n));
         fs::create_dir_all(&d).unwrap();
         assert!(!default_voice_ready(&d));
-        // 已就位（有 model.pth + voice.json）→ 直接返回，不触发任何下载/网络
-        let vd = d.join("voices").join("xiaoman-dsvc");
+        // 已就位（有 model.pth + config.yaml + voice.json）→ 直接返回，不触发任何下载/网络
+        let vd = d.join("voices").join(DEFAULT_VOICE_ID);
         fs::create_dir_all(&vd).unwrap();
         fs::write(vd.join("model.pth"), b"x").unwrap();
-        fs::write(vd.join("voice.json"), r#"{"name":"小满"}"#).unwrap();
+        fs::write(vd.join("config.yaml"), b"cfg").unwrap();
+        fs::write(vd.join("voice.json"), r#"{"name":"opencpop-专业女声（1500步）"}"#).unwrap();
         assert!(default_voice_ready(&d));
-        assert_eq!(install_default_voice(&d).unwrap(), "默认音色已经在（小满）");
-        // 只有目录没有文件 → 未就位
+        assert_eq!(install_default_voice(&d).unwrap(), format!("默认音色已经在（{}）", DEFAULT_VOICE_NAME));
+        assert!(voice_present(&d, DEFAULT_VOICE_ID));
+        assert!(any_voice_ready(&d));
+        // 丢一个文件 → 未就位
         fs::remove_file(vd.join("voice.json")).unwrap();
         assert!(!default_voice_ready(&d));
         let _ = fs::remove_dir_all(&d);
@@ -1049,12 +1139,12 @@ mod tests {
         fs::write(vd.join("voice.json"), b"{}").unwrap();
         assert!(!male_voice_ready(&d));
         // voice-import 链接补齐：model 硬链/复制 + config 内容变了会刷新
-        ensure_male_voice_import(&d);
+        ensure_voice_import(&d, MALE_VOICE_ID);
         let imp = d.join("svc").join("exp").join("voice-import").join(MALE_VOICE_ID);
         assert!(imp.join("model.pth").exists());
         assert_eq!(fs::read_to_string(imp.join("config.yaml")).unwrap(), "cfg-a");
         fs::write(vd.join("config.yaml"), b"cfg-b-longer").unwrap();
-        ensure_male_voice_import(&d);
+        ensure_voice_import(&d, MALE_VOICE_ID);
         assert_eq!(fs::read_to_string(imp.join("config.yaml")).unwrap(), "cfg-b-longer");
         let _ = fs::remove_dir_all(&d);
     }

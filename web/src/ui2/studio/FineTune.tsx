@@ -15,6 +15,8 @@ interface FineTuneProps {
   s: StudioState;
   reload: () => void;
   onNote?: (msg: string) => void;
+  /** 2026-12-31：跳去「训练我的声音」页面（从拆男女声页直接去训练自己的音色） */
+  onTrain?: () => void;
 }
 
 const PRESETS: Array<{ id: string; name: string; brief: string }> = [
@@ -142,7 +144,7 @@ function ParamField({ pd, value, fallback, onCommit }: {
     fallback={typeof fallback === 'number' ? fallback : undefined} onCommit={(v) => onCommit(v)} />;
 }
 
-export function FineTune({ s, reload, onNote, onBack }: FineTuneProps & { onBack?: () => void }) {
+export function FineTune({ s, reload, onNote, onBack, onTrain }: FineTuneProps & { onBack?: () => void }) {
   const schemas: StepSchema[] = s.stepSchema ?? [];
   const byId = useMemo(() => new Map(schemas.map((x) => [x.id, x])), [schemas]);
   const savedSteps = useMemo(() => effectiveSteps(s.recipe.use as WfUse), [s.recipe.use]);
@@ -215,6 +217,52 @@ export function FineTune({ s, reload, onNote, onBack }: FineTuneProps & { onBack
     } finally {
       window.setTimeout(() => setDuetDlBusy(false), 2000);
     }
+  };
+  // 2026-12-31：官方音色（默认女声 opencpop-专业女声 1500 步 / 男声 nansheng-tenor2）的安装状态 + 按需下载（POST /voice-download）。
+  const offDefault = s.officialVoices?.default ?? { id: 'opencpop-1500', name: 'opencpop-专业女声（1500步）', installed: s.voices.some((v) => v.id === 'opencpop-1500') };
+  const offMale = s.officialVoices?.male ?? { id: 'nansheng-tenor2', name: 'nansheng-tenor2（男声）', installed: s.voices.some((v) => v.id === 'nansheng-tenor2') };
+  const [voiceDlBusy, setVoiceDlBusy] = useState<Record<string, boolean>>({});
+  const [voiceDlErr, setVoiceDlErr] = useState<Record<string, string>>({});
+  const anyVoiceDownloading = !!offDefault.downloading || !!offMale.downloading || Object.values(voiceDlBusy).some(Boolean);
+  useEffect(() => {
+    if (!anyVoiceDownloading) return;
+    const t = window.setInterval(() => reload(), 1500);
+    return () => window.clearInterval(t);
+  }, [anyVoiceDownloading]);
+  const downloadVoice = async (id: string) => {
+    if (voiceDlBusy[id]) return;
+    setVoiceDlBusy((m) => ({ ...m, [id]: true }));
+    setVoiceDlErr((m) => ({ ...m, [id]: '' }));
+    try {
+      const r = await post('voice-download', { id });
+      if (!r || r.ok === false) { setVoiceDlErr((m) => ({ ...m, [id]: '没开始下载：' + String((r && r.error) || '稍后再试') })); return; }
+      reload();
+    } catch (e) {
+      setVoiceDlErr((m) => ({ ...m, [id]: String((e as Error)?.message ?? e) }));
+    } finally {
+      window.setTimeout(() => setVoiceDlBusy((m) => ({ ...m, [id]: false })), 2000);
+    }
+  };
+  const voiceDlBtn = (info: { id: string; name: string; installed: boolean; downloading?: { done: number; total: number }; error?: string }) => {
+    const dl = info.downloading;
+    const busy = !!voiceDlBusy[info.id];
+    if (dl || busy) {
+      const pct = dl ? Math.max(0, Math.min(100, Math.round((dl.done / Math.max(1, dl.total)) * 100))) : 0;
+      return (
+        <span className="xm-mc-dl" role="status" aria-label={`下载 ${info.name} ${pct}%`}>
+          <span>下载 {info.name}{dl ? ` ${pct}%（${gb(dl.done)} / ${gb(dl.total)}）` : '…'}</span>
+          <span className="xm-mc-bar" style={{ width: 90, height: 6 }}><i style={{ width: pct + '%' }} /></span>
+        </span>
+      );
+    }
+    if (!info.installed) {
+      return (
+        <button type="button" className="xm-btn xm-btn-sm xm-ft-dlbtn" disabled={busy} onClick={() => void downloadVoice(info.id)}>
+          {busy ? '正在开始…' : `下载 ${info.name}`}
+        </button>
+      );
+    }
+    return <span className="xm-ft-dltag" title={`官方音色 ${info.name} 已下载`}>已下载</span>;
   };
   // 展示用链：duetMode 不是「关」时把拆男女声算作已启用（执行端按 duetMode 把它插在拆主唱的位置）；关时不显示它。
   // 2026-12-25：第二声部换声（duet2）也不是普通开关——只有「换声谁 = 两个声部一起换」时才启用（执行端 build_config 同样按 duetTarget 在 convert 后插 duet2），
@@ -540,24 +588,65 @@ export function FineTune({ s, reload, onNote, onBack }: FineTuneProps & { onBack
                   </div>
                   <div className="xm-ft-hint">女声：女声轨换成所选的音色（默认跟随当前换声音色），男声保留原唱。男声：男声轨换成所选的音色，女声保留原唱。两个声部一起换：女、男两轨各按自己的音色换（没分别选音色时都是当前换声音色；多走一步「第二声部换声」）。</div>
                   <div className="xm-ft-field" style={{ marginTop: 10 }}>
-                    <div className="xm-ft-field-h"><label>女声轨音色</label><span className="xm-ft-val">{(() => { const v = s.voices.find((x) => x.id === duetVoiceFemaleNow) || s.voices.find((x) => x.id === s.voice); return v ? v.name : "跟随当前换声音色"; })()}</span></div>
+                    <div className="xm-ft-field-h">
+                      <label>女声轨音色</label>
+                      <span className="xm-ft-dlrow">
+                        <span className="xm-ft-val">{(() => { const id = duetVoiceFemaleNow || String(pend.voice ?? s.voice ?? ''); const v = s.voices.find((x) => x.id === id); return v ? v.name : (id === offDefault.id ? offDefault.name : "跟随当前换声音色"); })()}</span>
+                        {voiceDlBtn(offDefault)}
+                      </span>
+                    </div>
                     <select className="xm-adj-select" aria-label="对唱女声轨音色" value={duetVoiceFemaleNow} onChange={(e) => setGlobal("duetVoiceFemale", e.target.value)}>
                       <option value="">跟随当前换声音色</option>
                       {s.voices.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                      {!offDefault.installed && !s.voices.some((v) => v.id === offDefault.id) ? <option value={offDefault.id}>{offDefault.name}（未下载）</option> : null}
                     </select>
-                    <div className="xm-ft-hint">只换女声 / 两边都换时，女声轨用这个音色；留空 = 跟着「我的声音」当前用的音色。</div>
+                    <div className="xm-ft-hint">只换女声 / 两边都换时，女声轨用这个音色；留空 = 跟着「我的声音」当前用的音色（默认是官方女声 {offDefault.name}）。</div>
+                    {voiceDlErr[offDefault.id] ? <span role="alert" style={{ color: '#ff8f8f' }}>{voiceDlErr[offDefault.id]}</span> : null}
+                    {!offDefault.downloading && offDefault.error ? <span role="alert" style={{ color: '#ff8f8f' }}>上次没下成：{offDefault.error}</span> : null}
                   </div>
                   <div className="xm-ft-field" style={{ marginTop: 10 }}>
-                    <div className="xm-ft-field-h"><label>男声轨音色</label><span className="xm-ft-val">{(() => { const v = s.voices.find((x) => x.id === duetVoiceMaleNow) || s.voices.find((x) => x.id === s.voice); return v ? v.name : "跟随当前换声音色"; })()}</span></div>
-                    <select className="xm-adj-select" aria-label="对唱男声轨音色" value={duetVoiceMaleNow} onChange={(e) => setGlobal("duetVoiceMale", e.target.value)}>
-                      <option value="">跟随当前换声音色</option>
+                    <div className="xm-ft-field-h">
+                      <label>男声轨音色</label>
+                      <span className="xm-ft-dlrow">
+                        <span className="xm-ft-val">{(() => { const id = duetVoiceMaleNow || offMale.id; const v = s.voices.find((x) => x.id === id); return v ? v.name : (id === offMale.id ? offMale.name : id === offDefault.id ? offDefault.name : id); })()}</span>
+                        {voiceDlBtn(offMale)}
+                      </span>
+                    </div>
+                    <select className="xm-adj-select" aria-label="对唱男声轨音色" value={duetVoiceMaleNow || offMale.id} onChange={(e) => setGlobal("duetVoiceMale", e.target.value)}>
                       {s.voices.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                      {!offMale.installed && !s.voices.some((v) => v.id === offMale.id) ? <option value={offMale.id}>{offMale.name}（未下载）</option> : null}
+                      {!!duetVoiceMaleNow && !s.voices.some((v) => v.id === duetVoiceMaleNow) && duetVoiceMaleNow !== offMale.id ? <option value={duetVoiceMaleNow}>{duetVoiceMaleNow}（已不在声音库）</option> : null}
                     </select>
-                    <div className="xm-ft-hint">换男声 / 两边都换时，男声轨用这个音色；留空 = 跟着当前换声音色。男声音色在「我的声音」里导入或训练好后可选。</div>
+                    <div className="xm-ft-hint">换男声 / 两边都换时，男声轨用这个音色（默认官方男声 {offMale.name}；没下载会提示你下载）。也可以在上面「我的声音」里导入或训练好自己/别的音色后选它。</div>
+                    {voiceDlErr[offMale.id] ? <span role="alert" style={{ color: '#ff8f8f' }}>{voiceDlErr[offMale.id]}</span> : null}
+                    {!offMale.downloading && offMale.error ? <span role="alert" style={{ color: '#ff8f8f' }}>上次没下成：{offMale.error}</span> : null}
                   </div>
                   <div className="xm-ft-hint" style={{ marginTop: 4 }}>
-                    音色分配：女声轨 → {(() => { const v = s.voices.find((x) => x.id === duetVoiceFemaleNow) || s.voices.find((x) => x.id === s.voice); return v ? v.name : '当前换声音色'; })()}；男声轨 → {(() => { const v = s.voices.find((x) => x.id === duetVoiceMaleNow) || s.voices.find((x) => x.id === s.voice); return v ? v.name : '当前换声音色'; })()}。（按上面选好的音色换；改动点右上角「保存」后对下一首新学的歌生效）
+                    音色分配：女声轨 → {(() => { const id = duetVoiceFemaleNow || String(pend.voice ?? s.voice ?? ''); const v = s.voices.find((x) => x.id === id); return v ? v.name : (id === offDefault.id ? offDefault.name : '当前换声音色'); })()}；男声轨 → {(() => { const id = duetVoiceMaleNow || offMale.id; const v = s.voices.find((x) => x.id === id); return v ? v.name : (id === offMale.id ? offMale.name : id === offDefault.id ? offDefault.name : id); })()}。（按上面选好的音色换；改动点右上角「保存」后对下一首新学的歌生效）
                   </div>
+                  {(() => {
+                    const effF = duetVoiceFemaleNow || String(pend.voice ?? s.voice ?? '') || s.voices[0]?.id || '';
+                    const effM = duetVoiceMaleNow || offMale.id;
+                    const hasF = (effF === offDefault.id ? offDefault.installed : s.voices.some((x) => x.id === effF));
+                    const hasM = (effM === offMale.id ? offMale.installed : effM === offDefault.id ? offDefault.installed : s.voices.some((x) => x.id === effM));
+                    const needF = (duetTargetNow === 'female' || duetTargetNow === 'both') && !hasF;
+                    const needM = (duetTargetNow === 'male' || duetTargetNow === 'both') && !hasM;
+                    if (!needF && !needM) return null;
+                    return (
+                      <div className="xm-ft-off" role="status" style={{ marginTop: 10 }}>
+                        {needF ? <div>还缺女声轨音色{effF === offDefault.id ? `：${offDefault.name}` : (effF ? `「${effF}」（已不在声音库）` : '')}，需要下载或换一个已装好的音色。</div> : null}
+                        {needM ? <div style={{ marginTop: needF ? 4 : 0 }}>缺少男声音色{effM === offMale.id ? `：${offMale.name}` : `「${effM}」（已不在声音库）`}，需要下载——只有选了「两个声部一起换 / 只换男声」才会用到它；默认只换女声时不用下载。</div> : null}
+                        {needF && effF === offDefault.id ? (<div style={{ marginTop: 8 }}>{voiceDlBtn(offDefault)}</div>) : null}
+                        {needM && effM === offMale.id ? (<div style={{ marginTop: 8 }}>{voiceDlBtn(offMale)}</div>) : null}
+                      </div>
+                    );
+                  })()}
+                  {onTrain ? (
+                    <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <button type="button" className="xm-btn xm-btn-sm" onClick={onTrain}>训练我的声音 →</button>
+                      <span className="xm-ft-hint" style={{ marginTop: 0 }}>想用自己的声音？去训练页面训练一个音色，训练好后在这里的「女声轨音色 / 男声轨音色」里选它，就不用下载官方音色了。</span>
+                    </div>
+                  ) : null}
                 </div>
                 {!duetModelInstalled ? (
                   <div className="xm-ft-off">
@@ -588,7 +677,7 @@ export function FineTune({ s, reload, onNote, onBack }: FineTuneProps & { onBack
               <>
                 <div className="xm-ft-group">这一步是做什么的</div>
                 <div className="xm-ft-hint" style={{ marginBottom: 10 }}>
-                  只有当「拆男女声 → 换声谁」选了<b>「两个声部一起换」</b>时才会用到它：男、女两条人声轨都换成小满——第一轨按正常流程「去混响 → 修音 → 换声」，另一轨再走一遍「去混响 → 修音 → 换声」（就是这一步），最后一起混音。
+                  只有当「拆男女声 → 换声谁」选了<b>「两个声部一起换」</b>时才会用到它：男、女两条人声轨都换成选定的音色（默认女声轨 opencpop-专业女声（1500步）、男声轨 nansheng-tenor2（男声））——第一轨按正常流程「去混响 → 修音 → 换声」，另一轨再走一遍「去混响 → 修音 → 换声」（就是这一步），最后一起混音。
                 </div>
                 <div className="xm-ft-hint" style={{ marginBottom: 10 }}>
                   只换女声（默认）或只换男声时，另一条轨保留原唱，用不到这一步。它没有自己的参数，也不用单独开：在「拆男女声」里选「两个声部一起换」，它就会自动启用。

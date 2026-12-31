@@ -51,7 +51,7 @@ function RecipePresetPicker({ s, disabled, onPick }: { s: StudioState; disabled:
   );
 }
 
-export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareStart }: { onClose: () => void; focus?: 'train' | null; embedded?: boolean; initialPanel?: '' | 'advanced' | 'voice' | 'common' | 'workflow' | 'finetune'; onPrepareStart?: () => void }) {
+export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareStart, onTrain }: { onClose: () => void; focus?: 'train' | null; embedded?: boolean; initialPanel?: '' | 'advanced' | 'voice' | 'common' | 'workflow' | 'finetune'; onPrepareStart?: () => void; onTrain?: () => void }) {
   const [s, setS] = useState<StudioState | null>(null);
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
@@ -287,7 +287,7 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
         {msg ? <div className={msgBad ? 'xm-warn is-bad xm-set-msg' : 'xm-sub xm-set-msg'} role={msgBad ? 'alert' : 'status'}>{msg}</div> : null}
         {panel === 'finetune' && s ? (
           <div className="xm-advpage">
-            <FineTune s={s} reload={load} onNote={(m: string) => { setMsg(m); setMsgBad(/失败|没存上|没换成|不能关|没连上|没存|不对|错误/.test(m)); }} onBack={() => setPanel('')} />
+            <FineTune s={s} reload={load} onNote={(m: string) => { setMsg(m); setMsgBad(/失败|没存上|没换成|不能关|没连上|没存|不对|错误/.test(m)); }} onBack={() => setPanel('')} onTrain={onTrain} />
           </div>
         ) : null}
         {(panel === 'common' || panel === 'workflow') && s ? (
@@ -389,7 +389,7 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
           {panel === 'common' ? (
             <div className="xm-cfg-eng" style={{ marginTop: 10 }}>
               <div className="xm-panel-h">对唱歌曲 · 拆男女声</div>
-              <div className="xm-sub">自动：先按男女声拆开，两轨都有连续唱段才启用（女声或男声换成小满，另一方保留原唱）；单人歌自动回退原来的拆主唱链路。需要「男/女声分离（aufr33）」模型（模型页下载，527MB）。</div>
+              <div className="xm-sub">自动：先按男女声拆开，两轨都有连续唱段才启用；默认只换女声轨（女声轨用当前音色，男声保留原唱）。选「两个声部一起换」时才用男声轨音色（默认官方男声 nansheng-tenor2，没下载会在链路步骤里提示下载）。单人歌自动回退原来的拆主唱链路。需要「男/女声分离（aufr33）」模型（模型页下载，527MB）。</div>
               <div className="xm-seg" role="group" aria-label="对唱拆男女声模式">
                 {(['auto', 'on', 'off'] as const).map((v) => (
                   <button key={v} type="button" className={(s.duetMode ?? 'auto') === v ? 'is-on' : ''} aria-pressed={(s.duetMode ?? 'auto') === v} disabled={duetBusy} onClick={() => void saveDuet({ duetMode: v })}>{v === 'auto' ? '自动（默认）' : v === 'on' ? '开' : '关'}</button>
@@ -401,7 +401,7 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
                   <button key={v} type="button" className={(s.duetTarget ?? 'female') === v ? 'is-on' : ''} aria-pressed={(s.duetTarget ?? 'female') === v} disabled={duetBusy} onClick={() => void saveDuet({ duetTarget: v })}>{v === 'female' ? '女声（默认）' : v === 'male' ? '男声' : '两边都换'}</button>
                 ))}
               </div>
-              <div className="xm-sub" style={{ marginTop: 8 }}>对唱双音色（可选）：女声轨、男声轨可以各用一个音色；不选就跟随当前「我的声音」（{(() => { const v = s.voices.find((x) => x.id === s.voice); return v ? v.name : '默认音色'; })()}）。换女声/两边都换时用女声轨音色，换男声/两边都换时用男声轨音色。</div>
+              <div className="xm-sub" style={{ marginTop: 8 }}>对唱双音色（可选）：女声轨、男声轨可以各用一个音色。女声轨留空 = 跟随当前「我的声音」（{(() => { const v = s.voices.find((x) => x.id === s.voice); return v ? v.name : '默认女声'; })()}）；男声轨默认官方男声 nansheng-tenor2（男声），没下载会在「常用设置 → 链路步骤 → 拆男女声」里提示下载。换女声/两边都换时用女声轨音色，换男声/两边都换时用男声轨音色。</div>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 6 }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span>女声轨音色</span>
@@ -479,7 +479,7 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
                 <span className="xm-setcard-k">我的声音</span>
               </div>
               <div className="xm-set-current">{(() => { const v = s.voices.find((x) => x.id === s.voice); return v ? v.name : '还没选声音'; })()}<span className="xm-set-badge">{s.voices.length ? '正在用' : '未导入'}</span></div>
-              {!s.voices.length ? <div className="xm-set-sub">还没导入声音。点上面的「一键准备」会自动装好默认音色小满；想换别的声音再点右边导入。</div> : null}
+              {!s.voices.length ? <div className="xm-set-sub">还没导入声音。点上面的「一键准备」会自动装好默认音色 opencpop-专业女声（1500步）；想换别的声音再点右边导入，或去「训练我的声音」自己训练。</div> : null}
               <div className="xm-setcard-actions"><button type="button" className="xm-btn xm-btn-sm" onClick={() => setPanel('voice')}>换声音 / 导入</button></div>
             </section>
 

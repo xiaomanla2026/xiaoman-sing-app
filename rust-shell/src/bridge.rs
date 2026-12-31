@@ -186,6 +186,7 @@ pub fn ensure_voice_ckpt(data_dir: &Path, settings: &Value) -> Option<String> {
     }
     // 2026-12-23 Batch 49：统一解析 = 显式存在 → xiaoman-dsvc → voices 第一个（显式 id 已不存在时回退默认，不再静默 None 让桥用错模型）。
     let v = voices.iter().find(|v| raw.is_empty() == false && v.get("id").and_then(|x| x.as_str()) == Some(raw.as_str()))
+        .or_else(|| voices.iter().find(|v| v.get("id").and_then(|x| x.as_str()) == Some(crate::setup_svc::DEFAULT_VOICE_ID)))
         .or_else(|| voices.iter().find(|v| v.get("id").and_then(|x| x.as_str()) == Some("xiaoman-dsvc")))
         .or_else(|| voices.first())?;
     link_voice_ckpt(data_dir, v)

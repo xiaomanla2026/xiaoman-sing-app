@@ -25,8 +25,8 @@ pub const TAIL_STEPS: [(&str, &str); 7] = [
     ("bridge", "架好换声桥"),
     ("pretrain", "装底模（约 1 GB）"),
     ("opentune", "装修音软件 OpenTune（约 200 MB）"),
-    ("voice", "装默认音色小满（约 1.0 GB）"),
-    ("voice_male", "装男声音色 nansheng-tenor2（约 1.0 GB）"),
+    ("voice", "装默认音色 opencpop-专业女声（1500步）（约 1.0 GB）"),
+    ("voice_male", "装男声音色 nansheng-tenor2（约 1.0 GB，按需）"),
     ("check", "自检"),
 ];
 

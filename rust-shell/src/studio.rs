@@ -147,7 +147,7 @@ fn default_settings(runtime_dir: &Path) -> Map<String, Value> {
     m.insert("duetMode".into(), json!("auto"));
     m.insert("duetTarget".into(), json!("female"));
     m.insert("duetVoiceFemale".into(), json!(""));
-    m.insert("duetVoiceMale".into(), json!(""));
+    m.insert("duetVoiceMale".into(), json!(crate::setup_svc::MALE_VOICE_ID));
     m.insert("separatorEngine".into(), json!("msst"));
     // 2026-12-23 Batch 55：UVR6 引擎默认模型 = 推荐配方同一套共享三件套（已随推荐准备下载好，切 UVR6 不用再下别的）
     m.insert("uvr6Model".into(), json!("MB-Roformer-Kim"));
@@ -214,9 +214,13 @@ pub fn normalize_settings(raw: &Value, runtime_dir: &Path) -> Value {
     out.insert("duetTarget".into(), Value::String(match rv("duetTarget").and_then(|v| v.as_str()) {
         Some("male") => "male", Some("both") => "both", _ => "female",
     }.to_string()));
-    // 2026-12-25 对唱双音色：女声轨/男声轨各用哪个音色（voice id；空 = 跟随当前换声音色 settings.voice）
+    // 2026-12-25 对唱双音色：女声轨/男声轨各用哪个音色（voice id）。
+    // 2026-12-31：女声轨空 = 跟随当前换声音色 settings.voice；男声轨空/缺省 = 官方男声 nansheng-tenor2（按需下载）。
     out.insert("duetVoiceFemale".into(), Value::String(trim_or(rv("duetVoiceFemale"), "")));
-    out.insert("duetVoiceMale".into(), Value::String(trim_or(rv("duetVoiceMale"), "")));
+    out.insert("duetVoiceMale".into(), {
+        let v = trim_or(rv("duetVoiceMale"), "");
+        Value::String(if v.is_empty() { crate::setup_svc::MALE_VOICE_ID.to_string() } else { v })
+    });
     out.insert("separatorEngine".into(), Value::String(match rv("separatorEngine").and_then(|v| v.as_str()) {
         Some("uvr6") => "uvr6", _ => "msst",
     }.to_string()));
@@ -1017,6 +1021,34 @@ struct Env {
     runtime_dir: PathBuf,
 }
 
+#[derive(Default)]
+struct VoiceRequirements {
+    /// 需要官方默认女声 opencpop-专业女声（没装、且没有任何可用音色，或当前/女声轨明确指向它）
+    default_voice: bool,
+    /// 需要官方男声 nansheng-tenor2（对唱「两个声部一起换 / 只换男声」且男声轨用它、但没装）
+    male_voice: bool,
+}
+
+/// 2026-12-31：官方音色按需判断 —— 主默认女声不用重复下；男声只在真的要用到第二个声部时才算缺件。
+fn voice_requirements(env: &Env) -> VoiceRequirements {
+    let s = &env.settings;
+    let duet_on = s.get("duetMode").and_then(|v| v.as_str()).unwrap_or("auto") != "off";
+    let duet_target = s.get("duetTarget").and_then(|v| v.as_str()).unwrap_or("female");
+    let female_set = s.get("duetVoiceFemale").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+    let male_set = s.get("duetVoiceMale").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+    let male_eff = if male_set.is_empty() { crate::setup_svc::MALE_VOICE_ID.to_string() } else { male_set };
+    let cur = s.get("voice").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+    let default_ready = crate::setup_svc::default_voice_ready(&env.data_dir);
+    let male_ready = crate::setup_svc::male_voice_ready(&env.data_dir);
+    let any_voice = crate::setup_svc::any_voice_ready(&env.data_dir);
+    let cur_is_default = cur == crate::setup_svc::DEFAULT_VOICE_ID;
+    let female_uses_default = duet_on && duet_target != "male" && female_set == crate::setup_svc::DEFAULT_VOICE_ID;
+    let default_voice = !default_ready && (!any_voice || cur_is_default || female_uses_default);
+    let male_needed_by_target = duet_on && duet_target != "female";
+    let male_voice = male_needed_by_target && male_eff == crate::setup_svc::MALE_VOICE_ID && !male_ready;
+    VoiceRequirements { default_voice, male_voice }
+}
+
 fn studio_needs(env: &Env, recipe_id: &str, usev: &Value) -> Vec<Value> {
     let _ = recipe_id;
     let mut out: Vec<Value> = Vec::new();
@@ -1122,13 +1154,15 @@ fn studio_needs(env: &Env, recipe_id: &str, usev: &Value) -> Vec<Value> {
     if !uvr && duet_mode != "off" && model_exists(&env.catalog, "duet-mf-aufr33") && !shelf_installed(&env.catalog, &env.shelf, &env.pre, "duet-mf-aufr33") {
         out.push(json!({"kind": "model", "id": "duet-mf-aufr33", "name": model_name(&env.catalog, "duet-mf-aufr33"), "bytes": model_bytes_by_id(&env.catalog, "duet-mf-aufr33")}));
     }
-    if !env.data_dir.join("voices").join("xiaoman-dsvc").join("model.pth").exists() {
-        out.push(json!({"kind": "voice", "name": "默认音色小满（约 1.0 GB）", "bytes": 1.05e9}));
+    // 2026-12-31：默认女声换成 opencpop-专业女声（1500步）；男声 nansheng-tenor2 只在「两个声部一起换 / 只换男声」且缺它时才算缺件。
+    let vr = voice_requirements(env);
+    if vr.default_voice {
+        out.push(json!({"kind": "voice", "id": crate::setup_svc::DEFAULT_VOICE_ID, "name": format!("默认音色 {}（约 1.0 GB）", crate::setup_svc::DEFAULT_VOICE_NAME), "bytes": 1.05e9}));
     }
-    // 2026-12-25：男声音色 nansheng-tenor2 也进默认链路（对唱双音色用；duetMode=off 时不要求）
-    if duet_mode != "off" && !crate::setup_svc::male_voice_ready(&env.data_dir) {
-        out.push(json!({"kind": "voice", "name": "男声音色 nansheng-tenor2（约 1.0 GB）", "bytes": 1.05e9}));
+    if vr.male_voice {
+        out.push(json!({"kind": "voice", "id": crate::setup_svc::MALE_VOICE_ID, "name": format!("男声音色 {}（约 1.0 GB）", crate::setup_svc::MALE_VOICE_NAME), "bytes": 1.05e9}));
     }
+    let _ = duet_mode;
     out
 }
 
@@ -1191,6 +1225,8 @@ pub struct PreparePlan {
     pub pretrain: bool,
     pub opentune: bool,
     pub default_voice: bool,
+    /// 2026-12-31：男声音色只在「两个声部一起换 / 只换男声」且缺它时需要（按需下载，不默认下）
+    pub voice_male: bool,
     pub msst_home: Option<String>,
     pub asr_configured: bool,
     pub model_ids: Vec<String>,
@@ -1238,7 +1274,8 @@ pub fn prepare_plan(runtime_dir: &Path, data_dir: &Path) -> Option<PreparePlan> 
         dir,
         pretrain: recommended,
         opentune: recommended,
-        default_voice: true,
+        default_voice: crate::setup_svc::default_voice_ready(&env.data_dir) || voice_requirements(&env).default_voice,
+        voice_male: voice_requirements(&env).male_voice,
         msst_home,
         asr_configured,
         model_ids,
@@ -1406,7 +1443,19 @@ pub fn studio_body(runtime_dir: &Path, data_dir: &Path) -> Option<Value> {
     let mut body = body;
     if let Some(o) = body.as_object_mut() {
         o.insert("duetVoiceFemale".into(), Value::String(str_field("duetVoiceFemale", "")));
-        o.insert("duetVoiceMale".into(), Value::String(str_field("duetVoiceMale", "")));
+        o.insert("duetVoiceMale".into(), Value::String(str_field("duetVoiceMale", crate::setup_svc::MALE_VOICE_ID)));
+        // 2026-12-31：官方音色的安装/下载状态（拆男女声页下载按钮 & 缺件提示用）
+        let official = |vid: &str, name: &str, installed: bool| -> Value {
+            let mut o = json!({"id": vid, "name": name, "installed": installed});
+            let key = crate::setup_svc::voice_dl_key(vid);
+            if let Some(p) = crate::shelf_svc::busy_progress(&key) { o["downloading"] = p; }
+            if let Some(e) = crate::shelf_svc::error_of(&key) { o["error"] = Value::String(e); }
+            o
+        };
+        o.insert("officialVoices".into(), json!({
+            "default": official(crate::setup_svc::DEFAULT_VOICE_ID, crate::setup_svc::DEFAULT_VOICE_NAME, crate::setup_svc::default_voice_ready(&env.data_dir)),
+            "male": official(crate::setup_svc::MALE_VOICE_ID, crate::setup_svc::MALE_VOICE_NAME, crate::setup_svc::male_voice_ready(&env.data_dir)),
+        }));
         // 2026-12-30 0.4.8：设置页「AI 访问（MCP）」开关 + 本进程 exe 路径（MCP 配置里的 command）
         o.insert("aiAccess".into(), s.get("aiAccess").cloned().unwrap_or(json!(false)));
         o.insert("updateSource".into(), Value::String(str_field("updateSource", "auto")));

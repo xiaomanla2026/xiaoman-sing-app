@@ -714,6 +714,7 @@ pub fn build_plan_with_ckpt(runtime_dir: &Path, data_dir: &Path, out: &Path, ckp
     let want_voice = settings.get("voice").and_then(|v| v.as_str()).unwrap_or("");
     // 2026-12-23 Batch 49：统一音色解析规则：显式存在的 id → xiaoman-dsvc → voices 第一个（与 ensure_voice_ckpt / studio 一致；之前这里少了 fallback 到第一个）。
     let voice = voices.iter().find(|v| v.get("id").and_then(|x| x.as_str()) == Some(want_voice))
+        .or_else(|| voices.iter().find(|v| v.get("id").and_then(|x| x.as_str()) == Some(crate::setup_svc::DEFAULT_VOICE_ID)))
         .or_else(|| voices.iter().find(|v| v.get("id").and_then(|x| x.as_str()) == Some("xiaoman-dsvc")))
         .or_else(|| voices.first());
     // 2026-12-23 Batch 46：用户显式 paths 始终生效（之前找不到音色时 paths_val=None → 所有自定义路径被忽略，回到默认）。
@@ -728,7 +729,7 @@ pub fn build_plan_with_ckpt(runtime_dir: &Path, data_dir: &Path, out: &Path, ckp
         let ckpt_empty = pv.get("svcCkpt").and_then(|x| x.as_str()).map(|s| s.trim().is_empty()).unwrap_or(true);
         if ckpt_empty {
             if let Some(o) = pv.as_object_mut() {
-                o.insert("svcCkpt".into(), json!(j(&data_dir_str, &["svc", "exp", "xiaoman-dsvc", "model.pth"])));
+                o.insert("svcCkpt".into(), json!(j(&data_dir_str, &["svc", "exp", "voice-import", crate::setup_svc::DEFAULT_VOICE_ID, "model.pth"])));
             }
         }
         paths_val = Some(pv);
@@ -767,7 +768,13 @@ pub fn build_plan_with_ckpt(runtime_dir: &Path, data_dir: &Path, out: &Path, ckp
     if let Some(duet) = cfg_map.get_mut("duet").and_then(|v| v.as_object_mut()) {
         let default_ckpt = paths_val.as_ref().and_then(|p| p.get("svcCkpt")).and_then(|v| v.as_str()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
         for (cfg_key, set_key) in [("ckptFemale", "duetVoiceFemale"), ("ckptMale", "duetVoiceMale")] {
-            let want = settings.get(set_key).and_then(|v| v.as_str()).unwrap_or("").trim();
+            let want_raw = settings.get(set_key).and_then(|v| v.as_str()).unwrap_or("").trim();
+            // 2026-12-31：男声轨空/缺省 = 官方男声 nansheng-tenor2（按需下载）；女声轨空 = 跟随当前换声音色
+            let want_owned;
+            let want = if cfg_key == "ckptMale" && want_raw.is_empty() {
+                want_owned = crate::setup_svc::MALE_VOICE_ID.to_string();
+                want_owned.as_str()
+            } else { want_raw };
             let mut ck = String::new();
             if !want.is_empty() && !want.contains('/') && !want.contains('\\') && !want.contains("..") {
                 if let Some(v) = voices.iter().find(|v| v.get("id").and_then(|x| x.as_str()) == Some(want)) {

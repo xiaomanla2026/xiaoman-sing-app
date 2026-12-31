@@ -2180,6 +2180,10 @@ export const CSS = `
 .xm-ft-field { margin-bottom:15px; }
 .xm-ft-field-h { display:flex; align-items:center; gap:8px; font-size:11px; color:var(--ink-2); margin-bottom:7px; font-weight:600; }
 .xm-ft-val { margin-left:auto; color:var(--ink); font-variant-numeric:tabular-nums; }
+.xm-ft-dlrow { margin-left:auto; display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+.xm-ft-dlrow .xm-ft-val { margin-left:0; }
+.xm-ft-dlbtn { height:auto; padding:4px 9px; font-size:11px; line-height:1.4; }
+.xm-ft-dltag { font-size:10.5px; color:var(--ink-3); white-space:nowrap; }
 .xm-ft-mini { border:1px solid var(--line); background:var(--panel-2); color:var(--ink-2); border-radius:5px; font-size:10px; padding:1px 6px; cursor:pointer; }
 .xm-ft-ctl { display:flex; align-items:center; gap:10px; }
 .xm-ft-range { flex:1; height:5px; accent-color:var(--accent); cursor:pointer; }

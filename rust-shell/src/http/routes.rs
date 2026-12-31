@@ -40,6 +40,7 @@ pub(crate) const POST_ROUTES: &[&str] = &[
     "/api/dsh-xiaoman-cover/voice-remove",
     "/api/dsh-xiaoman-cover/voice-rename",
     "/api/dsh-xiaoman-cover/svc-model",
+    "/api/dsh-xiaoman-cover/voice-download",
     "/api/dsh-xiaoman-cover/pretrain-download",
     "/api/dsh-xiaoman-cover/settings",
     "/api/dsh-xiaoman-cover/tour",
@@ -185,6 +186,13 @@ pub(crate) fn route(stream: &mut TcpStream, ctx: &Ctx, method: &str, target: &st
                 let b = json_body(&body);
                 let (st, j) = crate::voices_svc::svc_model(&ctx.runtime_dir, &dd, &b);
                 return write_json_ns(stream, st, "OK", &j, head_only);
+            }
+            "/api/dsh-xiaoman-cover/voice-download" => {
+                let dd = data_dir(ctx);
+                let b = json_body(&body);
+                let (st, j) = crate::setup_svc::handle_voice_download(&ctx.runtime_dir, &dd, &b);
+                let reason = if st == 400 { "Bad Request" } else { "OK" };
+                return write_json_ns(stream, st, reason, &j, head_only);
             }
             "/api/dsh-xiaoman-cover/pretrain-download" => {
                 let dd = data_dir(ctx);

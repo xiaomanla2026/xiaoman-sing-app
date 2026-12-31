@@ -67,7 +67,21 @@ pub fn steps_for_plan(plan: &studio::PreparePlan, runtime_dir: &Path) -> Vec<Val
     if plan.asr {
         models.push(("asr", "装听词组件（Qwen3 ASR + 对齐，约 3.6 GB）".to_string()));
     }
-    setup_base::build_steps(&models)
+    let mut out = setup_base::build_steps(&models);
+    for (id, enabled, detail) in [
+        ("voice", plan.default_voice, "已有可用音色，不下载官方默认女声"),
+        ("voice_male", plan.voice_male, "只在对唱「两个声部一起换 / 只换男声」且缺男声时按需下载"),
+    ] {
+        if !enabled {
+            if let Some(st) = out.iter_mut().find(|x| x.get("id").and_then(|v| v.as_str()) == Some(id)) {
+                if let Some(o) = st.as_object_mut() {
+                    o.insert("state".into(), json!("skipped"));
+                    o.insert("detail".into(), json!(detail));
+                }
+            }
+        }
+    }
+    out
 }
 
 /// 未跑过准备时按当前配方返回步骤表；跑过（跑中/跑完）返回最近一次的状态。
@@ -248,6 +262,8 @@ pub struct InstallOpts {
     pub pretrain: bool,
     pub opentune: bool,
     pub default_voice: bool,
+    /// 2026-12-31：男声音色只在对唱「两个声部一起换 / 只换男声」且缺它时按需下载（不再进默认一键准备）
+    pub voice_male: bool,
     pub msst_home: Option<String>,
     pub asr_configured: bool,
 }
@@ -272,7 +288,7 @@ fn persist_default_voice_setting(home: &Path) {
         return;
     }
     if let Some(o) = cur.as_object_mut() {
-        o.insert("voice".into(), json!("xiaoman-dsvc"));
+        o.insert("voice".into(), json!(setup_svc::DEFAULT_VOICE_ID));
     }
     if let Err(e) = crate::settings_svc::atomic_write_settings(home, &cur) {
         crate::log(&format!("[rust-shell] persist_default_voice_setting: 写回失败（忽略）：{e}"));
@@ -516,7 +532,7 @@ pub fn run_install(engine_root: &Path, runtime_dir: &Path, home: &Path, o: &Inst
 
     // voice
     if !o.default_voice {
-        mark_skip("voice", "当前配方不装默认音色");
+        mark_skip("voice", "已有可用音色，不下载官方默认女声");
     } else {
         run_step("voice", || match setup_svc::install_default_voice(home) {
             Ok(m) => {
@@ -529,9 +545,9 @@ pub fn run_install(engine_root: &Path, runtime_dir: &Path, home: &Path, o: &Inst
         })?;
     }
 
-    // voice_male（2026-12-25：男声音色 nansheng-tenor2 加入默认链路下载，对唱双音色用）
-    if !o.default_voice {
-        mark_skip("voice_male", "当前配方不装默认音色");
+    // voice_male（2026-12-31：不再跟着默认一键准备下载；只在「两个声部一起换 / 只换男声」且缺男声时按需下载）
+    if !o.voice_male {
+        mark_skip("voice_male", "只在对唱「两个声部一起换 / 只换男声」且缺男声时按需下载");
     } else {
         run_step("voice_male", || match setup_svc::install_male_voice(home) {
             Ok(m) => {
@@ -662,6 +678,7 @@ fn run_prepare(runtime_dir: &Path, data_dir: &Path) -> Option<String> {
         pretrain: plan.pretrain,
         opentune: plan.opentune,
         default_voice: plan.default_voice,
+        voice_male: plan.voice_male,
         msst_home: plan.msst_home.clone(),
         asr_configured: plan.asr_configured,
     };
@@ -906,4 +923,58 @@ mod tests {
         assert!(!steps.iter().any(|x| x["id"] == "duet"));
         let _ = fs::remove_dir_all(&d);
     }
+
+    #[test]
+    fn voice_defaults_and_male_on_demand_needs() {
+        let n = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let d = std::env::temp_dir().join(format!("xm-voice-needs-{}-{}", std::process::id(), n));
+        let rt = d.join("runtime");
+        let home = d.join("home");
+        fs::create_dir_all(rt.join("plugin").join("assets")).unwrap();
+        fs::create_dir_all(&home).unwrap();
+        let catalog = json!({
+            "mirror": "",
+            "models": [],
+            "steps": [],
+            "recipes": [{"id": "fast", "name": "快速", "use": {"separate": null, "karaoke": null, "dereverb": null, "lyrics": null, "pitch": true}}]
+        });
+        fs::write(rt.join("plugin").join("assets").join("catalog.json"), catalog.to_string()).unwrap();
+        let needs_voice_ids = |needs: &[Value]| -> Vec<String> {
+            needs.iter().filter(|x| x["kind"] == "voice").filter_map(|x| x["id"].as_str().map(|s| s.to_string())).collect()
+        };
+        // 全新：默认女声（opencpop-1500）要下；对唱默认只换女声 → 男声不算缺件
+        fs::write(home.join("settings.json"), r#"{"recipe":{"id":"fast"}}"#).unwrap();
+        let plan = studio::prepare_plan(&rt, &home).unwrap();
+        assert!(plan.default_voice, "fresh needs default voice");
+        assert!(!plan.voice_male, "default duet=female must not require male voice");
+        let (_r, needs) = studio::recipe_and_needs(&rt, &home).unwrap();
+        assert_eq!(needs_voice_ids(&needs), vec![crate::setup_svc::DEFAULT_VOICE_ID.to_string()]);
+        // 两个声部一起换：缺男声 → needs 里出现 nansheng-tenor2，plan.voice_male = true
+        fs::write(home.join("settings.json"), r#"{"recipe":{"id":"fast"},"duetTarget":"both"}"#).unwrap();
+        let plan = studio::prepare_plan(&rt, &home).unwrap();
+        assert!(plan.voice_male);
+        let (_r, needs) = studio::recipe_and_needs(&rt, &home).unwrap();
+        let ids = needs_voice_ids(&needs);
+        assert!(ids.contains(&crate::setup_svc::DEFAULT_VOICE_ID.to_string()), "{:?}", ids);
+        assert!(ids.contains(&crate::setup_svc::MALE_VOICE_ID.to_string()), "{:?}", ids);
+        // 用户自己导入/训练了音色（不必下官方默认女声 / 官方男声）：默认女声与男声都不再算缺件
+        let own = home.join("voices").join("my-own-voice");
+        fs::create_dir_all(&own).unwrap();
+        fs::write(own.join("model.pth"), b"x").unwrap();
+        fs::write(own.join("voice.json"), r#"{"name":"我的声音"}"#).unwrap();
+        fs::write(home.join("settings.json"), r#"{"recipe":{"id":"fast"},"voice":"my-own-voice","duetTarget":"both","duetVoiceMale":"my-own-voice"}"#).unwrap();
+        let plan = studio::prepare_plan(&rt, &home).unwrap();
+        assert!(!plan.default_voice, "own voice satisfies voice need; do not force official download");
+        assert!(!plan.voice_male, "male track uses my own voice, no official male needed");
+        let (_r, needs) = studio::recipe_and_needs(&rt, &home).unwrap();
+        assert!(needs_voice_ids(&needs).is_empty(), "{:?}", needs_voice_ids(&needs));
+        // 男声轨空/缺省 = 官方男声 nansheng-tenor2；明确选它且没装 → 又是缺件
+        fs::write(home.join("settings.json"), r#"{"recipe":{"id":"fast"},"voice":"my-own-voice","duetTarget":"both","duetVoiceMale":""}"#).unwrap();
+        let (_r, needs) = studio::recipe_and_needs(&rt, &home).unwrap();
+        let ids = needs_voice_ids(&needs);
+        assert!(ids.contains(&crate::setup_svc::MALE_VOICE_ID.to_string()), "{:?}", ids);
+        assert!(!ids.contains(&crate::setup_svc::DEFAULT_VOICE_ID.to_string()), "{:?}", ids);
+        let _ = fs::remove_dir_all(&d);
+    }
+
 }

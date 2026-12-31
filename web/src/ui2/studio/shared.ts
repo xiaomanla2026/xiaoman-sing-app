@@ -62,8 +62,13 @@ export interface StudioState {
   duetTarget?: 'female' | 'male' | 'both';
   /** 对唱双音色：女声轨用哪个音色（voice id；空 = 跟随当前换声音色 voice） */
   duetVoiceFemale?: string;
-  /** 对唱双音色：男声轨用哪个音色（voice id；空 = 跟随当前换声音色 voice） */
+  /** 对唱双音色：男声轨用哪个音色（voice id；空/缺省 = 官方男声 nansheng-tenor2，按需下载） */
   duetVoiceMale?: string;
+  /** 2026-12-31：官方音色（默认女声 opencpop-专业女声 1500 步 / 男声 nansheng-tenor2）的安装与下载状态 */
+  officialVoices?: {
+    default: { id: string; name: string; installed: boolean; downloading?: { done: number; total: number; file?: string }; error?: string };
+    male: { id: string; name: string; installed: boolean; downloading?: { done: number; total: number; file?: string }; error?: string };
+  };
   uvr6Model?: string;
   uvr6Method?: 'mdx' | 'vr' | 'demucs';
   uvr6KaraokeModel?: string;

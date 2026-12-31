@@ -259,7 +259,7 @@ export function composeDetailed(raw: Float32Array, plan: Float32Array | null, op
   const decisions: NoteDecision[] = [];
   for (let k = 0; k < ops.length; k++) {
     const op = ops[k];
-    if (op.kind === 'cut' || op.kind === 'join' || op.kind === 'key') continue;
+    if (op.kind === 'cut' || op.kind === 'join') continue;
     const a = Math.max(0, op.a), b = Math.min(f.length, op.b);
     if (op.kind === 'snap' || op.kind === 'tune') {
       const center = op.kind === 'snap' ? 1 : op.center, flatten = op.kind === 'snap' ? 0 : op.flatten;
