@@ -5,7 +5,7 @@
  * 点声音/双人合唱段：在条下方展开设置面板（模式 自动/双人合唱/独唱、我的声音、换哪个声部、第二人声音色/模型下载、训练我的声音）。
  * 自动识别到对唱时（job.duet.enabled=true）：条下方弹气泡 5.5 秒 + 标记「对唱」。
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Job } from '../core/jobTypes';
 
 type Voice = { id: string; name: string };
@@ -59,6 +59,11 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
   const [mdlBusy, setMdlBusy] = useState(false);
   const [mdlErr, setMdlErr] = useState('');
   const [bubble, setBubble] = useState<string>('');
+  const barRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLButtonElement>(null);
+  const arrowRef = useRef<HTMLButtonElement>(null);
+  const extraRef = useRef<HTMLDivElement>(null);
+  const extraInnerRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const seenRef = useRef('');
   const bubbleTimer = useRef(0);
@@ -82,6 +87,48 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
   useEffect(() => {
     if (expanded) bumpIdle(); else window.clearTimeout(idleTimer.current);
   }, [expanded]);
+
+  // 2026-12-31：像主页底部播放条一样用 rAF 逐帧改宽（环境开了「减少动画」时 CSS transition 会被压成 0，
+  // 所以不用 transition，手动一点点拉长/收回）；展开 900ms、收回 480ms，和播放条同一套缓动。
+  const anim = useRef(0);
+  const firstAnim = useRef(true);
+  useLayoutEffect(() => {
+    const bar = barRef.current, main = mainRef.current, arrow = arrowRef.current;
+    const extra = extraRef.current, inner = extraInnerRef.current;
+    if (!bar || !main || !arrow || !extra || !inner) return;
+    const base = main.offsetWidth + arrow.offsetWidth + 10;
+    const extraW = inner.scrollWidth;
+    cancelAnimationFrame(anim.current);
+    if (firstAnim.current) {
+      firstAnim.current = false;
+      extra.style.width = '0px';
+      extra.style.opacity = '0';
+      extra.style.pointerEvents = 'none';
+      bar.style.width = base + 'px';
+      return;
+    }
+    const target = expanded ? base + extraW : base;
+    const curW = parseFloat(bar.style.width) || bar.getBoundingClientRect().width;
+    const curE = parseFloat(extra.style.width) || 0;
+    const curOp = parseFloat(extra.style.opacity) || 0;
+    const toE = expanded ? extraW : 0;
+    const toOp = expanded ? 1 : 0;
+    const dur = expanded ? 900 : 480;
+    const t0 = performance.now();
+    const ease = (x: number) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / dur);
+      const e = ease(k);
+      bar.style.width = (curW + (target - curW) * e) + 'px';
+      extra.style.width = (curE + (toE - curE) * e) + 'px';
+      extra.style.opacity = String(curOp + (toOp - curOp) * e);
+      extra.style.pointerEvents = expanded && e > .55 ? 'auto' : (curOp > .55 && !expanded && k < .4 ? 'auto' : 'none');
+      if (k < 1) anim.current = requestAnimationFrame(step);
+    };
+    anim.current = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(anim.current);
+  }, [expanded]);
+  useEffect(() => () => cancelAnimationFrame(anim.current), []);
 
   const toggleExpand = () => {
     if (expanded) { setOpen(false); setExpanded(false); return; }
@@ -156,6 +203,12 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
     ? (duet ? (duet.enabled === true ? '对唱' : '独唱') : (mode === 'off' ? '独唱' : (mode === 'on' ? '对唱' : '')))
     : '';
   const liveTagDuet = liveTag === '对唱';
+  // 学歌开始/结束出现 独唱·对唱 标记时，收起状态下重新量一次宽度，免得被固定宽度裁掉
+  useLayoutEffect(() => {
+    if (expanded) return;
+    const bar = barRef.current, main = mainRef.current, arrow = arrowRef.current;
+    if (bar && main && arrow) bar.style.width = (main.offsetWidth + arrow.offsetWidth + 10) + 'px';
+  }, [liveTag]);
 
   const save = async (patch: Record<string, unknown>) => {
     setMsg('');
@@ -239,16 +292,16 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
   return (
     <div ref={wrapRef} className={'xm-brandbar-wrap' + (expanded ? ' is-open' : '') + (open ? ' is-panel' : '') + (bubble ? ' is-alert' : '')}
       onPointerDown={() => bumpIdle()} onKeyDown={() => bumpIdle()}>
-      <div className="xm-brandbar">
-        <button type="button" className="xm-brand-main" aria-expanded={expanded} aria-label={expanded ? '收起声音与双人合唱快捷条' : '展开声音与双人合唱快捷条'}
+      <div className="xm-brandbar" ref={barRef}>
+        <button type="button" className="xm-brand-main" ref={mainRef} aria-expanded={expanded} aria-label={expanded ? '收起声音与双人合唱快捷条' : '展开声音与双人合唱快捷条'}
           title={expanded ? '收起' : '我的声音 · 双人合唱'} onClick={toggleExpand}>
           <span className="xm-brandbar-logo" aria-hidden>♪</span>
           <span className="xm-brandbar-name">小满的歌</span>
           {liveTag ? <span className={'xm-brandbar-tag' + (liveTagDuet ? ' is-duet' : '')}>{liveTag}</span> : null}
         </button>
 
-        <div className={'xm-brand-extra' + (expanded ? ' is-on' : '')} aria-hidden={!expanded}>
-          <div className="xm-brand-extra-in">
+        <div className={'xm-brand-extra' + (expanded ? ' is-on' : '')} ref={extraRef} aria-hidden={!expanded}>
+          <div className="xm-brand-extra-in" ref={extraInnerRef}>
             <span className="xm-brandbar-sep" aria-hidden />
             <button type="button" className="xm-brand-part" tabIndex={expanded ? 0 : -1} aria-expanded={open} aria-label={`我的声音：${curVoiceName}，点击修改`}
               onClick={togglePanel}>
@@ -270,7 +323,7 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
           </div>
         </div>
 
-        <button type="button" className="xm-brand-arrow" aria-expanded={expanded} aria-label={expanded ? '缩回去' : '展开'} title={expanded ? '缩回去' : '展开'}
+        <button type="button" className="xm-brand-arrow" ref={arrowRef} aria-expanded={expanded} aria-label={expanded ? '缩回去' : '展开'} title={expanded ? '缩回去' : '展开'}
           onClick={toggleExpand}>{arrowIco(expanded)}</button>
       </div>
 

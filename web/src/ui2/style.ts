@@ -2474,9 +2474,9 @@ pre.xm-ai-code { margin-bottom: 0; overflow: auto; max-height: 280px; }
 
 
 /* 2026-12-31 17:50 左上角 LOGO 条展开式「我的声音 / 双人合唱」快捷条（像播放条一样拉长/缩回，8 秒不操作自动缩回） */
-.xm-home-top { z-index: 65; }
+.xm-home-top { z-index: 65; align-items: flex-start; }
 .xm-brandbar-wrap { position: relative; display: flex; flex-direction: column; align-items: flex-start; max-width: calc(100vw - 130px); z-index: 66; }
-.xm-brandbar { display: inline-flex; align-items: center; max-width: 100%; height: 38px; border-radius: 999px; background: rgba(255,255,255,.5); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.62), 0 10px 26px -18px rgba(30,52,102,.5); padding: 0 5px; transition: background .22s var(--ease), box-shadow .22s var(--ease); }
+.xm-brandbar { display: inline-flex; align-items: center; max-width: 100%; height: 38px; overflow: hidden; flex: none; border-radius: 999px; background: rgba(255,255,255,.5); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.62), 0 10px 26px -18px rgba(30,52,102,.5); padding: 0 5px; transition: background .22s var(--ease), box-shadow .22s var(--ease); }
 .xm-night .xm-brandbar { background: rgba(14,24,50,.5); box-shadow: inset 0 0 0 1px rgba(160,200,255,.18), 0 10px 26px -18px rgba(0,0,0,.6); }
 .xm-brandbar-wrap.is-open .xm-brandbar, .xm-brandbar-wrap.is-panel .xm-brandbar { background: rgba(255,255,255,.66); box-shadow: inset 0 0 0 1px rgba(255,255,255,.78), 0 14px 34px -18px rgba(30,52,102,.55); }
 .xm-night .xm-brandbar-wrap.is-open .xm-brandbar, .xm-night .xm-brandbar-wrap.is-panel .xm-brandbar { background: rgba(20,34,66,.66); box-shadow: inset 0 0 0 1px rgba(160,200,255,.28), 0 14px 34px -18px rgba(0,0,0,.65); }
@@ -2486,9 +2486,8 @@ pre.xm-ai-code { margin-bottom: 0; overflow: auto; max-height: 280px; }
 .xm-brandbar-name { font-size: 14px; font-weight: 800; letter-spacing: .02em; }
 .xm-brandbar-tag { font-size: 10.5px; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); line-height: 1.5; }
 .xm-brandbar-tag.is-duet { background: color-mix(in srgb, var(--sky) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sky) 36%, transparent); }
-.xm-brand-extra { display: flex; align-items: center; max-width: 0; opacity: 0; overflow: hidden; transition: max-width .36s var(--ease), opacity .22s ease; }
-.xm-brand-extra.is-on { max-width: 500px; opacity: 1; }
-.xm-brand-extra-in { display: flex; align-items: center; flex: none; height: 38px; }
+.xm-brand-extra { display: flex; align-items: center; width: 0; opacity: 0; overflow: hidden; flex: none; pointer-events: none; }
+.xm-brand-extra-in { display: flex; align-items: center; flex: none; height: 38px; width: max-content; }
 .xm-brandbar-sep { width: 1px; height: 18px; margin: 0 3px; background: var(--line); flex: none; }
 .xm-brand-part { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 7px; border-radius: 10px; cursor: pointer; text-align: left; color: var(--ink); white-space: nowrap; transition: background .15s ease; }
 .xm-brand-part:hover { background: rgba(255,255,255,.42); }
@@ -2552,8 +2551,8 @@ pre.xm-ai-code { margin-bottom: 0; overflow: auto; max-height: 280px; }
 .xm-island-foot { padding-top: 10px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .xm-island-train { display: inline-flex; align-items: center; height: 32px; padding: 0 13px; border-radius: 999px; font-size: 12.5px; font-weight: 700; color: var(--ink); background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; cursor: pointer; }
 .xm-island-train:hover { background: var(--panel-hover); }
-@media (max-width: 900px) { .xm-brand-extra.is-on { max-width: 340px; } .xm-brand-part-v { max-width: 120px; } .xm-brand-part-txt { max-width: 120px; } }
-@media (prefers-reduced-motion: reduce) { .xm-brandbar, .xm-brand-extra, .xm-brand-arrow, .xm-brandbar-wrap.is-alert .xm-brandbar, .xm-island-toast, .xm-island-panel { transition: none; animation: none; } }
+@media (max-width: 900px) { .xm-brand-part-v { max-width: 120px; } .xm-brand-part-txt { max-width: 120px; } }
+@media (prefers-reduced-motion: reduce) { .xm-brandbar, .xm-brand-arrow, .xm-brandbar-wrap.is-alert .xm-brandbar, .xm-island-toast, .xm-island-panel { transition: none; animation: none; } }
 `;
 
 export const TOOLCARD_CSS = `
