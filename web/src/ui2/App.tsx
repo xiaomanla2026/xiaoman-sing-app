@@ -34,7 +34,7 @@ function Toast() {
   return (
     <div className="xm-toasts" aria-live="polite">
       {s.error ? (
-        <div className="xm-toast is-error" role="alert">
+        <div className="xm-toast xm-toast-err" role="alert">
           <span>{s.error}</span>
           <button type="button" className="xm-toast-x" aria-label="关闭错误提示" title="关闭" onClick={() => engine.clearError()}>✕</button>
         </div>

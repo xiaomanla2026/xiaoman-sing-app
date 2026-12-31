@@ -295,7 +295,7 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
   );
 
   return (
-    <div ref={wrapRef} className={'xm-brandbar-wrap' + (expanded ? ' is-open' : '') + (open ? ' is-panel' : '') + (bubble ? ' is-alert' : '')}
+    <div ref={wrapRef} className={'xm-brandbar-wrap' + (expanded ? ' xm-bb-open' : '') + (open ? ' xm-bb-panel' : '') + (bubble ? ' xm-bb-alert' : '')}
       onPointerDown={() => bumpIdle()} onKeyDown={() => bumpIdle()}>
       <div className="xm-brandbar" ref={barRef}>
         <button type="button" className="xm-brand-main" ref={mainRef} aria-expanded={expanded} aria-label={expanded ? '收起声音与双人合唱快捷条' : '展开声音与双人合唱快捷条'}

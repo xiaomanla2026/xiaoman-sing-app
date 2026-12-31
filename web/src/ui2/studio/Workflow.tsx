@@ -826,7 +826,7 @@ export function Workflow({ s, localUse, reload, saveState, saveError }: Workflow
               <span className="xm-wf-sep">·</span>
               <span>{v.requiredOn}/5 必选 · {v.optionalOn} 个可选</span>
               <span className="xm-wf-sep">·</span>
-              <span className={'xm-wf-save is-' + (hasPend ? 'pending' : saveState)}>
+              <span className={'xm-wf-save ' + (hasPend ? 'is-pending' : saveState === 'error' ? 'xm-wf-error' : 'is-' + saveState)}>
                 {savingPend ? '保存中…' : hasPend ? `${pendCount} 项待保存` : saveState === 'saving' ? '保存中…' : saveState === 'error' ? '保存失败' : editing ? '已保存' : '只读'}
               </span>
             </div>
@@ -836,7 +836,7 @@ export function Workflow({ s, localUse, reload, saveState, saveError }: Workflow
           </div>
           {showValidate ? (
             <ul className="xm-wf-issues">
-              {v.issues.map((it, i) => <li key={i} className={'is-' + it.level}>{it.text}</li>)}
+              {v.issues.map((it, i) => <li key={i} className={it.level === 'error' ? 'xm-wf-error' : 'is-' + it.level}>{it.text}</li>)}
             </ul>
           ) : null}
           {saveState === 'error' && saveError ? (
