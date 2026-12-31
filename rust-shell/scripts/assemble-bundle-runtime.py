@@ -6,6 +6,7 @@
   plugin/   <- dsh-xiaoman-cover/runtime/plugin/{assets,engine,bridge}  （插件 build.mjs 的产物）
                + dsh-xiaoman-cover/package.json + README.md       （当前版，不取旧副本）
   docs/     <- dsh-xiaoman-cover/docs/说明书-*-详细版.{html,md,pdf} -> manual.{html,md,pdf}
+               + dsh-xiaoman-cover/docs/更新说明-*                    -> 同名文件
                + dsh-xiaoman-cover/docs/screenshots/*              -> docs/screenshots/
 
 用法：
@@ -69,6 +70,9 @@ def planned(ui: Path, plugin: Path):
         if not cands:
             raise SystemExit(f"插件 docs 缺 说明书-*-详细版.{ext}: {docs}")
         out[f"docs/manual.{ext}"] = cands[-1]
+    for p in sorted(docs.glob("更新说明-*")):
+        if p.is_file() and p.suffix in (".md", ".html", ".pdf"):
+            out["docs/" + p.name] = p
     shots = docs / "screenshots"
     if not shots.is_dir():
         raise SystemExit(f"插件 docs 缺 screenshots/: {shots}")

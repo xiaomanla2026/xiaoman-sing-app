@@ -4,16 +4,17 @@
 
 ## 下载（Windows 安装包）
 
-**当前已发布：0.4.9（2026-12-30）**。它是 **Rust 壳**（Tauri 2）单文件 NSIS 安装包 `xiaoman-sing-0.4.9-windows-x64-setup.exe`（约 9MB，**随包附带详细说明书**），不需要 Node.js——安装完成页有两个选项：「运行 XiaomanSing（打开软件）」和「查看详细说明书」。从 0.4.5 起「关于 → 检查更新」恢复可用：查到新版会给下载直链，下载后先退出软件再运行安装包（歌库、模型、设置都在数据目录，不动）。
+**当前已发布：0.4.10（2026-12-31）**。它是 **Rust 壳**（Tauri 2）单文件 NSIS 安装包 `xiaoman-sing-0.4.10-windows-x64-setup.exe`（**随包附带详细说明书**；附件大小与校验见 release 页），不需要 Node.js——安装完成页有两个选项：「运行 XiaomanSing（打开软件）」和「查看详细说明书」。从 0.4.5 起「关于 → 检查更新」恢复可用；0.4.9 起 Windows 支持「立即更新」（下载 → SHA-256 校验 → 静默安装 → 自动重开）与「更新源」下拉（自动 / 仅连接 GitHub / 仅使用 ModelScope / 仅使用加速代理）；Linux 不支持一键更新，仍手动下载 AppImage / deb（查到新版先退出软件再运行安装包；歌库、模型、设置都在数据目录，不动）。
 
-> **0.4.9 说明**：修复 0.4.8 的「AI 访问」入口——原来卡片放在已不用的旧设置页里点不到，现在单独成「更多 → 其他工具 → AI 访问」一页：打开开关，复制 MCP 配置到支持 MCP 的 AI 客户端即可（默认关）。其余同 0.4.8。另外加了「立即更新」：在「关于」页或启动时的更新弹窗点「立即更新」，就能按更新源自动下载新版安装包（SHA-256 校验）→ 静默安装 → 自动重新打开；「关于」页还加了「更新源」下拉：自动（官方镜像、GitHub、加速代理）/ 仅连接 GitHub / 仅使用官方镜像 / 仅使用加速代理。
-> **0.4.8 说明**：① 新增「AI 访问（MCP）」——软件自带的 `xiaoman-rust-shell.exe --mcp` 提供标准 stdio MCP 服务，12 个工具与 DSH 主插件的 `music_*` 一一对应；开关默认关，在学歌设置 → 常用 →「AI 访问（MCP）」打开，同处可复制配置。② 默认配方更新：人声分离换 `sep-resurrection`、拆主唱换 `kara-anvuew`（ov2 加速），推荐模型约 3.4GB → 约 1.3GB。③ 拆主唱质检修复（纯和声段不再误回退整轨）+ 警告措辞改为「主唱分轨异常」。配套 DSH 主插件 `dsh-xiaoman-cover` 0.4.8；点歌插件线按自己的节奏发版，保持 0.4.7，不随本版发布。
-> **2026-12-31 本地整理（0.4.10 攒批中，未发版）**：清掉已退役的 web 死代码（`learner.ts`、`library/editor` 只留类型、旧 ui 产物）；插件仓里只测死代码的旧 vitest 用例（rerun-cache / storage-slim）也一并移除；Rust 壳 `cargo check --release` 0 告警。当前基线：`cargo test --release` 139 passed / 2 ignored、`tsc --noEmit` 0 error；下文历史段落里 0.4.3 时的「14 文件 / 107 tests」是当时数据，已不代表现状。
+> **0.4.10 说明**：① 主页左上角「小满的歌」LOGO 条可点开快捷条「我的声音 / 双人合唱」：切换当前音色、双人合唱（自动识别 / 双人合唱 / 独唱）、换哪个声部（女声 / 男声 / 两个一起换），缺官方音色原地下载，带「训练我的声音」入口；学歌 / 重唱时 LOGO 条标出「独唱 / 对唱」，自动识别到双人合唱会弹气泡约 5.5 秒。② 默认女声换成「opencpop-专业女声（1500步）」（voice id `opencpop-1500`），男声 `nansheng-tenor2` 改为按需下载（默认对唱只换女声，选男声 / 两个一起换且缺男声时才提示下载）；拆男女声页显示各轨音色是否已下载、可直接点按钮下载，并新增「训练我的声音 →」按钮。③ 混音新增「自动压伴奏」（默认开）：按人声实际在唱的片段匹配响度，自动让伴奏低于人声约 3.5 dB，可在混音步骤调数值或关闭；对唱保持原比例；修音页试听与保存重唱同步使用。④ 对唱检测修正：按女声 / 男声主导段的中位音高比较（女声 ≥180Hz 且 ≥ 男声 ×1.25 才算对唱），默认只换女声；修音页重唱 / 试听把另一声部按学歌同比例混回。⑤ 修音引擎修掉局部半频、深坑、短尖刺造成的音高跳变；F0 裁判（judge）以 FCPE / RMVPE 为主候选（默认 RMVPE）、增加置信度加权，原曲参考只作平票 tie-break。⑥ 歌词时间轴缩放只在命中率明显变好时采用、过滤标题行；后台补词更准。⑦ 训练页新增三个选项：验证间隔（默认 150 步）、随机变调增强（默认开）、优化器（默认 Muon，可选 AdamW）；修掉「点开始训练立刻失败：ModuleNotFoundError: No module named 'tensorboard'」（引擎依赖补 tensorboard，一键准备自动补装，并给官方 saver.py 打幂等容错补丁）。⑧ 换声推理新增 method（euler / rk4，auto = 默认 euler）与 t_start（0–1，默认 0.0）；界面弹层提升到 top layer。⑨ 学歌提速：默认关的局部 CREPE 兜底不再白跑（省约 80–100 秒），学歌配置页探测换声桥超时 1200ms → 200ms；换声桥 `EADDRINUSE` 时先探 `/health`、自己的 home 就退出复用。⑩ 关于页更新源下拉改短标签 + 说明行；瘦身清理已退役代码与旧副本（Rust 壳编译 0 告警）。附件：Windows `xiaoman-sing-0.4.10-windows-x64-setup.exe`、Linux `XiaomanSing_0.4.10_linux-x64.AppImage` / `.deb`、DSH 主插件 `dsh-xiaoman-cover-0.4.10.tgz`；配套点歌插件线 QQ 插件 `dsh-xiaoman-qq` 0.4.8（Linux 适配版随本版发），AstrBot / Coopanion 保持 0.4.7。
+> **0.4.9 说明**：修复 0.4.8 的「AI 访问」入口——原来卡片放在已不用的旧设置页里点不到，0.4.9 起单独成「更多 → 其他工具 → AI 访问」一页：打开开关，复制 MCP 配置到支持 MCP 的 AI 客户端即可（默认关）。其余同 0.4.8。另外加了「立即更新」：在「关于」页或启动时的更新弹窗点「立即更新」，就能按更新源自动下载新版安装包（SHA-256 校验）→ 静默安装 → 自动重新打开；「关于」页还加了「更新源」下拉：自动（推荐，按顺序换源：ModelScope 国内 → ModelScope 国际站 → Hugging Face → GitHub → 加速代理）/ 仅连接 GitHub / 仅使用 ModelScope / 仅使用加速代理。
+> **0.4.8 说明**：① 新增「AI 访问（MCP）」——软件自带的 `xiaoman-rust-shell.exe --mcp` 提供标准 stdio MCP 服务，12 个工具与 DSH 主插件的 `music_*` 一一对应；开关默认关，可复制 MCP 配置（0.4.9 起入口为「更多 → 其他工具 → AI 访问」独立页）。② 默认配方更新：人声分离换 `sep-resurrection`、拆主唱换 `kara-anvuew`（ov2 加速），推荐模型约 3.4GB → 约 1.3GB。③ 拆主唱质检修复（纯和声段不再误回退整轨）+ 警告措辞改为「主唱分轨异常」。配套 DSH 主插件 `dsh-xiaoman-cover` 0.4.8；点歌插件线按自己的节奏发版，保持 0.4.7，不随本版发布。
+> **0.4.10 整理说明**：清掉已退役的 web 死代码（`learner.ts`、`library/editor` 只留类型、旧 ui 产物）；插件仓里只测死代码的旧 vitest 用例（rerun-cache / storage-slim）也一并移除；Rust 壳 `cargo check --release` 0 告警。整理后基线：`cargo test --release` 141 passed / 2 ignored（Linux 143 passed / 2 ignored）、`tsc --noEmit` 0 error；下文历史段落里 0.4.3 时的「14 文件 / 107 tests」是当时数据，已不代表现状。
 
-- **ModelScope**（国内直连，直链）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.9-windows-x64-setup.exe
-- **ModelScope 国际站**：https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.9-windows-x64-setup.exe
-- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-0.4.9-windows-x64-setup.exe
-- **GitHub Releases**（直链）：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/download/v0.4.9/xiaoman-sing-0.4.9-windows-x64-setup.exe
+- **ModelScope**（国内直连，直链）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.10-windows-x64-setup.exe
+- **ModelScope 国际站**：https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.10-windows-x64-setup.exe
+- **Hugging Face**：https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/resolve/main/xiaoman-sing-0.4.10-windows-x64-setup.exe
+- **GitHub Releases**（直链）：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/download/v0.4.10/xiaoman-sing-0.4.10-windows-x64-setup.exe
 - 发布页（更新说明）：https://github.com/xiaomanla2026/xiaoman-sing-app/releases/latest
 
 > 0.4.4 旧附件已按平台改名：GitHub 上 0.4.4 的 Windows 包叫 `xiaoman-sing-0.4.4-windows-x64-setup.exe`（原 `XiaomanSing_0.4.4_x64-setup.exe`），ModelScope 上仍是 `xiaoman-sing-0.4.4-setup.exe`。
@@ -28,6 +29,7 @@
 
 ## 下载（Linux 版）
 
+- **0.4.10（Rust 壳，Ubuntu 24.04；2026-12-31）**：`XiaomanSing_0.4.10_linux-x64.AppImage`（绿色包，加执行权限后直接运行）与 `XiaomanSing_0.4.10_linux-x64.deb`（`sudo apt install ./XiaomanSing_0.4.10_linux-x64.deb`，装完在应用菜单找「小满的歌 / XiaomanSing」；原文件名 `XiaomanSing_0.4.10_amd64.AppImage` / `XiaomanSing_0.4.10_amd64.deb` 为同内容副本）。含 0.4.10 全部更新（LOGO 快捷条、默认新女声、自动压伴奏、对唱检测修正、修音引擎修复、训练三选项等）。下载：本页 [GitHub Releases v0.4.10](https://github.com/xiaomanla2026/xiaoman-sing-app/releases/tag/v0.4.10) 附件、[ModelScope 国内](https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/files)、[ModelScope 国际站](https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/files)、[Hugging Face](https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/tree/main)。**Linux 暂不支持「立即更新」一键更新，仍需手动下载 AppImage / deb。**
 - **0.4.9（Rust 壳，Ubuntu 24.04；2026-12-30 用 WSL 重打）**：`XiaomanSing_0.4.9_linux-x64.AppImage`（绿色包，加执行权限后直接运行；97,839,608 B）与 `XiaomanSing_0.4.9_linux-x64.deb`（`sudo apt install ./XiaomanSing_0.4.9_linux-x64.deb`，10,264,498 B；装完在应用菜单找「小满的歌 / XiaomanSing」；原文件名 `XiaomanSing_0.4.9_amd64.AppImage` / `XiaomanSing_0.4.9_amd64.deb`）。含 0.4.9 全部更新（AI 访问 MCP、默认配方 sep-resurrection + kara-anvuew ov2、拆主唱质检与措辞修复）。下载：本页 [GitHub Releases v0.4.9](https://github.com/xiaomanla2026/xiaoman-sing-app/releases/tag/v0.4.9) 附件、[ModelScope 国内](https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/files)、[ModelScope 国际站](https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/files)、[Hugging Face](https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/tree/main)。
 - **0.4.7（Rust 壳，Ubuntu 24.04 实测；2026-12-27 用 WSL 重打）**：`XiaomanSing_0.4.7_linux-x64.AppImage`（绿色包，加执行权限后直接运行）与 `XiaomanSing_0.4.7_linux-x64.deb`（`sudo apt install ./XiaomanSing_0.4.7_linux-x64.deb`，装完在应用菜单找「小满的歌 / XiaomanSing」；原文件名 `XiaomanSing_0.4.7_amd64.AppImage` / `XiaomanSing_0.4.7_amd64.deb`）。下载：本页 [GitHub Releases v0.4.7](https://github.com/xiaomanla2026/xiaoman-sing-app/releases/tag/v0.4.7) 附件、[ModelScope 国内](https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/files)、[ModelScope 国际站](https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/files)、[Hugging Face](https://huggingface.co/datasets/mmsljy/xiaoman-sing-app/tree/main)。桌面本体与 0.4.5 相比只有版本号变化（0.4.7 的修复在 DSH 插件端）。
 - **0.4.5 的 Linux 包没有单独发**（当时只重打了 Windows）；Linux 用 0.4.7 即可，内容含 0.4.5 的更新（对唱双音色、说明书入口等）。
@@ -37,6 +39,43 @@
 
 
 学歌环境、模型、音色都在软件的「更多 → 设置 → 一键准备」里下载（不碰你别的 Python 环境）。
+
+## 0.4.10 更新内容（2026-12-31，正式版）
+
+- **主页 LOGO 快捷条「我的声音 / 双人合唱」**（新增）：左上角「小满的歌」LOGO 条点开后慢慢拉长（展开 1.2 秒 / 收回 0.72 秒，8 秒不操作自动缩回），露出当前音色与对唱模式；面板里可切双人合唱三选（自动 = 默认自动识别 / 双人合唱 / 独唱）、我的声音、换哪个声部（女声 / 男声 / 两个一起换）、第二人声音色与官方音色原地下载、缺 aufr33 模型下载、训练我的声音入口。学歌 / 重唱进行中 LOGO 条上标出「独唱 / 对唱」，自动识别到双人合唱弹气泡约 5.5 秒。
+- **默认音色换了**：默认女声换成「opencpop-专业女声（1500步）」（voice id `opencpop-1500`）；男声 `nansheng-tenor2` 改为按需下载（默认对唱只换女声，只有选「两个声部一起换」或只换男声且缺男声时才提示下载）；拆男女声页显示各轨音色是否已下载、可直接点按钮下载，并新增「训练我的声音 →」入口。
+- **混音「自动压伴奏」默认开**：按人声实际在唱的片段匹配响度，自动让伴奏低于人声约 3.5 dB（可在混音步骤调数值或关闭，回到手动比例）；修音页试听与保存重唱同步使用；对唱保持原比例。
+- **对唱检测修正**：按女声主导段 / 男声主导段的中位音高比较（女声 ≥180Hz 且 ≥ 男声 ×1.25 才算对唱），不再把男声独唱误判成对唱，也不会因前 30 秒是男声主歌把真对唱误判成独唱；默认只换女声。
+- **修音引擎修复**：修掉局部半频、深坑、短尖刺造成的音高跳变；F0 裁判（judge）增加置信度加权，原曲参考只作平票 tie-break（FCPE / RMVPE 主候选、默认 RMVPE）；对唱模式下重唱 / 试听把另一声部按学歌同比例混回。
+- **歌词**：官方时间轴缩放改成「缩放后命中率明显变好才采用」，过滤带影视后缀的 LRC 标题行；后台补词更准。
+- **训练页三选项 + 修训练启动失败**：验证间隔（默认 150 步）、随机变调增强（默认开）、优化器（默认 Muon，可选 AdamW）；修掉点开始训练立刻失败 `ModuleNotFoundError: No module named 'tensorboard'`（引擎依赖补 tensorboard，一键准备自动补装，并给官方 `saver.py` 打幂等容错补丁）。
+- **换声推理新增参数**：`method`（euler / rk4，auto = 默认 euler）与 `t_start`（0–1，默认 0.0）。
+- **学歌提速**：默认关的局部 CREPE 兜底不再白跑（省约 80–100 秒），真正运行时用 `MIOPEN_FIND_MODE=FAST`；学歌配置页探测换声桥超时 1200ms → 200ms。
+- **换声桥**：`EADDRINUSE` 时先探 `/health`，自己的 home 就退出复用（不再堆多个桥实例）。
+- **界面与瘦身**：界面弹层提升到 top layer；关于页更新源下拉改短标签 + 说明行；全局悬浮播放条在面板隐藏时也能出现；清理已退役的 TS/Python 代码和无引用旧文件，Rust 壳编译 0 告警。
+- **配套点歌插件线**：QQ 点歌插件 `dsh-xiaoman-qq` 0.4.8（Linux 适配版随本版发：Linux 自带 NapCat 与 Linux QQ 启动、不用另装 QQ；Linux 语音 TTS 包；跨平台修复）；AstrBot 点歌插件 0.4.7、Coopanion 扩展 0.4.7 未动。**QQ 插件目前还没有读 `job.duet`、没有对唱提示。**
+
+## 0.4.9 更新内容（2026-12-30，正式版）
+
+- 修复 0.4.8 的「AI 访问（MCP）」入口：单独成「更多 → 其他工具 → AI 访问」一页（默认关；允许 AI 客户端访问开关 / 访问状态 / 交给 AI 配置（复制指令）/ 客户端配置（复制配置、复制命令））。
+- 桌面软件 0.4.9：「关于」页 / 更新弹窗加「立即更新」（下载 → SHA-256 校验 → 静默安装 → 自动重启）与「更新源」下拉（自动 / 仅连接 GitHub / 仅使用 ModelScope / 仅使用加速代理；0.4.10 改短标签 + 说明行）。
+- DSH 插件本身仍在 DSH 插件页更新；配套桌面软件 0.4.9；点歌三端保持 0.4.7 不变。
+
+## 0.4.8 更新内容（2026-12-30，正式版）
+
+- 新增「AI 访问（MCP）」：同一份 `xiaoman-rust-shell.exe --mcp` 提供标准 stdio MCP 服务，12 个工具与 DSH 主插件的 `music_*` 一一对应；开关默认关。
+- 默认推荐配方更新：人声分离 `sep-kim` → `sep-resurrection`、拆主唱 `kara-becruily` → `kara-anvuew`（ov2 加速配置，质量一样、快约 1/3）。
+- 拆主唱质检修复：主唱轨完全静音（≤ −80 dB）的纯和声 / 二胡段不再算坏帧；警告措辞改为「主唱分轨异常」。
+- 清理一批不可达旧代码与旧测试；配套 DSH 主插件 0.4.8；点歌插件线保持 0.4.7。
+
+## 0.4.7 更新内容（2026-12-27）
+
+- Linux 外链改用系统浏览器打开；「检查更新」按平台给包（AppImage / deb / exe）。
+
+## 0.4.6 更新内容（2026-12-27）
+
+- DSH 插件端音频 / 图片 / 文件等有限响应先完整读进内存再交给页面，修 DSH 宿主在大音频响应背压下崩溃（学歌进度 SSE 仍透传）。
+- 桌面软件 0.4.6 与 0.4.5 内容相同（仅版本号统一、重打安装包）。
 
 ## 0.4.4 更新内容（2026-12-24，正式版）
 
@@ -223,8 +262,8 @@
 
 ## 安装
 
-- **Windows**：双击 `xiaoman-sing-0.4.4-windows-x64-setup.exe`（原 `XiaomanSing_0.4.4_x64-setup.exe`）一路下一步（当前用户安装，不需要管理员，默认装到 `%LOCALAPPDATA%\XiaomanSing`）；装完开始菜单 / 桌面有「小满的歌 / XiaomanSing」。**完成页两个选项**：「运行 XiaomanSing（打开软件）」和「查看详细说明书」（打开随安装包附带的详细说明书 `bundle-runtime\docs\manual.html`，同目录有 `manual.pdf`、`manual.md`）。
-- **Linux**：AppImage 加执行权限直接运行；deb 用 `sudo apt install ./XiaomanSing_0.4.4_linux-x64.deb`（原 `XiaomanSing_0.4.4_amd64.deb`），装完应用菜单找「小满的歌 / XiaomanSing」（详见 `dsh-xiaoman-cover` 仓库的详细说明书 2.5）。
+- **Windows**：双击 `xiaoman-sing-0.4.10-windows-x64-setup.exe`（0.4.4 时旧名 `XiaomanSing_0.4.4_x64-setup.exe`，之后按平台改名）一路下一步（当前用户安装，不需要管理员，默认装到 `%LOCALAPPDATA%\XiaomanSing`）；装完开始菜单 / 桌面有「小满的歌 / XiaomanSing」。**完成页两个选项**：「运行 XiaomanSing（打开软件）」和「查看详细说明书」（打开随安装包附带的详细说明书 `bundle-runtime\docs\manual.html`，同目录有 `manual.pdf`、`manual.md`）。
+- **Linux**：AppImage 加执行权限直接运行；deb 用 `sudo apt install ./XiaomanSing_0.4.10_linux-x64.deb`（原 `XiaomanSing_0.4.10_amd64.deb`），装完应用菜单找「小满的歌 / XiaomanSing」（详见 `dsh-xiaoman-cover` 仓库的详细说明书 2.5）；Linux 暂不支持「立即更新」，需手动下载新包。
 
 **系统要求**
 
@@ -238,20 +277,21 @@
 1. 打开软件。未就绪时首页会提示「学歌环境还没准备好 · 去一键准备 →」，点进「更多 → 设置（学歌配置）」
 2. 选链路（推荐 / 快速 / 轻量），点「一键准备」，等它下完（可以切走页面，后台继续）
 3. 点底部「学歌」，输入歌名/歌手、粘贴 B 站链接或选本地音频，等它学完（几分钟到十来分钟）
-   - 学独唱小贴士：「更多 → 设置 → 对唱歌曲 · 拆男女声」默认「自动」时会先试拆男女声（约 27 秒）再自动回退拆主唱；**独唱推荐改「关」**，直接走拆主唱，每首省约 27 秒（对唱才用「自动 / 开」）
+   - 学独唱小贴士：「更多 → 设置 → 对唱歌曲 · 拆男女声」默认「自动」时会先试拆男女声（约 27 秒），再按女声 / 男声主导段的中位音高比较判断是不是真对唱（女声 ≥180Hz 且 ≥ 男声 ×1.25 才算对唱），不是对唱就自动回退拆主唱；**独唱推荐改「关」**，直接走拆主唱，每首省约 27 秒（对唱才用「自动 / 开」）
 4. 「歌库」点封面就能听；「修音」页可以改每句音高
 5. 从外部点歌插件（QQ 点歌 / AstrBot / Coopanion）或 DSH 里点歌前，先到「更多 → 接入记录」点「允许」对应接入
+6. 左上角「小满的歌」LOGO 条可点开快捷条「我的声音 / 双人合唱」：切当前音色、双人合唱模式（默认自动识别 / 双人合唱 / 独唱）、换哪个声部（女声 / 男声 / 两个一起换），以及训练我的声音入口
 
 
 ## 给机器人用（不需要界面）
 
 软件启动后在本机开 HTTP 服务（默认 `127.0.0.1:17890`），当前接口在 `/api/dsh-xiaoman-cover/` 下（`studio | library | search | learn | jobs | audio` 等），桌面界面与所有点歌插件用的都是这一套。**外部调用要过接入审核**：QQ 点歌、AstrBot、Coopanion、DSH「小满的歌」插件各有自己的接入凭据（数据目录 `access.json`），要在软件「更多 → 接入记录」里允许；没被批准的调用会被 403 拦下并留痕。
 
-现成的三个点歌插件（0.4.5 点歌插件线，都只是调用软件的配套入口，不是软件本体）：
+现成的三个点歌插件（点歌插件线，都只是调用软件的配套入口，不是软件本体）：
 
-- **DSH 的 QQ 点歌插件** `dsh-xiaoman-cover-qq`：QQ 群 / 私聊里「唱 歌名」；设置页在 DSH 侧栏「点歌设置」（允许点歌的群、允许私聊的 QQ 号、连接 QQ 的方式、发出去的方式）；保存后重启 DSH 生效。
-- **AstrBot 点歌插件** `astrbot-plugin-xiaoman-cover`（同 `astrbot-plugin-xiaoman-sing`）：在 AstrBot 群 / 私聊直接说「唱 歌名」「唱一首 X」「来一首 X」「点歌 X」「翻唱 X」；设置页在 AstrBot WebUI「扩展功能 → 点歌设置」（群白名单、私聊 QQ 号、软件地址、发出去的方式），保存立刻生效；本地无损优先。
-- **Coopanion「小满的歌」World 扩展** `cortico-world-xiaoman-sing`：在 Coopanion 里对 Coo 说「唱 歌名」；「World 扩展 → 小满的歌 → 点歌设置」（软件地址、学一首最多等多久，1–60 分钟，默认 15）；本地无损优先，同名多首先列候选让 Coo 问你要哪个；学完在这台电脑上直接播放（Windows）。
+- **DSH 的 QQ 点歌插件** `dsh-xiaoman-qq`（旧名 `dsh-xiaoman-cover-qq` / `dafeiyu-qq` 已退役 / 改名；**0.4.8 Linux 适配版随 0.4.10 一起发**）：QQ 群 / 私聊里「唱 歌名」；设置页在 DSH 侧栏「点歌设置」（允许点歌的群、允许私聊的 QQ 号、连接 QQ 的方式、发出去的方式）；保存后重启 DSH 生效。Linux 上自带 NapCat（`NapCat.Shell.Linux.Node.zip` 约 313MB，或导入本地包；自带 Linux QQ 启动、不用另装 QQ）与 Linux 语音 TTS 包（`XiaomanVoicePack-linux.zip`），并修了一批跨平台问题。**目前 QQ 插件还没读 `job.duet`、没有对唱提示。**
+- **AstrBot 点歌插件** `astrbot-plugin-xiaoman-cover`（同 `astrbot-plugin-xiaoman-sing`，0.4.7 未动）：在 AstrBot 群 / 私聊直接说「唱 歌名」「唱一首 X」「来一首 X」「点歌 X」「翻唱 X」；设置页在 AstrBot WebUI「扩展功能 → 点歌设置」（群白名单、私聊 QQ 号、软件地址、发出去的方式），保存立刻生效；本地无损优先。
+- **Coopanion「小满的歌」World 扩展** `cortico-world-xiaoman-sing`（0.4.7 未动）：在 Coopanion 里对 Coo 说「唱 歌名」；「World 扩展 → 小满的歌 → 点歌设置」（软件地址、学一首最多等多久，1–60 分钟，默认 15）；本地无损优先，同名多首先列候选让 Coo 问你要哪个；学完在这台电脑上直接播放（Windows）。
 
 三个插件都会带自己的接入凭据和来源（QQ 群名/点歌人、AstrBot、Coopanion 等）；详细操作见 `dsh-xiaoman-cover` 仓库的详细说明书（安装包里也随带）。
 
@@ -283,5 +323,5 @@
 
 语义化版本：修 bug 升 PATCH (0.3.0 → 0.3.1)，加功能升 MINOR (0.4.0)，不兼容/推翻重做升 MAJOR (1.0.0)。发版打 tag `vX.Y.Z`，附件名带版本号。
 
-- **主程序线**：桌面软件（Windows / Linux）与 DSH 主插件「小满的歌」（`dsh-xiaoman-cover`）。线上最新正式版 **0.4.9（2026-12-30）**（Windows 桌面版、Linux 桌面版与主插件；新增 AI 访问 MCP、默认配方换新模型、质检修误报）。
-- **点歌插件线**（独立版本线，不和主程序强行统一）：DSH 的 QQ 点歌插件 `dsh-xiaoman-cover-qq`、AstrBot 点歌插件 `astrbot-plugin-xiaoman-cover` / `astrbot-plugin-xiaoman-sing`、Coopanion「小满的歌」World 扩展 `cortico-world-xiaoman-sing`，这条线当前版本 **0.4.7**（自己的版本线，不和主程序/主插件强行同号；点歌功能没变化就不发）。
+- **主程序线**：桌面软件（Windows / Linux）与 DSH 主插件「小满的歌」（`dsh-xiaoman-cover`）。线上最新正式版 **0.4.10（2026-12-31）**（Windows 桌面版、Linux 桌面版与主插件；LOGO 快捷条、默认新女声与男声按需下载、自动压伴奏、对唱检测修正、修音引擎修复、训练三选项等）。
+- **点歌插件线**（独立版本线，不和主程序强行统一）：DSH 的 QQ 点歌插件 `dsh-xiaoman-qq`（旧名 `dsh-xiaoman-cover-qq`；Linux 适配版 **0.4.8** 随主程序 0.4.10 一起发）、AstrBot 点歌插件 `astrbot-plugin-xiaoman-cover` / `astrbot-plugin-xiaoman-sing`（0.4.7）、Coopanion「小满的歌」World 扩展 `cortico-world-xiaoman-sing`（0.4.7）（自己的版本线，不和主程序/主插件强行同号；点歌功能没变化就不发）。
