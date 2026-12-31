@@ -123,8 +123,6 @@ export function Home({ pref, onTheme, onGo, onEdit }: { pref: 'auto' | 'day' | '
         </div>
       </header>
 
-      <HomeIsland liveJob={liveJob} onTrain={() => onGo('train')} />
-
       <main className="xm-home-hero">
         <div className="xm-home-hello">{greeting()}</div>
         <h1>今天想听什么？</h1>
@@ -148,6 +146,8 @@ export function Home({ pref, onTheme, onGo, onEdit }: { pref: 'auto' | 'day' | '
               : songs.length ? <>已经会唱 <b>{songs.length}</b> 首 · 随时可以学新的</>
                 : '还不会唱呢 · 点「学首新歌」教我第一首'}
         </p>
+        <HomeIsland liveJob={liveJob} onTrain={() => onGo('train')} />
+
         {resingJob && resingJob.nodes && resingJob.nodes.length ? (
           <div className="xm-home-resing" data-home-resing-flow="1" style={{ margin: '12px auto 0', maxWidth: 720, textAlign: 'left' }}>
             <div style={{ fontSize: 12, color: 'var(--ink-3)', margin: '0 0 2px 4px' }}>正在翻唱《{resingJob.title || resingJob.songId || ''}》…（只读工作流 · 完成自动消失）</div>
