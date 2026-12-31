@@ -378,6 +378,37 @@ impl TrainingSvc {
                 }
             }
         }
+        // 2026-12-31：官方 logger/saver.py 开头无条件 `from torch.utils.tensorboard import SummaryWriter`，
+        // 而换声引擎的依赖里没装 tensorboard → 训练进程一起步就 ModuleNotFoundError（真机验证抓到的 BUG）。
+        // 幂等打容错补丁：缺 tensorboard 时只跳过 tensorboard 日志（log_info.txt 照写），训练照常。
+        if let Ok(src) = fs::read_to_string(svc.join("logger/saver.py")) {
+            if !src.contains("_XM_TB_GUARD") {
+                let mut s2 = src.replace("\r\n", "\n");
+                s2 = s2.replace(
+                    "from torch.utils.tensorboard import SummaryWriter",
+                    "# _XM_TB_GUARD\ntry:\n    from torch.utils.tensorboard import SummaryWriter\nexcept Exception:\n    SummaryWriter = None",
+                );
+                s2 = s2.replace(
+                    "self.writer = SummaryWriter(os.path.join(self.expdir, 'logs'))",
+                    "self.writer = SummaryWriter(os.path.join(self.expdir, 'logs')) if SummaryWriter is not None else None",
+                );
+                s2 = s2.replace(
+                    "            self.writer.add_scalar(k, v, self.global_step)",
+                    "            if self.writer is not None: self.writer.add_scalar(k, v, self.global_step)",
+                );
+                s2 = s2.replace(
+                    "        self.writer.add_figure(name, fig, self.global_step)",
+                    "        if self.writer is not None: self.writer.add_figure(name, fig, self.global_step)",
+                );
+                s2 = s2.replace(
+                    "            self.writer.add_audio(k, v, global_step=self.global_step, sample_rate=self.sample_rate)",
+                    "            if self.writer is not None: self.writer.add_audio(k, v, global_step=self.global_step, sample_rate=self.sample_rate)",
+                );
+                if s2.contains("_XM_TB_GUARD") && s2.contains("SummaryWriter = None") {
+                    let _ = fs::write(svc.join("logger/saver.py"), s2);
+                }
+            }
+        }
         // 底模种子 model_0.pt + .seed-pack；baseline 追加
         let base_model = svc.join("pretrain").join(format!("{}.pt", pack.id));
         let seed = job_dir.join("model_0.pt");

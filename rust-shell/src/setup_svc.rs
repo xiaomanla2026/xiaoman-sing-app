@@ -784,8 +784,8 @@ pub const RMVPE_ZIP_URLS: [&str; 3] = [
 pub const RMVPE_SIZE: u64 = 368_492_925;
 pub const RMVPE_SHA256: &str = "19dc1809cf4cdb0a18db93441816bc327e14e5644b72eeaae5220560c6736fe2";
 pub const SVC_DEPS_CHECK: &str = "import fastapi, uvicorn, multipart, torchcrepe, torchfcpe, pyworld, parselmouth, soundfile, resampy, sklearn, transformers, yaml";
-pub const SVC_DEPS_CHECK2: &str = "import fastapi, uvicorn, multipart, torchcrepe, torchfcpe, pyworld, parselmouth, soundfile, resampy, sklearn, transformers, yaml, yt_dlp, natsort";
-const SVC_PIP_PKGS: [&str; 15] = ["fastapi", "uvicorn", "python-multipart", "torchcrepe", "torchfcpe", "pyworld", "praat-parselmouth", "soundfile", "resampy", "scikit-learn", "transformers", "PyYAML", "yt-dlp", "natsort", "setuptools<81"];
+pub const SVC_DEPS_CHECK2: &str = "import fastapi, uvicorn, multipart, torchcrepe, torchfcpe, pyworld, parselmouth, soundfile, resampy, sklearn, transformers, yaml, yt_dlp, natsort, tensorboard";
+const SVC_PIP_PKGS: [&str; 16] = ["fastapi", "uvicorn", "python-multipart", "torchcrepe", "torchfcpe", "pyworld", "praat-parselmouth", "soundfile", "resampy", "scikit-learn", "transformers", "PyYAML", "yt-dlp", "natsort", "setuptools<81", "tensorboard"];
 
 /// 同 setup/runtime.ts run(cmd,args,env)：隐藏窗口执行，stdout 成功时返回；失败消息 `<exe> 失败（<code>）：<stderr|stdout 末 6 行，行间 " / ">`。
 pub(crate) fn run_command(cmd: &str, args: &[String], envs: &[(String, String)], cwd: Option<&Path>) -> Result<String, String> {
