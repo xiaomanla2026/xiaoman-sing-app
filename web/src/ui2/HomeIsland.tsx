@@ -1,8 +1,9 @@
 /**
- * 2026-12-31：主页「声音与双人合唱」互动卡片（融入首页左栏的磨砂小卡片）。
- * 点卡片任一半展开设置面板（Portal 到 .xm-root，fixed 定位避免被 Dock 压住）：
- * 模式（自动=默认识别 / 双人合唱 / 独唱）、我的声音、换哪个声部、第二人声音色（缺官方音色原地下载）、训练我的声音。
- * 自动识别到双人合唱时（job.duet.enabled=true），卡片旁弹出气泡提示 5.5 秒并保留「对唱」标记直到学完。
+ * 2026-12-31：主页左上角品牌条（「小满的歌」LOGO）可展开的「声音与双人合唱」快捷条。
+ * 收起：只有 LOGO + 「小满的歌」(+ 学歌时显示 独唱/对唱 标记) + → 箭头；
+ * 点箭头/LOGO：像播放条一样动画拉长，露出 我的声音 / 双人合唱 两段；点 ← 缩回；8 秒不操作自动缩回。
+ * 点声音/双人合唱段：在条下方展开设置面板（模式 自动/双人合唱/独唱、我的声音、换哪个声部、第二人声音色/模型下载、训练我的声音）。
+ * 自动识别到对唱时（job.duet.enabled=true）：条下方弹气泡 5.5 秒 + 标记「对唱」。
  */
 import React, { useEffect, useRef, useState } from 'react';
 import type { Job } from '../core/jobTypes';
@@ -26,15 +27,10 @@ type StudioLite = {
 
 const FALLBACK_DEFAULT: OfficialVoice = { id: 'opencpop-1500', name: 'opencpop-专业女声（1500步）', installed: false };
 const FALLBACK_MALE: OfficialVoice = { id: 'nansheng-tenor2', name: 'nansheng-tenor2（男声）', installed: false };
+const IDLE_MS = 8000;
 
 const gb = (n: number) => (n >= 1073741824 ? (n / 1073741824).toFixed(2) + ' GB' : (n / 1048576).toFixed(0) + ' MB');
 const pctOf = (d?: { done: number; total: number } | null) => (d ? Math.max(0, Math.min(100, Math.round((d.done / Math.max(1, d.total)) * 100))) : 0);
-
-const Chevs = () => (
-  <svg className="xm-widget-chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M6 9l6 6 6-6" />
-  </svg>
-);
 
 function VoiceDownloadBtn({ info, busy, onDownload }: { info: OfficialVoice; busy: boolean; onDownload: () => void }) {
   const dl = info.downloading;
@@ -48,17 +44,14 @@ function VoiceDownloadBtn({ info, busy, onDownload }: { info: OfficialVoice; bus
     );
   }
   if (!info.installed) {
-    return (
-      <button type="button" className="xm-island-dlbtn" disabled={busy} onClick={onDownload}>
-        下载 {info.name}
-      </button>
-    );
+    return <button type="button" className="xm-island-dlbtn" disabled={busy} onClick={onDownload}>下载 {info.name}</button>;
   }
   return <span className="xm-island-ok">已下载</span>;
 }
 
 export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain: () => void }) {
   const [s, setS] = useState<StudioLite | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState('');
   const [dlBusy, setDlBusy] = useState<Record<string, boolean>>({});
@@ -69,18 +62,51 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
   const wrapRef = useRef<HTMLDivElement>(null);
   const seenRef = useRef('');
   const bubbleTimer = useRef(0);
+  const idleTimer = useRef(0);
 
   const load = async () => {
     try {
       const r = await fetch('/api/dsh-xiaoman-cover/studio', { cache: 'no-store' }).then((x) => x.json());
       if (r && Array.isArray(r.voices)) setS(r as StudioLite);
-    } catch { /* 读不到就先不显示面板内容，卡片仍可用 */ }
+    } catch { /* 读不到就先不显示面板内容，条仍可用 */ }
+  };
+  useEffect(() => { void load(); }, []);
+  useEffect(() => () => { window.clearTimeout(bubbleTimer.current); window.clearTimeout(idleTimer.current); }, []);
+
+  // 8 秒不操作自动缩回（收起条 + 关闭面板；在条/面板里点一下会重新计时）
+  const bumpIdle = () => {
+    if (!expanded) return;
+    window.clearTimeout(idleTimer.current);
+    idleTimer.current = window.setTimeout(() => { setOpen(false); setExpanded(false); }, IDLE_MS);
+  };
+  useEffect(() => {
+    if (expanded) bumpIdle(); else window.clearTimeout(idleTimer.current);
+  }, [expanded]);
+
+  const toggleExpand = () => {
+    if (expanded) { setOpen(false); setExpanded(false); return; }
+    setExpanded(true); setBubble(''); void load();
+  };
+  const togglePanel = () => {
+    if (!expanded) { setExpanded(true); void load(); setBubble(''); }
+    else if (!open) void load();
+    setOpen((o) => !o);
   };
 
-  useEffect(() => { void load(); }, []);
-  useEffect(() => () => window.clearTimeout(bubbleTimer.current), []);
+  // 点外面 / Esc：收起面板和条
+  useEffect(() => {
+    if (!expanded) return;
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node | null;
+      if (t && !(wrapRef.current && wrapRef.current.contains(t))) { setOpen(false); setExpanded(false); }
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setOpen(false); setExpanded(false); } };
+    window.addEventListener('mousedown', onDown, true);
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('mousedown', onDown, true); window.removeEventListener('keydown', onKey); };
+  }, [expanded]);
 
-  // 下载中 1.5 秒刷新状态（和修音页一致）
+  // 下载中 1.5 秒刷新状态
   const offDefault = s?.officialVoices?.default ?? FALLBACK_DEFAULT;
   const offMale = s?.officialVoices?.male ?? FALLBACK_MALE;
   const duetModel = (s?.models ?? []).find((m) => m.id === 'duet-mf-aufr33');
@@ -91,26 +117,6 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
     return () => window.clearInterval(t);
   }, [downloading]);
 
-  // 卡片展开/收起（面板在卡片下方顺势展开，保持在页面流里，不遮挡 Dock）
-  const toggleOpen = () => {
-    if (!open) { setBubble(''); void load(); }
-    setOpen((o) => !o);
-  };
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node | null;
-      if (t && !(wrapRef.current && wrapRef.current.contains(t))) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setOpen(false); } };
-    window.addEventListener('mousedown', onDown, true);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('mousedown', onDown, true);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
   // 对唱识别气泡（每个任务第一次看到 duet.enabled=true 弹一次，5.5 秒自动收）
   const duet = liveJob?.duet;
   const jobKey = liveJob ? `${liveJob.id}|${liveJob.startedAt ?? ''}` : '';
@@ -120,10 +126,9 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
     if (seenRef.current === jobKey) return;
     seenRef.current = jobKey;
     const auto = String(duet.mode ?? s?.duetMode ?? 'auto') === 'auto';
-    const text = auto
+    setBubble(auto
       ? `检测到双人合唱 · 已按对唱处理：${whoOf(String(duet.target ?? s?.duetTarget ?? 'female'))}`
-      : `已按双人合唱处理：${whoOf(String(duet.target ?? s?.duetTarget ?? 'female'))}`;
-    setBubble(text);
+      : `已按双人合唱处理：${whoOf(String(duet.target ?? s?.duetTarget ?? 'female'))}`);
     window.clearTimeout(bubbleTimer.current);
     bubbleTimer.current = window.setTimeout(() => setBubble(''), 5500);
   }, [jobKey, duet?.enabled, duet?.mode, duet?.target]);
@@ -138,12 +143,19 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
   const target = String(s?.duetTarget ?? 'female');
   const duetOn = mode !== 'off';
   const targetLong = target === 'male' ? '换男声' : target === 'both' ? '两个声部一起换' : '换女声';
+  const targetShort = target === 'male' ? '换男声' : target === 'both' ? '换双声部' : '换女声';
   const detected = duetOn && duet?.enabled === true;
+  const modeShort = mode === 'off' ? '独唱' : mode === 'on' ? '双人' : (detected ? '对唱' : '自动');
   const duetSummary = mode === 'off'
     ? '独唱 · 不拆男女声'
     : mode === 'on'
       ? `双人合唱 · ${targetLong}`
       : (detected ? `识别到对唱 · ${targetLong}` : `自动识别 · ${targetLong}`);
+  // 翻唱（学歌/重唱）进行中，在 LOGO 条上标出 独唱/对唱
+  const liveTag = liveJob
+    ? (duet ? (duet.enabled === true ? '对唱' : '独唱') : (mode === 'off' ? '独唱' : (mode === 'on' ? '对唱' : '')))
+    : '';
+  const liveTagDuet = liveTag === '对唱';
 
   const save = async (patch: Record<string, unknown>) => {
     setMsg('');
@@ -154,10 +166,10 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
       }).then((x) => x.json());
       if (!r || r.ok === false) {
         setMsg('没保存上：' + String((r && r.error) || '稍后再试'));
-        void load();
-        return;
+        void load(); return;
       }
       if (r.settings) setS((prev) => (prev ? { ...prev, ...r.settings } as StudioLite : prev));
+      bumpIdle();
     } catch (e) {
       setMsg('没保存上：' + String((e as Error)?.message ?? e));
       void load();
@@ -168,6 +180,7 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
     if (dlBusy[id]) return;
     setDlBusy((m) => ({ ...m, [id]: true }));
     setDlErr((m) => ({ ...m, [id]: '' }));
+    bumpIdle();
     try {
       const r = await fetch('/api/dsh-xiaoman-cover/voice-download', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }),
@@ -184,6 +197,7 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
   const downloadDuetModel = async () => {
     if (mdlBusy) return;
     setMdlBusy(true); setMdlErr('');
+    bumpIdle();
     try {
       const r = await fetch('/api/dsh-xiaoman-cover/model', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'duet-mf-aufr33' }),
@@ -196,12 +210,6 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
       window.setTimeout(() => setMdlBusy(false), 2000);
     }
   };
-
-  const voiceDlProps = (info: OfficialVoice) => ({
-    info,
-    busy: !!dlBusy[info.id],
-    onDownload: () => void downloadVoice(info.id),
-  });
 
   const duetVoiceMaleNow = String(s?.duetVoiceMale ?? '');
   const duetVoiceFemaleNow = String(s?.duetVoiceFemale ?? '');
@@ -218,43 +226,59 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
     </svg>
   );
   const micIco = (
-    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7" />
+    </svg>
+  );
+  const arrowIco = (open: boolean) => (
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {open ? <><path d="M19 12H5" /><path d="M11 6l-6 6 6 6" /></> : <><path d="M5 12h14" /><path d="M13 6l6 6-6 6" /></>}
     </svg>
   );
 
   return (
-    <div className={'xm-widget-wrap' + (open ? ' is-open' : '') + (bubble ? ' is-alert' : '')} ref={wrapRef}>
-      <div className="xm-widget" role="group" aria-label="声音与双人合唱快捷设置">
-        <button type="button" className="xm-widget-part" aria-expanded={open} aria-haspopup="dialog"
-          aria-label={`我的声音：${curVoiceName}，点击修改`} onClick={toggleOpen}>
-          <span className="xm-widget-ic" aria-hidden>{micIco}</span>
-          <span className="xm-widget-txt">
-            <span className="xm-widget-k">我的声音</span>
-            <span className="xm-widget-v" title={curVoiceName}>{curVoiceName}</span>
-          </span>
-          <Chevs />
+    <div ref={wrapRef} className={'xm-brandbar-wrap' + (expanded ? ' is-open' : '') + (open ? ' is-panel' : '') + (bubble ? ' is-alert' : '')}
+      onPointerDown={() => bumpIdle()} onKeyDown={() => bumpIdle()}>
+      <div className="xm-brandbar">
+        <button type="button" className="xm-brand-main" aria-expanded={expanded} aria-label={expanded ? '收起声音与双人合唱快捷条' : '展开声音与双人合唱快捷条'}
+          title={expanded ? '收起' : '我的声音 · 双人合唱'} onClick={toggleExpand}>
+          <span className="xm-brandbar-logo" aria-hidden>♪</span>
+          <span className="xm-brandbar-name">小满的歌</span>
+          {liveTag ? <span className={'xm-brandbar-tag' + (liveTagDuet ? ' is-duet' : '')}>{liveTag}</span> : null}
         </button>
-        <span className="xm-widget-div" aria-hidden />
-        <button type="button" className="xm-widget-part" aria-expanded={open} aria-haspopup="dialog"
-          aria-label={`双人合唱：${duetSummary}，点击修改`} onClick={toggleOpen}>
-          <span className="xm-widget-ic is-duet" aria-hidden>{waveIco}</span>
-          <span className="xm-widget-txt">
-            <span className="xm-widget-k">
-              双人合唱
-              <span className={'xm-widget-dot' + (duetOn && (detected || mode === 'on') ? ' is-duet' : '')} aria-hidden />
-            </span>
-            <span className="xm-widget-v">{duetSummary}</span>
-          </span>
-          <Chevs />
-        </button>
+
+        <div className={'xm-brand-extra' + (expanded ? ' is-on' : '')} aria-hidden={!expanded}>
+          <div className="xm-brand-extra-in">
+            <span className="xm-brandbar-sep" aria-hidden />
+            <button type="button" className="xm-brand-part" tabIndex={expanded ? 0 : -1} aria-expanded={open} aria-label={`我的声音：${curVoiceName}，点击修改`}
+              onClick={togglePanel}>
+              <span className="xm-brand-part-ico" aria-hidden>{micIco}</span>
+              <span className="xm-brand-part-txt">
+                <span className="xm-brand-part-k">我的声音</span>
+                <span className="xm-brand-part-v" title={curVoiceName}>{curVoiceName}</span>
+              </span>
+            </button>
+            <span className="xm-brandbar-sep" aria-hidden />
+            <button type="button" className="xm-brand-part" tabIndex={expanded ? 0 : -1} aria-expanded={open} aria-label={`双人合唱：${duetSummary}，点击修改`}
+              onClick={togglePanel}>
+              <span className="xm-brand-part-ico is-duet" aria-hidden>{waveIco}</span>
+              <span className="xm-brand-part-txt">
+                <span className="xm-brand-part-k">双人合唱 <i className={'xm-brandbar-dot' + (duetOn && (detected || mode === 'on') ? ' is-duet' : '')} aria-hidden /></span>
+                <span className="xm-brand-part-v">{duetSummary}</span>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <button type="button" className="xm-brand-arrow" aria-expanded={expanded} aria-label={expanded ? '缩回去' : '展开'} title={expanded ? '缩回去' : '展开'}
+          onClick={toggleExpand}>{arrowIco(expanded)}</button>
       </div>
 
       {bubble && !open ? (
         <div className="xm-island-toast" role="status" aria-live="polite">
           <span className="xm-island-toast-ico" aria-hidden>{waveIco}</span>
           <span className="xm-island-toast-txt">{bubble}</span>
-          <button type="button" className="xm-island-toast-btn" onClick={() => { setBubble(''); toggleOpen(); }}>换声部</button>
+          <button type="button" className="xm-island-toast-btn" onClick={() => { setBubble(''); setExpanded(true); setOpen(true); void load(); }}>换声部</button>
           <button type="button" className="xm-island-toast-x" aria-label="关闭提示" onClick={() => setBubble('')}>×</button>
         </div>
       ) : null}
@@ -264,7 +288,7 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
           <div className="xm-island-panel-h">
             <b>快捷设置</b>
             <span>点一下就生效 · 下一首新学的歌</span>
-            <button type="button" className="xm-island-x" aria-label="收起" onClick={() => setOpen(false)}>×</button>
+            <button type="button" className="xm-island-x" aria-label="收起" onClick={() => { setOpen(false); setExpanded(false); }}>×</button>
           </div>
 
           <div className="xm-island-sec">
@@ -287,7 +311,7 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
                 ? <option value={offDefault.id}>{offDefault.name}（未下载）</option> : null}
             </select>
             {!offDefault.installed
-              ? <div className="xm-island-alertline"><span>官方默认女声还没下载：</span><VoiceDownloadBtn {...voiceDlProps(offDefault)} />{dlErr[offDefault.id] || offDefault.error ? <span role="alert" className="xm-island-err">{dlErr[offDefault.id] || offDefault.error}</span> : null}</div>
+              ? <div className="xm-island-alertline"><span>官方默认女声还没下载：</span><VoiceDownloadBtn info={offDefault} busy={!!dlBusy[offDefault.id]} onDownload={() => void downloadVoice(offDefault.id)} />{dlErr[offDefault.id] || offDefault.error ? <span role="alert" className="xm-island-err">{dlErr[offDefault.id] || offDefault.error}</span> : null}</div>
               : null}
           </div>
 
@@ -306,7 +330,7 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
                   <div className="xm-island-h"><label htmlFor="xm-island-male">男声轨音色</label>
                     <span className="xm-island-row-r">
                       <span>{voiceNameOf(effM)}</span>
-                      <VoiceDownloadBtn {...voiceDlProps(offMale)} />
+                      <VoiceDownloadBtn info={offMale} busy={!!dlBusy[offMale.id]} onDownload={() => void downloadVoice(offMale.id)} />
                     </span>
                   </div>
                   <select id="xm-island-male" className="xm-island-select" aria-label="男声轨音色" value={duetVoiceMaleNow || offMale.id}
@@ -325,7 +349,7 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
                   <div className="xm-island-h"><label htmlFor="xm-island-female">女声轨音色</label>
                     <span className="xm-island-row-r">
                       <span>{voiceNameOf(effF) || '跟随当前换声音色'}</span>
-                      <VoiceDownloadBtn {...voiceDlProps(offDefault)} />
+                      <VoiceDownloadBtn info={offDefault} busy={!!dlBusy[offDefault.id]} onDownload={() => void downloadVoice(offDefault.id)} />
                     </span>
                   </div>
                   <select id="xm-island-female" className="xm-island-select" aria-label="女声轨音色" value={duetVoiceFemaleNow}
@@ -343,8 +367,8 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
                   {needF ? <div>缺女声轨音色{effF === offDefault.id ? `：${offDefault.name}` : `「${effF}」`}，需要下载或换一个已装好的音色。</div> : null}
                   {needM ? <div>缺男声音色{effM === offMale.id ? `：${offMale.name}` : `「${effM}」`}，只有选「两个一起换 / 只换男声」才会用到它。</div> : null}
                   <div className="xm-island-alert-acts">
-                    {needF && effF === offDefault.id ? <VoiceDownloadBtn {...voiceDlProps(offDefault)} /> : null}
-                    {needM && effM === offMale.id ? <VoiceDownloadBtn {...voiceDlProps(offMale)} /> : null}
+                    {needF && effF === offDefault.id ? <VoiceDownloadBtn info={offDefault} busy={!!dlBusy[offDefault.id]} onDownload={() => void downloadVoice(offDefault.id)} /> : null}
+                    {needM && effM === offMale.id ? <VoiceDownloadBtn info={offMale} busy={!!dlBusy[offMale.id]} onDownload={() => void downloadVoice(offMale.id)} /> : null}
                   </div>
                 </div>
               ) : null}
@@ -366,7 +390,7 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
           ) : null}
 
           <div className="xm-island-foot">
-            <button type="button" className="xm-island-train" onClick={() => { setOpen(false); onTrain(); }}>训练我的声音 →</button>
+            <button type="button" className="xm-island-train" onClick={() => { setOpen(false); setExpanded(false); onTrain(); }}>训练我的声音 →</button>
             <span className="xm-island-hint">自己训练/导入音色后，可以在这里选它来代替官方音色。</span>
           </div>
           {msg ? <div className="xm-island-err" role="alert">{msg}</div> : null}
