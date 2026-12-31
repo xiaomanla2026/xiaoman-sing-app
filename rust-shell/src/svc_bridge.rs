@@ -271,6 +271,21 @@ pub fn parse_multipart(buf: &[u8], boundary: &str) -> Vec<(String, Vec<u8>)> {
     out
 }
 
+/// /f0 请求体：sample（干声，必填）+ 可选 orig（未分离原曲，作 f0 裁判原曲参考）；顺序 + 结尾同 multipart 规范。
+pub fn build_f0_body(data: &[u8], orig: Option<&[u8]>, boundary: &str) -> Vec<u8> {
+    let mut body = Vec::with_capacity(data.len() + orig.map(|o| o.len()).unwrap_or(0) + 1024);
+    body.extend_from_slice(format!("--{}\r\nContent-Disposition: form-data; name=\"sample\"; filename=\"in.wav\"\r\nContent-Type: audio/wav\r\n\r\n", boundary).as_bytes());
+    body.extend_from_slice(data);
+    body.extend_from_slice(b"\r\n");
+    if let Some(o) = orig {
+        body.extend_from_slice(format!("--{}\r\nContent-Disposition: form-data; name=\"orig\"; filename=\"orig.wav\"\r\nContent-Type: audio/wav\r\n\r\n", boundary).as_bytes());
+        body.extend_from_slice(o);
+        body.extend_from_slice(b"\r\n");
+    }
+    body.extend_from_slice(format!("--{}--\r\n", boundary).as_bytes());
+    body
+}
+
 /// 同 enginePost：先按顺序拼各普通字段，再拼文件字段（Content-Type: audio/wav），最后 `\r\n--boundary--\r\n`。
 pub fn build_engine_body(fields: &[(String, String)], file_field: &str, filename: &str, payload: &[u8], boundary: &str) -> Vec<u8> {
     let mut body = Vec::with_capacity(payload.len() + 1024);
@@ -746,7 +761,7 @@ fn convert_work(srv: &BridgeSrv, buf: Vec<u8>, key: f64, f0: String, step: f64, 
     Ok(out)
 }
 
-fn f0_work(srv: &BridgeSrv, data: Vec<u8>) -> Result<Vec<u8>, String> {
+fn f0_work(srv: &BridgeSrv, data: Vec<u8>, orig: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
     {
         let mut st = srv.state.lock().unwrap();
         st.f0_last_used = now_ms();
@@ -773,13 +788,13 @@ fn f0_work(srv: &BridgeSrv, data: Vec<u8>) -> Result<Vec<u8>, String> {
     ensure_f0(srv)?;
     let port = srv.cfg.f0_port;
     let boundary = new_boundary();
-    let body = build_engine_body(&[], "sample", "in.wav", &data, &boundary);
+    let body = build_f0_body(&data, orig.as_deref(), &boundary);
     let headers = vec![
         ("content-type".to_string(), format!("multipart/form-data; boundary={}", boundary)),
         ("content-length".to_string(), body.len().to_string()),
         ("x-svc-token".to_string(), srv.token.clone()),
     ];
-    let (status, out) = http_req(port, "POST", "/f0", &headers, &body, Duration::from_secs(180)).map_err(|e| format!("f0 {}", e))?;
+    let (status, out) = http_req(port, "POST", "/f0", &headers, &body, Duration::from_secs(300)).map_err(|e| format!("f0 {}", e))?;
     if status != 200 {
         return Err(format!("f0 {} {}", status, truncate_chars(&String::from_utf8_lossy(&out), 200)));
     }
@@ -1003,15 +1018,17 @@ fn handle_conn(srv: &Arc<BridgeSrv>, mut stream: TcpStream) {
             return respond_json(&mut stream, 400, &serde_json::json!({"error": "不是 multipart 请求"}));
         };
         let parts = parse_multipart(&req.body, &boundary);
-        let Some((_, data)) = parts.into_iter().find(|(n, _)| n == "file").filter(|(_, d)| !d.is_empty()) else {
+        let Some((_, data)) = parts.iter().find(|(n, d)| n == "file" && !d.is_empty()).map(|(n, d)| (n.clone(), d.clone())) else {
             return respond_json(&mut stream, 400, &serde_json::json!({"error": "没收到 file 字段"}));
         };
+        let orig: Option<Vec<u8>> = parts.iter().find(|(n, d)| n == "orig" && !d.is_empty()).map(|(_, d)| d.clone());
         let bytes = data.len();
-        let result = enqueue(srv, || f0_work(srv, data));
+        let orig_bytes = orig.as_ref().map(|o| o.len()).unwrap_or(0);
+        let result = enqueue(srv, || f0_work(srv, data, orig));
         match result {
             Ok(out) => {
                 respond(&mut stream, 200, "application/json", &[], &out);
-                srv.log(&format!("f0 ok bytes={}", bytes));
+                srv.log(&format!("f0 ok bytes={} orig={}", bytes, orig_bytes));
             }
             Err(e) => {
                 let msg = truncate_chars(&e, 300);
