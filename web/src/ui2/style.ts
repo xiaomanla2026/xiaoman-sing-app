@@ -2476,7 +2476,7 @@ pre.xm-ai-code { margin-bottom: 0; overflow: auto; max-height: 280px; }
 /* 2026-12-31 17:50 左上角 LOGO 条展开式「我的声音 / 双人合唱」快捷条（像播放条一样拉长/缩回，8 秒不操作自动缩回） */
 .xm-home-top { z-index: 65; align-items: flex-start; }
 .xm-home-top-acts { position: absolute; right: 0; top: 0; flex: none; }
-.xm-brandbar-wrap { position: relative; display: flex; flex-direction: column; align-items: flex-start; max-width: calc(100% - 96px); z-index: 66; }
+.xm-brandbar-wrap { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: flex-start; max-width: calc(100% - 96px); z-index: 66; }
 .xm-brandbar { display: inline-flex; align-items: center; max-width: 100%; height: 38px; overflow: hidden; flex: none; border-radius: 999px; background: rgba(255,255,255,.5); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.62), 0 10px 26px -18px rgba(30,52,102,.5); padding: 0 5px; transition: background .22s var(--ease), box-shadow .22s var(--ease); }
 .xm-night .xm-brandbar { background: rgba(14,24,50,.5); box-shadow: inset 0 0 0 1px rgba(160,200,255,.18), 0 10px 26px -18px rgba(0,0,0,.6); }
 .xm-brandbar-wrap.is-open .xm-brandbar, .xm-brandbar-wrap.is-panel .xm-brandbar { background: rgba(255,255,255,.66); box-shadow: inset 0 0 0 1px rgba(255,255,255,.78), 0 14px 34px -18px rgba(30,52,102,.55); }
@@ -2514,7 +2514,7 @@ pre.xm-ai-code { margin-bottom: 0; overflow: auto; max-height: 280px; }
 .xm-night .xm-island-toast-btn { color: #10162a; background: #e9f1ff; }
 .xm-island-toast-x { flex: none; width: 22px; height: 22px; border-radius: 50%; color: var(--ink-2); font-size: 15px; line-height: 1; cursor: pointer; }
 .xm-island-toast-x:hover { background: var(--accent-soft); }
-.xm-island-panel { position: relative; z-index: 1; width: min(460px, calc(100vw - 72px)); max-width: 100%; margin-top: 8px; overflow: visible; padding: 14px 16px; border-radius: 20px; background: rgba(255,255,255,.82); backdrop-filter: blur(20px) saturate(1.25); box-shadow: inset 0 0 0 1px rgba(255,255,255,.72), 0 24px 56px -20px rgba(20,40,90,.5); color: var(--ink); text-align: left; animation: xm-island-toast-in .2s var(--ease); }
+.xm-island-panel { position: absolute; left: 0; top: calc(100% + 8px); z-index: 30; width: min(460px, calc(100cqw - 72px)); margin-top: 0; overflow: visible; padding: 14px 16px; border-radius: 20px; background: rgba(255,255,255,.82); backdrop-filter: blur(20px) saturate(1.25); box-shadow: inset 0 0 0 1px rgba(255,255,255,.72), 0 24px 56px -20px rgba(20,40,90,.5); color: var(--ink); text-align: left; animation: xm-island-toast-in .2s var(--ease); }
 .xm-night .xm-island-panel { background: rgba(14,25,52,.88); box-shadow: inset 0 0 0 1px rgba(160,200,255,.24), 0 24px 56px -20px rgba(0,0,0,.65); }
 .xm-island-panel-h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
 .xm-island-panel-h b { font-size: 14px; font-weight: 800; }

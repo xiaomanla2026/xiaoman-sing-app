@@ -118,7 +118,7 @@ export function HomeIsland({ liveJob, onTrain }: { liveJob?: Job | null; onTrain
     const curOp = parseFloat(extra.style.opacity) || 0;
     const toE = expanded ? extraW : 0;
     const toOp = expanded ? 1 : 0;
-    const dur = expanded ? 900 : 480;
+    const dur = expanded ? 1200 : 720;
     const t0 = performance.now();
     const ease = (x: number) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
     const step = (now: number) => {
