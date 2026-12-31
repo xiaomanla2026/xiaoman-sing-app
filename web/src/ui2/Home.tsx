@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { api, type SongSummary } from '../core/api';
 import { getEngine } from '../core/engine';
 import { MiniWorkflow } from './MiniWorkflow';
+import { HomeIsland } from './HomeIsland';
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -17,7 +18,7 @@ function greeting(): string {
   return '夜深了';
 }
 
-export function Home({ pref, onTheme, onGo, onEdit }: { pref: 'auto' | 'day' | 'night'; onTheme: () => void; onGo: (nav: 'learn' | 'library' | 'now' | 'settings') => void; onEdit?: (id: string) => void }) {
+export function Home({ pref, onTheme, onGo, onEdit }: { pref: 'auto' | 'day' | 'night'; onTheme: () => void; onGo: (nav: 'learn' | 'library' | 'now' | 'settings' | 'train') => void; onEdit?: (id: string) => void }) {
   const engine = getEngine();
   const s = useSyncExternalStore(engine.subscribe, engine.getState);
   const [songs, setSongs] = useState<SongSummary[] | null>(null);
@@ -121,6 +122,8 @@ export function Home({ pref, onTheme, onGo, onEdit }: { pref: 'auto' | 'day' | '
           </button>
         </div>
       </header>
+
+      <HomeIsland liveJob={liveJob} onTrain={() => onGo('train')} />
 
       <main className="xm-home-hero">
         <div className="xm-home-hello">{greeting()}</div>

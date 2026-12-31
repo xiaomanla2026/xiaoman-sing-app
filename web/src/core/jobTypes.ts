@@ -41,6 +41,21 @@ export interface Job {
   endedAt?: number;
   /** M4-1：每个节点的运行态 */
   nodes?: JobNode[];
+  /** 2026-12-31：拆男女声检测结果（duet stage 的 report 事件；主页灵动岛气泡据此提示「识别到双人合唱」） */
+  duet?: {
+    enabled?: boolean;
+    mode?: string;
+    target?: string;
+    shareMale?: number;
+    shareFemale?: number;
+    bothShare?: number;
+    segMale?: number;
+    segFemale?: number;
+    choirLike?: boolean;
+    femaleMedHz?: number;
+    reason?: string;
+    [k: string]: unknown;
+  };
   /** M4-2：单节点重跑任务——对哪首歌、从哪个节点起重算 */
   rerun?: { songId: string; step: string };
 }

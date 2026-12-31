@@ -423,6 +423,24 @@ pub fn apply_job_event(nodes: Option<&Vec<Value>>, line: &Value) -> Option<Vec<V
     None
 }
 
+/// 2026-12-31：对唱检测结果（stream 事件 step=duet,state=report）。返回去掉 step/state 的负载，
+/// 写进 job.duet 供主页灵动岛气泡提示「识别到双人合唱」；没有 report 事件返回 None。
+pub fn duet_report(line: &Value) -> Option<Value> {
+    let step = line.get("step").and_then(|v| v.as_str()).unwrap_or("");
+    let state = line.get("state").and_then(|v| v.as_str()).unwrap_or("");
+    if step != "duet" || state != "report" {
+        return None;
+    }
+    let obj = line.as_object()?;
+    let mut m = serde_json::Map::new();
+    for (k, v) in obj {
+        if k != "step" && k != "state" {
+            m.insert(k.clone(), v.clone());
+        }
+    }
+    Some(Value::Object(m))
+}
+
 fn regex_stage(reason: &str) -> Option<String> {
     let bytes = reason.as_bytes();
     let mut i = 0usize;
@@ -653,5 +671,22 @@ mod tests {
         let long = "x".repeat(400);
         let n2 = apply_job_event(Some(&n), &json!({"step":"mix","state":"failed","reason":long})).unwrap();
         assert_eq!(n2[3]["reason"].as_str().unwrap().len(), 300);
+    }
+
+    #[test]
+    fn duet_report_payload_is_extracted_for_island_hint() {
+        let ev = json!({"step":"duet","state":"report","mode":"auto","enabled":true,
+            "target":"female","shareMale":0.3,"shareFemale":0.7,"reason":null});
+        let d = duet_report(&ev).unwrap();
+        assert_eq!(d["enabled"], true);
+        assert_eq!(d["mode"], "auto");
+        assert_eq!(d["target"], "female");
+        assert!(d.get("step").is_none() && d.get("state").is_none());
+        // 非对唱报告也能取出（气泡只在 enabled=true 时弹）
+        let solo = json!({"step":"duet","state":"report","mode":"auto","enabled":false,"reason":"female-range-too-low"});
+        assert_eq!(duet_report(&solo).unwrap()["enabled"], false);
+        // 其它事件不产生 duet 字段
+        assert!(duet_report(&json!({"step":"duet","state":"start"})).is_none());
+        assert!(duet_report(&json!({"step":"mix","state":"done","sec":1.0})).is_none());
     }
 }

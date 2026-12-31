@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use crate::learner::{apply_job_event, step_progress_for, LEARN_TIMEOUT_MS};
+use crate::learner::{apply_job_event, duet_report, step_progress_for, LEARN_TIMEOUT_MS};
 
 fn kill_tree(pid: u32) {
     #[cfg(windows)]
@@ -294,6 +294,9 @@ pub fn wait_prepare(mut prepared: Prepared, job: &mut Value, control: Arc<RunCon
                         if let Some(next) = apply_job_event(old_nodes.as_ref(), &v) {
                             patch_job(job, "nodes", Value::Array(next), on_patch);
                         }
+                        if let Some(duet) = duet_report(&v) {
+                            patch_job(job, "duet", duet, on_patch);
+                        }
                         if let Some((p, label)) = step_progress_for(job, step, state) {
                             patch_job(job, "progress", json!(p), on_patch);
                             patch_job(job, "label", json!(label), on_patch);
@@ -319,6 +322,9 @@ pub fn wait_prepare(mut prepared: Prepared, job: &mut Value, control: Arc<RunCon
                 let old_nodes = job.get("nodes").and_then(|n| n.as_array()).cloned();
                 if let Some(next) = apply_job_event(old_nodes.as_ref(), &v) {
                     patch_job(job, "nodes", Value::Array(next), on_patch);
+                }
+                if let Some(duet) = duet_report(&v) {
+                    patch_job(job, "duet", duet, on_patch);
                 }
                 if let Some((p, label)) = step_progress_for(job, step, state) {
                     patch_job(job, "progress", json!(p), on_patch);
