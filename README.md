@@ -8,6 +8,7 @@
 
 > **0.4.9 说明**：修复 0.4.8 的「AI 访问」入口——原来卡片放在已不用的旧设置页里点不到，现在单独成「更多 → 其他工具 → AI 访问」一页：打开开关，复制 MCP 配置到支持 MCP 的 AI 客户端即可（默认关）。其余同 0.4.8。另外加了「立即更新」：在「关于」页或启动时的更新弹窗点「立即更新」，就能按更新源自动下载新版安装包（SHA-256 校验）→ 静默安装 → 自动重新打开；「关于」页还加了「更新源」下拉：自动（官方镜像、GitHub、加速代理）/ 仅连接 GitHub / 仅使用官方镜像 / 仅使用加速代理。
 > **0.4.8 说明**：① 新增「AI 访问（MCP）」——软件自带的 `xiaoman-rust-shell.exe --mcp` 提供标准 stdio MCP 服务（和 Argus 一样），12 个工具与 DSH 主插件的 `music_*` 一一对应；开关默认关，在学歌设置 → 常用 →「AI 访问（MCP）」打开，同处可复制配置。② 默认配方更新：人声分离换 `sep-resurrection`、拆主唱换 `kara-anvuew`（ov2 加速），推荐模型约 3.4GB → 约 1.3GB。③ 拆主唱质检修复（纯和声段不再误回退整轨）+ 警告措辞改为「主唱分轨异常」。配套 DSH 主插件 `dsh-xiaoman-cover` 0.4.8；点歌插件线按自己的节奏发版，保持 0.4.7，不随本版发布。
+> **2026-12-31 本地整理（0.4.10 攒批中，未发版）**：清掉已退役的 web 死代码（`learner.ts`、`library/editor` 只留类型、旧 ui 产物）；插件仓里只测死代码的旧 vitest 用例（rerun-cache / storage-slim）也一并移除；Rust 壳 `cargo check --release` 0 告警。当前基线：`cargo test --release` 139 passed / 2 ignored、`tsc --noEmit` 0 error；下文历史段落里 0.4.3 时的「14 文件 / 107 tests」是当时数据，已不代表现状。
 
 - **ModelScope**（国内直连，直链）：https://www.modelscope.cn/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.9-windows-x64-setup.exe
 - **ModelScope 国际站**：https://www.modelscope.ai/models/xiaomanla2026/xiaoman-sing-app/resolve/master/xiaoman-sing-0.4.9-windows-x64-setup.exe

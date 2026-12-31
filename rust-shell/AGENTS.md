@@ -1,6 +1,7 @@
 # rust-shell · 在本子项目干活时的约定（给未来的我 / 子代理）
 
 > **2026-12-26 23:40 最新交接（优先于下方旧进度）**：Rust 壳已是正式主线，0.4.5（重打版）已发布（Windows NSIS 9,459,817 B；AppImage 98,863,608 B；deb 11,143,540 B）。本目录已提交并推送：`1fd7a49`（0.4.5 重打补登记）、`09ce022`（清旧桌面栈，−106,943 行）、tag `cleanup-20261226`。`bundle-runtime` 不入库，构建前用 `python scripts/assemble-bundle-runtime.py` 从「ui/ + dsh-xiaoman-cover(runtime/plugin + package.json + README.md + docs 说明书/screenshots)」组装，`--check` 校验；旧 node.exe 备份 `_removed-node-runtime-b8/` 已移到 attic。以下 Batch 1–60 为历史详细日志。
+> **2026-12-31 整理（0.4.10 攒批中）**：Rust 壳 13 条编译告警清零（未用导入/死函数/测试专用路由 `#[cfg(test)]`）；web 删除死代码 `learner.ts`；插件仓 `dsh-xiaoman-cover` 的旧 vitest 用例 `tests/rerun-cache.test.ts`、`tests/storage-slim.test.ts` 随清理移除；当前基线：`cargo test --release` 139 passed / 2 ignored、`cargo check --release` 0 警告、`tsc --noEmit` 0 error。下文 Batch 1–60 里提到的旧测试文件/旧计数为历史记录。
 
 对应计划：评估已收官 —— 评估计划 `../docs/plans/_done/2026-12-21-Rust壳评估-计划.md`（含附录 A）、结论 `../docs/plans/_done/2026-12-21-Rust壳评估-结论.md`；长期路线 `_done/2026-12-22-Rust化长期路线-计划.md` 已完成归档（Phase 1–3 走完，0.4.5 即成果）。
 M0 基线报告：`docs/2026-12-21-M0-基线报告.md`
