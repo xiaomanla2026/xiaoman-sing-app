@@ -4,9 +4,10 @@ export const UX_CSS = `
 .xm-ux-modal { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(6, 12, 28, .58); backdrop-filter: blur(8px); overflow-y: auto; }
 /* 2027-01-01：新 UX 弹层也提升到 top layer（popover，App.tsx 统一调 showPopover）——重置 popover 的默认居中/边框/背景/边距 */
 .xm-ux-modal[popover] { inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 20px; border: 0; background: rgba(6, 12, 28, .58); color: inherit; overflow-y: auto; }
+.xm-ux-modal:focus { outline: none; }
 .xm-ux-card { width: min(900px, 100%); max-height: calc(100vh - 40px); overflow-y: auto; border-radius: 26px; padding: 24px 30px 18px; color: var(--ink); background: linear-gradient(180deg, color-mix(in srgb, var(--panel, #fff) 92%, white) 0%, var(--panel, #fff) 100%); box-shadow: 0 40px 90px -40px rgba(0,0,0,.65), inset 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent); }
 .xm-night .xm-ux-card { background: linear-gradient(180deg, #122040 0%, #0c152c 100%); color: #e9f1ff; }
-.xm-ux-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.xm-ux-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
 .xm-ux-brand { font-weight: 800; font-size: 15px; letter-spacing: .02em; opacity: .85; }
 .xm-ux-stepsbar { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--ink-3); flex-wrap: wrap; }
 .xm-ux-stepsbar button { padding: 4px 10px; border-radius: 999px; border: 0; background: color-mix(in srgb, var(--ink) 7%, transparent); color: inherit; font: inherit; cursor: pointer; }

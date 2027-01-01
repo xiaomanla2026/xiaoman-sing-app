@@ -979,6 +979,13 @@ fn voice_state(settings: &Value, data_dir: &str) -> Value {
         }
     }
     if picked.is_none() {
+        // 2027-01-01：与 plan / ensure_voice_ckpt 同一回退顺序——settings.voice 为空时先回退当前默认音色（小满），再第一个
+        picked = voices
+            .iter()
+            .find(|v| id_of(v).as_deref() == Some(crate::setup_svc::DEFAULT_VOICE_ID))
+            .and_then(id_of);
+    }
+    if picked.is_none() {
         picked = voices.first().and_then(id_of);
     }
     let mut bridge_voice: Option<String> = None;

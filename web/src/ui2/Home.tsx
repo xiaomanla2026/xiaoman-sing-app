@@ -128,7 +128,7 @@ export function Home({ pref, onTheme, onGo, onEdit, onWizard, onDemo }: { pref: 
         <h1>今天想听什么？</h1>
         <p className="xm-home-tagline">本地运行 · 不传云端 · 点封面就直接听你的版本；想唱新的，做一首就行。</p>
         <div className="xm-home-actions">
-          <button className="xm-home-btn xm-home-btn-primary" onClick={onWizard}>
+          <button className="xm-home-btn xm-home-btn-primary" onClick={() => { if (setupReady === false) onGo('settings'); else onWizard(); }}>
             <svg {...ico} fill="currentColor" stroke="none"><path d="M8 5.5v13l11-6.5z" /></svg>做一首翻唱 →
           </button>
           <button className="xm-home-btn xm-home-btn-glass" onClick={onDemo}>

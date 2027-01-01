@@ -26,21 +26,12 @@ pub fn safe_file_stem(title: &str) -> String {
     if out.is_empty() { "小满的歌".to_string() } else { out }
 }
 
-/// 成品音频：mix.flac → mix.mp3 → mix.wav → mix.m4a；再找 original.(wav|mp3|flac|m4a|aac|ogg)。
-fn find_audio_file(dir: &Path) -> Option<PathBuf> {
+/// 成品音频只认 mix.flac → mix.mp3 → mix.wav → mix.m4a；找不到就是还没学成（不拿 original.* 冒充成品）。
+fn find_mix_file(dir: &Path) -> Option<PathBuf> {
     for n in ["mix.flac", "mix.mp3", "mix.wav", "mix.m4a"] {
         let p = dir.join(n);
         if p.is_file() {
             return Some(p);
-        }
-    }
-    let rd = fs::read_dir(dir).ok()?;
-    for e in rd.flatten() {
-        let name = e.file_name().to_string_lossy().to_ascii_lowercase();
-        if let Some(ext) = name.strip_prefix("original.") {
-            if ["wav", "mp3", "flac", "m4a", "aac", "ogg"].contains(&ext) {
-                return Some(e.path());
-            }
         }
     }
     None
@@ -50,15 +41,16 @@ fn ext_of(p: &Path) -> String {
     p.extension().map(|s| s.to_string_lossy().to_ascii_lowercase()).unwrap_or_default()
 }
 
-/// 封面字节 + 扩展名：先找这首歌目录里已经生成/缓存的封面文件，再找 BV 缓存，最后默认封面。
-fn find_cover_bytes(dd: &Path, runtime_dir: &Path, songs_root: &Path, id: &str, song: &Value) -> Option<(Vec<u8>, String)> {
-    let own = songs_root.join(id);
-    let cover_dir = if own.exists() { own } else { dd.join("cover-cache").join(id) };
-    for n in ["cover.online.jpg", "cover.gen.jpg", "cover.jpg", "cover.jpeg", "cover.png", "cover.webp"] {
-        let p = cover_dir.join(n);
-        if let Ok(b) = fs::read(&p) {
-            if !b.is_empty() {
-                return Some((b, ext_of(&p)));
+/// 封面字节 + 扩展名：先找这首歌所在目录（含只读第二歌库）、songs_root/id、cover-cache 里已经生成/缓存的封面文件，再找 BV 缓存，最后默认封面。
+fn find_cover_bytes(dd: &Path, runtime_dir: &Path, song_dir: &Path, songs_root: &Path, id: &str, song: &Value) -> Option<(Vec<u8>, String)> {
+    let dirs = [song_dir.to_path_buf(), songs_root.join(id), dd.join("cover-cache").join(id)];
+    for cover_dir in dirs.iter() {
+        for n in ["cover.online.jpg", "cover.gen.jpg", "cover.jpg", "cover.jpeg", "cover.png", "cover.webp"] {
+            let p = cover_dir.join(n);
+            if let Ok(b) = fs::read(&p) {
+                if !b.is_empty() {
+                    return Some((b, ext_of(&p)));
+                }
             }
         }
     }
@@ -77,6 +69,26 @@ fn find_cover_bytes(dd: &Path, runtime_dir: &Path, songs_root: &Path, id: &str, 
         }
     }
     None
+}
+
+/// 先写同目录临时名，成功后再 rename 换上去：中途失败/磁盘满不会把上一次好的导出弄坏。返回写入字节数。
+fn write_atomic(target: &Path, write: impl FnOnce(&Path) -> std::io::Result<()>) -> std::io::Result<u64> {
+    let pid = std::process::id();
+    let tmp = target.with_file_name(format!("{}.tmp-{}", target.file_name().and_then(|s| s.to_str()).unwrap_or("export"), pid));
+    let _ = fs::remove_file(&tmp);
+    let res = (|| -> std::io::Result<u64> {
+        write(&tmp)?;
+        let n = fs::metadata(&tmp)?.len();
+        if fs::rename(&tmp, target).is_err() {
+            let _ = fs::remove_file(target);
+            fs::rename(&tmp, target)?;
+        }
+        Ok(n)
+    })();
+    if res.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    res
 }
 
 pub fn handle_export(dd: &Path, runtime_dir: &Path, b: &Value) -> (u16, Value) {
@@ -101,39 +113,41 @@ pub fn handle_export(dd: &Path, runtime_dir: &Path, b: &Value) -> (u16, Value) {
     let stem = safe_file_stem(&title);
     let songs_root = dirs[0].clone();
 
-    let (name, bytes): (String, Vec<u8>) = match kind.as_str() {
-        "audio" => {
-            let Some(file) = find_audio_file(&dir) else {
-                return (404, json!({"ok": false, "error": "这首歌还没有成品音频"}));
-            };
-            let Ok(bytes) = fs::read(&file) else {
-                return (500, json!({"ok": false, "error": "读不到成品音频文件"}));
-            };
-            if bytes.is_empty() {
-                return (500, json!({"ok": false, "error": "成品音频是空文件"}));
-            }
-            let ext = {
-                let e = ext_of(&file);
-                if e.is_empty() { "flac".to_string() } else { e }
-            };
-            (format!("{} - 小满翻唱.{}", stem, ext), bytes)
-        }
-        _ => {
-            let Some((bytes, ext)) = find_cover_bytes(dd, runtime_dir, &songs_root, &id, &song) else {
-                return (404, json!({"ok": false, "error": "这首歌还没有封面图"}));
-            };
-            (format!("{} - 封面.{}", stem, ext), bytes)
-        }
-    };
-
     let exports_dir = dd.join("exports");
     if let Err(e) = fs::create_dir_all(&exports_dir) {
         return (500, json!({"ok": false, "error": format!("建不了导出目录：{}", e)}));
     }
-    let target = exports_dir.join(&name);
-    if let Err(e) = fs::write(&target, &bytes) {
-        return (500, json!({"ok": false, "error": format!("写文件失败：{}", e)}));
+    let name: String;
+    let size: u64;
+    match kind.as_str() {
+        "audio" => {
+            let Some(file) = find_mix_file(&dir) else {
+                return (404, json!({"ok": false, "error": "这首歌还没有成品音频（还没学成，或这是原曲）"}));
+            };
+            if fs::metadata(&file).map(|m| m.len()).unwrap_or(0) == 0 {
+                return (500, json!({"ok": false, "error": "成品音频是空文件"}));
+            }
+            let ext = { let e = ext_of(&file); if e.is_empty() { "flac".to_string() } else { e } };
+            name = format!("{} - 小满翻唱.{}", stem, ext);
+            let target = exports_dir.join(&name);
+            match write_atomic(&target, |tmp| fs::copy(&file, tmp).map(|_| ())) {
+                Ok(n) => size = n,
+                Err(e) => return (500, json!({"ok": false, "error": format!("写文件失败：{}", e)})),
+            }
+        }
+        _ => {
+            let Some((bytes, ext)) = find_cover_bytes(dd, runtime_dir, &dir, &songs_root, &id, &song) else {
+                return (404, json!({"ok": false, "error": "这首歌还没有封面图"}));
+            };
+            name = format!("{} - 封面.{}", stem, ext);
+            let target = exports_dir.join(&name);
+            match write_atomic(&target, |tmp| fs::write(tmp, &bytes)) {
+                Ok(n) => size = n,
+                Err(e) => return (500, json!({"ok": false, "error": format!("写文件失败：{}", e)})),
+            }
+        }
     }
+    let target = exports_dir.join(&name);
     (
         200,
         json!({
@@ -142,7 +156,7 @@ pub fn handle_export(dd: &Path, runtime_dir: &Path, b: &Value) -> (u16, Value) {
             "name": name,
             "path": crate::studio::norm_path(&target),
             "dir": crate::studio::norm_path(&exports_dir),
-            "size": bytes.len(),
+            "size": size,
         }),
     )
 }
@@ -191,16 +205,36 @@ mod tests {
     }
 
     #[test]
-    fn export_original_fallback_and_sanitized_name() {
+    fn export_audio_sanitizes_name_and_rejects_no_mix() {
         let dd = tmp("fallback");
         let rt = tmp("rt2");
-        make_song(&dd, "t2", "A/B:C*?\"<>|D", &[("original.mp3", b"MP3")]);
+        make_song(&dd, "t2", "A/B:C*?\"<>|D", &[("mix.mp3", b"MP3")]);
         let (st, j) = handle_export(&dd, &rt, &json!({"id": "t2", "kind": "audio"}));
         assert_eq!(st, 200, "{}", j);
         assert_eq!(j["name"], "A_B_C______D - 小满翻唱.mp3");
         assert_eq!(fs::read(dd.join("exports").join("A_B_C______D - 小满翻唱.mp3")).unwrap(), b"MP3");
+        // 只有 original.*（原曲 / 还没学成）不能拿原唱冒充成品
+        make_song(&dd, "t3", "晴天", &[("original.mp3", b"ORIG")]);
+        let (st, j) = handle_export(&dd, &rt, &json!({"id": "t3", "kind": "audio"}));
+        assert_eq!(st, 404, "{}", j);
+        assert!(!dd.join("exports").join("晴天 - 小满翻唱.mp3").exists());
+        // 只读第二歌库：封面在歌自己的目录里也能找到（不是只看 songsDir/id）
+        let dd2 = tmp("ro");
+        let rt2 = tmp("rt2b");
+        let ext = dd2.join("extlib");
+        let sdir = ext.join("ro-1");
+        fs::create_dir_all(&sdir).unwrap();
+        fs::write(sdir.join("song.json"), json!({"title": "外部歌", "audio": "mix.flac"}).to_string()).unwrap();
+        fs::write(sdir.join("mix.flac"), b"MIX2").unwrap();
+        fs::write(sdir.join("cover.online.jpg"), b"EXTCOVER").unwrap();
+        fs::write(dd2.join("settings.json"), json!({"libraries": [ext.to_string_lossy()]}).to_string()).unwrap();
+        let (st, j) = handle_export(&dd2, &rt2, &json!({"id": "ro-1", "kind": "cover"}));
+        assert_eq!(st, 200, "{}", j);
+        assert_eq!(fs::read(dd2.join("exports").join("外部歌 - 封面.jpg")).unwrap(), b"EXTCOVER");
         let _ = fs::remove_dir_all(&dd);
         let _ = fs::remove_dir_all(&rt);
+        let _ = fs::remove_dir_all(&dd2);
+        let _ = fs::remove_dir_all(&rt2);
     }
 
     #[test]

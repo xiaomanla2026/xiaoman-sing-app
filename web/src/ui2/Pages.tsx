@@ -322,9 +322,13 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
       else setMsg('没设上：' + String((r && r.error) || '稍后再试'));
     });
   };
+  const voiceQ = search.trim().toLowerCase();
+  const voiceMatch = (v: { id: string; name: string; desc?: string }) => !voiceQ || v.name.toLowerCase().includes(voiceQ) || v.id.toLowerCase().includes(voiceQ) || String(v.desc || '').toLowerCase().includes(voiceQ);
+  // 新装环境 settings.voice 还是 null 时，实际生效的是默认音色（小满）——别把默认行显示成「选用」
+  const defaultVoiceId = voiceShelf.find((v) => v.default)?.id || '';
+  const effectiveCurVoice = curVoice || (voiceShelf.some((v) => v.default && v.installed) ? defaultVoiceId : '');
   const renderVoiceShelf = () => {
-    const qv = search.trim().toLowerCase();
-    const list = voiceShelf.filter((v) => !qv || v.name.toLowerCase().includes(qv) || v.id.toLowerCase().includes(qv) || String(v.desc || '').toLowerCase().includes(qv));
+    const list = voiceShelf.filter(voiceMatch);
     if (!list.length) return null;
     const nInst = voiceShelf.filter((v) => v.installed).length;
     return (
@@ -346,7 +350,7 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
                 </div>
                 <div className="xm-model-act"><div className="xm-model-act-body">
                   {v.downloading ? <span className="xm-mc-dl" role="status" aria-label={v.name + ' 下载进度 ' + pct + '%'}><span>{pct}%</span><span className="xm-mc-bar"><i style={{ width: pct + '%' }} /></span></span>
-                    : v.installed ? (curVoice === v.id ? <span className="xm-model-ok">当前使用</span> : <button type="button" className="xm-btn xm-btn-sm" disabled={!!voiceBusy} onClick={() => useVoice(v.id)}>{voiceBusy === v.id ? '设置中…' : '选用'}</button>)
+                    : v.installed ? (effectiveCurVoice === v.id ? <span className="xm-model-ok">当前使用</span> : <button type="button" className="xm-btn xm-btn-sm" disabled={!!voiceBusy} onClick={() => useVoice(v.id)}>{voiceBusy === v.id ? '设置中…' : '选用'}</button>)
                       : <button type="button" className="xm-btn xm-btn-sm" disabled={!!voiceBusy} onClick={() => startVoiceDownload(v.id)}>{voiceBusy === v.id ? '开始下载…' : '下载'}</button>}
                 </div></div>
               </div>
@@ -636,7 +640,7 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
                       {shownQ.map((g) => renderGroup(g.key, g.title, g.hint, g.items, g.installedOnly))}
                     </div>
                   ) : null}
-                  {!shownQ.length && !(tab === 'all' && voiceShelf.some((v) => !q || v.name.toLowerCase().includes(q) || v.id.toLowerCase().includes(q) || String(v.desc || '').toLowerCase().includes(q))) ? <div className="xm-sub" style={{ marginTop: 10 }}>{q ? '没有匹配的模型。' : tab === 'msst' ? '还没有已下载的 MSST 模型。' : tab === 'uvr6' ? '还没有已下载的 UVR6 模型。' : '这个用途下还没有模型。'}</div> : null}
+                  {!shownQ.length && !(tab === 'all' && voiceShelf.some(voiceMatch)) ? <div className="xm-sub" style={{ marginTop: 10 }}>{q ? '没有匹配的模型。' : tab === 'msst' ? '还没有已下载的 MSST 模型。' : tab === 'uvr6' ? '还没有已下载的 UVR6 模型。' : '这个用途下还没有模型。'}</div> : null}
                 </div>
               </>
             ) : (() => {

@@ -3,7 +3,7 @@
 
 #![allow(dead_code)]
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -16,6 +16,13 @@ use serde_json::{json, Value};
 use crate::{setup_base, studio, trainer};
 
 static INFLIGHT: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+/// 每个音色一把安装锁：/voice-download 与一键准备(含学歌自动补件) 同时装同一个音色时串行，后到的等装完直接复用。
+static VOICE_LOCKS: Mutex<Option<HashMap<String, std::sync::Arc<Mutex<()>>>>> = Mutex::new(None);
+
+fn voice_lock(vid: &str) -> std::sync::Arc<Mutex<()>> {
+    let mut g = VOICE_LOCKS.lock().unwrap_or_else(|e| e.into_inner());
+    g.get_or_insert_with(HashMap::new).entry(vid.to_string()).or_insert_with(|| std::sync::Arc::new(Mutex::new(()))).clone()
+}
 
 fn now_ms() -> u128 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
@@ -393,6 +400,8 @@ pub fn male_voice_ready(home: &Path) -> bool {
 /// 通用安装：voices/<id>/{model.pth, config.yaml, voice.json} + svc/exp/voice-import/<id>/ 链接。
 /// 严格校验大小+SHA-256，进度写 busy["voice:<id>"]；已就位直接返回不联网。
 pub fn install_voice_def(home: &Path, def: &VoiceDef) -> Result<String, String> {
+    let lk = voice_lock(def.id);
+    let _serial = lk.lock().unwrap_or_else(|e| e.into_inner());
     let pid = voice_dl_key(def.id);
     crate::shelf_svc::finish_task(&pid, None);
     let res = (|| -> Result<String, String> {

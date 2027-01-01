@@ -42,6 +42,7 @@ export function UxGuide({ onClose, onStartWizard, onTrain, onPreparingStarted }:
   const [playing, setPlaying] = useState<string | null>(null);
   const [telemetry, setTelemetry] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
 
   const load = async () => {
     try {
@@ -56,6 +57,16 @@ export function UxGuide({ onClose, onStartWizard, onTrain, onPreparingStarted }:
     return () => window.clearInterval(t);
   }, [step]);
   useEffect(() => () => { audioRef.current?.pause(); }, []);
+  // 打开时把焦点移进弹层，关闭后还给原来的元素（无障碍）
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    const el = rootRef.current;
+    if (el && !el.contains(document.activeElement)) {
+      const f = el.querySelector<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])');
+      (f || el).focus({ preventScroll: true });
+    }
+    return () => { try { prev?.focus?.({ preventScroll: true }); } catch { /* ignore */ } };
+  }, []);
   useEffect(() => {
     if (step === 'prepare' && s && s.ready && !s.preparing) setStep('done');
   }, [step, s]);
@@ -93,7 +104,7 @@ export function UxGuide({ onClose, onStartWizard, onTrain, onPreparingStarted }:
       setBusy(true);
       const r = await post('recipe', { id });
       setBusy(false);
-      if (!r || r.ok === false) setErr('推荐配方没换成：' + String((r && r.error) || '稍后再试'));
+      if (!r || r.ok === false) { setErr('推荐配方没换成：' + String((r && r.error) || '稍后再试')); setRecipe(s?.recipe?.id || ''); }
       await load();
     }
   };
@@ -104,7 +115,7 @@ export function UxGuide({ onClose, onStartWizard, onTrain, onPreparingStarted }:
     setBusy(true);
     const r = await post('recipe', { id });
     setBusy(false);
-    if (!r || r.ok === false) { setErr('配方没换成：' + String((r && r.error) || '稍后再试')); return; }
+    if (!r || r.ok === false) { setErr('配方没换成：' + String((r && r.error) || '稍后再试')); setRecipe(s?.recipe?.id || ''); return; }
     await load();
   };
   const startPrepare = async () => {
@@ -123,14 +134,14 @@ export function UxGuide({ onClose, onStartWizard, onTrain, onPreparingStarted }:
   const closeTop = () => { audioRef.current?.pause(); onClose(telemetry); };
 
   return (
-    <div className="xm-ux-modal" role="dialog" aria-modal="true" aria-label="小满的歌新手引导">
+    <div className="xm-ux-modal" role="dialog" aria-modal="true" aria-label="小满的歌新手引导" ref={rootRef} tabIndex={-1}>
       <div className="xm-ux-card">
         <div className="xm-ux-top">
           {step !== 'welcome' ? (
             <button type="button" className="xm-btn xm-btn-sm" onClick={() => { setErr(''); setStep(step === 'prepare' || step === 'done' ? 'welcome' : step === 'recommend' ? 'quiz' : 'welcome'); }}>← 上一步</button>
           ) : <span className="xm-ux-brand">小满的歌</span>}
           {step === 'welcome' ? (
-            <button type="button" className="xm-btn xm-btn-sm" onClick={closeTop}>先逛逛 →</button>
+            <button type="button" className="xm-btn xm-btn-sm" data-xm-close onClick={closeTop}>先逛逛 →</button>
           ) : null}
         </div>
 

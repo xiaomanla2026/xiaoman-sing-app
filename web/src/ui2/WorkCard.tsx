@@ -31,9 +31,13 @@ export function WorkCard({ id, onClose, onEdit }: { id: string; onClose: () => v
   const [busy, setBusy] = useState<'' | 'audio' | 'cover'>('');
   const [exportedDir, setExportedDir] = useState('');
   const [exportedName, setExportedName] = useState('');
+  const [exportedPath, setExportedPath] = useState('');
   const origRef = useRef<HTMLAudioElement | null>(null);
   const textRef = useRef<HTMLTextAreaElement | null>(null);
   const msgTimer = useRef(0);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const idRef = useRef(id);
+  idRef.current = id;
 
   const flash = (t: string) => {
     setMsg(t);
@@ -44,7 +48,7 @@ export function WorkCard({ id, onClose, onEdit }: { id: string; onClose: () => v
   // 打开/换歌：拉歌曲详情、探测原唱分轨是否可用
   useEffect(() => {
     let alive = true;
-    setW(null); setErr(''); setCoverErr(false); setOrigOk(null); setAb('mine'); setShareOpen(false); setMsg(''); setExportedDir(''); setExportedName('');
+    setW(null); setErr(''); setCoverErr(false); setOrigOk(null); setAb('mine'); setShareOpen(false); setMsg(''); setExportedDir(''); setExportedName(''); setExportedPath(''); setBusy('');
     api.song(id).then((song) => {
       if (!alive) return;
       setW(song);
@@ -79,6 +83,17 @@ export function WorkCard({ id, onClose, onEdit }: { id: string; onClose: () => v
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
+
+  // 打开时把焦点移进弹层，关闭后还给原来的元素（无障碍）
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    const el = rootRef.current;
+    if (el && !el.contains(document.activeElement)) {
+      const f = el.querySelector<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])');
+      (f || el).focus({ preventScroll: true });
+    }
+    return () => { try { prev?.focus?.({ preventScroll: true }); } catch { /* ignore */ } };
+  }, []);
 
   // 切到原唱：自动播原唱分轨；切回我的：停原唱
   useEffect(() => {
@@ -120,16 +135,20 @@ export function WorkCard({ id, onClose, onEdit }: { id: string; onClose: () => v
 
   const saveBlob = async (kind: 'audio' | 'cover') => {
     if (!w || busy) return;
+    const myId = id;
     setBusy(kind); setMsg('');
     try {
-      const r = await api.exportSong(id, kind);
+      const r = await api.exportSong(myId, kind);
+      if (idRef.current !== myId) return; // 切歌了：旧请求的结果别写进新歌的卡片
       setExportedDir(r.dir || '');
       setExportedName(r.name || '');
+      setExportedPath(r.path || '');
       flash((kind === 'audio' ? '已保存音频：' : '已保存封面：') + (r.name || '') + '（在导出文件夹里）');
     } catch (e) {
+      if (idRef.current !== myId) return;
       flash((kind === 'audio' ? '音频' : '封面') + '没导出成功：' + String((e as Error)?.message ?? e));
     } finally {
-      setBusy('');
+      if (idRef.current === myId) setBusy('');
     }
   };
 
@@ -137,6 +156,13 @@ export function WorkCard({ id, onClose, onEdit }: { id: string; onClose: () => v
     if (!exportedDir) return;
     try { await api.revealPath(exportedDir); flash('已打开导出文件夹'); }
     catch (e) { flash('打开导出文件夹失败：' + String((e as Error)?.message ?? e)); }
+  };
+
+  const openShare = () => {
+    origRef.current?.pause(); // 打开导出/分享时停掉原唱对比音频
+    setAb('mine');
+    setShareOpen(true);
+    setMsg('');
   };
 
   const copyText = async () => {
@@ -163,7 +189,7 @@ export function WorkCard({ id, onClose, onEdit }: { id: string; onClose: () => v
   };
 
   return (
-    <div className="xm-ux-modal xm-wc-modal" role="dialog" aria-modal="true" aria-label="作品卡" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="xm-ux-modal xm-wc-modal" role="dialog" aria-modal="true" aria-label="作品卡" ref={rootRef} tabIndex={-1} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="xm-ux-card xm-wc-card">
         <div className="xm-ux-top">
           <span className="xm-ux-brand">作品卡{w && w.kind !== 'original' ? ' · 我的翻唱' : w ? ' · 原曲' : ''}</span>
@@ -215,7 +241,7 @@ export function WorkCard({ id, onClose, onEdit }: { id: string; onClose: () => v
                   <b>✎ 修音</b><span>改音高、自动修音；保存后整首重唱</span>
                 </button>
               ) : null}
-              <button type="button" className="xm-wc-act is-primary" onClick={() => { setShareOpen(true); setMsg(''); }}>
+              <button type="button" className="xm-wc-act is-primary" onClick={openShare}>
                 <b>⬇ 导出 / 分享</b><span>保存音频、封面、分享文案</span>
               </button>
               <button type="button" className="xm-wc-act" onClick={() => { void openDir(); }}>
@@ -241,8 +267,9 @@ export function WorkCard({ id, onClose, onEdit }: { id: string; onClose: () => v
             <label className="xm-wc-label" htmlFor="xm-wc-share-text">分享文案（可改）</label>
             <textarea id="xm-wc-share-text" ref={textRef} className="xm-input xm-wc-textarea" value={text} onChange={(e) => setText(e.target.value)} rows={4} />
             <div className="xm-wc-share-note">
-              成品音频和封面直接保存到软件自己的导出文件夹（不用浏览器下载，同名文件会覆盖）{exportedDir ? <>：<b className="xm-wc-export-dir">{exportedDir}</b></> : null}
-              {exportedName ? <>（最近保存：{exportedName}）</> : null}；分享文案会复制到剪贴板。竖屏歌词视频暂不做。
+              成品音频和封面直接保存到软件自己的导出文件夹（不用浏览器下载，同名文件会覆盖）
+              {exportedPath ? <>；最近保存：<b className="xm-wc-export-dir">{exportedPath}</b></> : (exportedDir ? <>：<b className="xm-wc-export-dir">{exportedDir}</b></> : null)}
+              {exportedName && !exportedPath ? <>（{exportedName}）</> : null}；分享文案会复制到剪贴板。竖屏歌词视频暂不做。
             </div>
             {msg ? <div className="xm-wc-msg" role="status" aria-live="polite">{msg}</div> : null}
           </>

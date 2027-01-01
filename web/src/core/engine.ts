@@ -222,16 +222,18 @@ class Engine {
     this.set({ queue, index: at });
   }
 
-  async learn(req: { bvid?: string; ytId?: string; file?: string; page?: number; title: string; artist?: string; relearn?: boolean }): Promise<void> {
+  async learn(req: { bvid?: string; ytId?: string; file?: string; page?: number; title: string; artist?: string; relearn?: boolean }): Promise<boolean> {
     try {
       await api.learn({ ...req, autoplay: true });
       this.notify(`开始学《${req.title}》`);
       void this.pollJobs();
+      return true;
     } catch (err) {
       const msg = (err as Error).message;
       // not ready yet: just open learn settings, where one-click prepare lives
       if (/还没准备好|还没有她的声音|还缺模型/.test(msg)) this.set({ studioAsk: Date.now() });
       this.notify(msg);
+      return false;
     }
   }
 

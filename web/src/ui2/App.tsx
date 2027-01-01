@@ -152,11 +152,15 @@ export function App2() {
   useEffect(() => {
     const lift = () => {
       document.querySelectorAll<HTMLElement>('.xm-overlay:not(.is-embedded), .xm-ux-modal').forEach((el) => {
+        const pop = el as HTMLElement & { showPopover?: () => void };
+        // 旧内核（不支持 popover）不要加 popover 属性：否则 [popover]:not(:popover-open) 会把弹层藏死
+        if (typeof pop.showPopover !== 'function') return;
         try {
           if (!el.hasAttribute('popover')) el.setAttribute('popover', 'manual');
-          const pop = el as HTMLElement & { showPopover?: () => void };
-          if (typeof pop.showPopover === 'function' && !el.matches(':popover-open')) pop.showPopover();
-        } catch { /* ignore */ }
+          if (!el.matches(':popover-open')) pop.showPopover();
+        } catch {
+          try { el.removeAttribute('popover'); } catch { /* ignore */ }
+        }
       });
     };
     lift();
@@ -277,7 +281,9 @@ export function App2() {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       // 2026-12-23 Batch 49：模态对话框打开时——Esc 关闭、Tab 焦点圈在对话框内、空格不再切播放（之前空格会误触播放/暂停）。
-      const modal = document.querySelector('[role="dialog"][aria-modal="true"]') as HTMLElement | null;
+      // 取 DOM 里最上层的那个 dialog（嵌套弹层如「导入本地音频」时，别去点外层向导的关闭按钮）
+      const modals = Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]')) as HTMLElement[];
+      const modal = modals.length ? modals[modals.length - 1] : null;
       if (modal) {
         if (e.key === 'Escape') {
           e.preventDefault();
