@@ -57,8 +57,11 @@ async function writeClipboard(text: string): Promise<boolean> {
 
 const menu = document.createElement('div');
 menu.id = 'xm-menu';
+// 2027-01-01：弹层（.xm-overlay / .xm-ux-modal）会被提到 top layer（popover），普通 z-index 再高也会被它盖住。
+// 右键菜单自己也作为手动 popover 打开，保证在「让我学这首」等弹层的毛玻璃/面板之上。
+menu.setAttribute('popover', 'manual');
 Object.assign(menu.style, {
-  position: 'fixed', zIndex: '99998', display: 'none', minWidth: '156px',
+  position: 'fixed', zIndex: '99998', display: 'none', minWidth: '156px', margin: '0', inset: 'auto', width: 'auto', height: 'auto',
   background: 'rgba(23,27,41,.97)', border: '1px solid #2c3348', borderRadius: '10px',
   padding: '6px', boxShadow: '0 12px 40px rgba(0,0,0,.45)', fontSize: '13px',
   color: '#e8ecf3', backdropFilter: 'blur(10px)',
@@ -84,7 +87,10 @@ function menuSep() {
   Object.assign(s.style, { height: '1px', background: '#2c3348', margin: '5px 4px' });
   return s;
 }
-function hideMenu() { menu.style.display = 'none'; }
+function hideMenu() {
+  try { if (menu.matches(':popover-open')) menu.hidePopover(); } catch { /* ignore */ }
+  menu.style.display = 'none';
+}
 
 type EditEl = HTMLInputElement | HTMLTextAreaElement | HTMLElement;
 let ctxEdit: EditEl | null = null;
@@ -249,6 +255,10 @@ window.addEventListener('contextmenu', (e) => {
   }));
   menu.style.display = 'block';
   menu.style.visibility = 'hidden';
+  try {
+    const m = menu as HTMLDivElement & { showPopover?: () => void };
+    if (typeof m.showPopover === 'function' && !menu.matches(':popover-open')) m.showPopover();
+  } catch { /* 旧内核没有 popover：退化为普通 fixed 层 */ }
   const rect = menu.getBoundingClientRect();
   const x = Math.max(4, Math.min(e.clientX, window.innerWidth - rect.width - 6));
   const y = Math.max(4, Math.min(e.clientY, window.innerHeight - rect.height - 6));
