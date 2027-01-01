@@ -315,8 +315,8 @@ fn fetch_parallel(id: &str, url: &str, target: &Path, part: &Path, size: u64, sh
     let mut children: Vec<std::process::Child> = Vec::new();
     for c in &chunks {
         let mut cmd = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
-        // 同 Node：60 秒没速度（<50KB/s）就失败回退单线程，镜像挂住不会永远等
-        cmd.args(["-L", "--fail", "--retry", "3", "--retry-delay", "2", "--retry-all-errors", "--connect-timeout", "20", "--speed-limit", "50000", "--speed-time", "60"]);
+        // 同 Node：60 秒没速度（<30KB/s）就失败回退单线程，镜像挂住不会永远等；404 等确定性错误不重试（去掉 --retry-all-errors）
+        cmd.args(["-L", "--fail", "--retry", "2", "--retry-delay", "2", "--connect-timeout", "20", "--speed-limit", "30000", "--speed-time", "60"]);
         cmd.args(["-s", "-r"]).arg(format!("{}-{}", c.a, c.b)).arg("-o").arg(&c.file).arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         #[cfg(windows)]
         {
@@ -428,8 +428,9 @@ pub(crate) fn fetch_file(id: &str, url: &str, target: &Path, size: u64, sha: &st
         let _ = fs::remove_file(&part);
         have = 0;
     }
-    // 2027-01-01：并行分块阈值 64MB→16MB（NSF-HiFiGAN zip 52.7MB 这类单连接慢的大文件也走多段并发）
-    if size >= 16 * 1024 * 1024 && have < size {
+    // 2027-01-01 审查修复：阈值保持 64MB——16–64MB 文件拆两片各需 30KB/s，慢水管反而先白跑几分钟再回退；
+    // NSF(52.7MB) 已走自家魔搭国内源（单连接就快），真正的大文件（几百 MB 以上）才分片并发。
+    if size >= 64 * 1024 * 1024 && have < size {
         match fetch_parallel(id, url, target, &part, size, sha, have, base, total, name) {
             Ok(true) => return Ok(()),
             Ok(false) => {}
@@ -440,7 +441,7 @@ pub(crate) fn fetch_file(id: &str, url: &str, target: &Path, size: u64, sha: &st
     loop {
         attempt += 1;
         let mut cmd = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
-        cmd.args(["-L", "--fail", "--retry", "3", "--retry-delay", "2", "--retry-all-errors", "--connect-timeout", "20", "--speed-limit", "50000", "--speed-time", "60"]);
+        cmd.args(["-L", "--fail", "--retry", "2", "--retry-delay", "2", "--connect-timeout", "20", "--speed-limit", "30000", "--speed-time", "60"]);
         if have > 0 {
             cmd.arg("-C").arg("-");
         }

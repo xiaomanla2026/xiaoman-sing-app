@@ -39,8 +39,10 @@ pub(crate) fn curl_bin() -> &'static str { if cfg!(windows) { "curl.exe" } else 
 fn curl_download(url: &str, dest: &Path) -> Result<(), String> {
     let mut c = Command::new(curl_bin());
     // 2027-01-01：以前没有超时/限速——GitHub 代理一抽风（连上但不传数据）就会无限挂着。
-    // 现在：连接 15s 超时；45 秒平均低于 30KB/s 或总耗时超 15 分钟就放弃这个源，交给下一个镜像。
-    c.args(["-L", "--fail", "--retry", "1", "--retry-delay", "1", "--connect-timeout", "15", "--max-time", "900", "--speed-limit", "30000", "--speed-time", "45", "-sS", "-o"]);
+    // 现在：连接 15s 超时；45 秒平均低于 30KB/s 才放弃这个源，交给下一个镜像。
+    // 2027-01-01 审查修复：不要设 --max-time 硬上限（Qwen3-ASR 2.47GB 等大文件在慢网 900 秒内下不完会被误杀）；
+    // 也不在这里自动 retry（不带续传会从头再下）；失败即让上层换下一个源/走并行续传。
+    c.args(["-L", "--fail", "--connect-timeout", "15", "--speed-limit", "30000", "--speed-time", "45", "-sS", "-o"]);
     c.arg(dest).arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
     {
@@ -922,10 +924,9 @@ pub const CONTENTVEC_SIZE: u64 = 378_342_945;
 pub const CONTENTVEC_SHA256: &str = "d8dd400e054ddf4e6be75dab5a2549db748cc99e756a097c496c099f65a4854e";
 pub const DDSP_VOCODER_SIZE: u64 = 19_228;
 pub const DDSP_VOCODER_SHA256: &str = "d213291f1a97c9f3f9cbe1fb7a6b30426f1f78b06653257c6f9930784d526c72";
-pub const NSF_URLS: [&str; 5] = [
+pub const NSF_URLS: [&str; 4] = [
     // 2027-01-01：NSF-HiFiGAN 解码器放到自家魔搭仓（mirrors/），国内直连；以前第一源 gh-proxy 一慢要拖好几分钟
     "https://modelscope.cn/api/v1/models/xiaomanla2026/xiaoman-sing-app/repo?Revision=master&FilePath=mirrors/pc_nsf_hifigan_44.1k_hop512_128bin_2025.02.zip",
-    "https://modelscope.ai/api/v1/models/xiaomanla2026/xiaoman-sing-app/repo?Revision=master&FilePath=mirrors/pc_nsf_hifigan_44.1k_hop512_128bin_2025.02.zip",
     "https://gh-proxy.com/https://github.com/openvpi/vocoders/releases/download/pc-nsf-hifigan-44.1k-hop512-128bin-2025.02/pc_nsf_hifigan_44.1k_hop512_128bin_2025.02.zip",
     "https://ghfast.top/https://github.com/openvpi/vocoders/releases/download/pc-nsf-hifigan-44.1k-hop512-128bin-2025.02/pc_nsf_hifigan_44.1k_hop512_128bin_2025.02.zip",
     "https://github.com/openvpi/vocoders/releases/download/pc-nsf-hifigan-44.1k-hop512-128bin-2025.02/pc_nsf_hifigan_44.1k_hop512_128bin_2025.02.zip",
