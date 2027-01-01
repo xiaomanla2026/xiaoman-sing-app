@@ -73,11 +73,16 @@ export function CoverWizard({ onClose, onStarted, onTrain }: {
 
   const official = s?.officialVoices;
   const voices = s?.voices ?? [];
-  const officialDefaultId = official?.default?.id || 'opencpop-1500';
+  const officialDefaultId = official?.default?.id || 'xiaoman-dsvc';
   const officialMaleId = official?.male?.id || 'nansheng-tenor2';
-  const defaultVoice = official?.default ?? { id: officialDefaultId, name: 'opencpop-专业女声（1500步）', installed: voices.some((v) => v.id === officialDefaultId) };
+  const defaultVoice = official?.default ?? { id: officialDefaultId, name: '小满（DDSP-SVC 6.3 · 3000 步）', installed: voices.some((v) => v.id === officialDefaultId) };
   const voiceName = (id: string) => voices.find((v) => v.id === id)?.name || (id === officialDefaultId ? defaultVoice.name : id === officialMaleId ? (official?.male?.name || '男声') : id);
-  const trained = voices.filter((v) => v.id !== officialDefaultId && v.id !== officialMaleId);
+  // 官方/自有音色（小满、opencpop 专业女声、男声等）不算「我的声音」；社区货架下载来的也不算自己训练的
+  const officialIds = new Set<string>([
+    officialDefaultId, officialMaleId, 'xiaoman-dsvc', 'opencpop-1500', 'nansheng-tenor2',
+    ...((official?.voices ?? []).filter((x) => x.official).map((x) => x.id)),
+  ]);
+  const trained = voices.filter((v) => !officialIds.has(v.id));
   const selVoiceName = choice?.kind === 'duet' ? '双人合唱（男、女两个声部一起换）' : choice?.kind === 'solo' ? voiceName(choice.voiceId) : '还没选';
 
   const downloadVoice = async (id: string) => {
@@ -184,7 +189,7 @@ export function CoverWizard({ onClose, onStarted, onTrain }: {
               {trained.map((v) => (
                 <button key={v.id} type="button" className={'xm-ux-voice' + (choice?.kind === 'solo' && choice.voiceId === v.id ? ' is-on' : '')} onClick={() => setChoice({ kind: 'solo', voiceId: v.id })}>
                   <span className="xm-ux-voice-ico">🎙️</span>
-                  <span className="xm-ux-voice-txt"><b>{v.name}</b><span>我的声音 · 用你自己唱的歌声训练出来的</span></span>
+                  <span className="xm-ux-voice-txt"><b>{v.name}</b><span>已装好的音色 · 独唱可用（自己训练的，或从货架下载的其他音色）</span></span>
                   <i>{choice?.kind === 'solo' && choice.voiceId === v.id ? '已选 ✓' : '选这个'}</i>
                 </button>
               ))}

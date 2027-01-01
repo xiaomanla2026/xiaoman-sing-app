@@ -68,6 +68,13 @@ export interface StudioState {
   officialVoices?: {
     default: { id: string; name: string; installed: boolean; downloading?: { done: number; total: number; file?: string }; error?: string };
     male: { id: string; name: string; installed: boolean; downloading?: { done: number; total: number; file?: string }; error?: string };
+    /** 2027-01-01：opencpop-专业女声（1500步） */
+    female?: { id: string; name: string; installed: boolean; downloading?: { done: number; total: number; file?: string }; error?: string };
+    /** 2027-01-01：货架「人声模型」清单（默认小满 / 专业女声 / 男声 / 社区 DDSP-SVC 6.3 音色）+ 下载状态 */
+    voices?: Array<{
+      id: string; name: string; desc?: string; license?: string; source?: string; official?: boolean; installed: boolean;
+      bytes?: number; default?: boolean; male?: boolean; downloading?: { done: number; total: number; file?: string }; error?: string;
+    }>;
   };
   uvr6Model?: string;
   uvr6Method?: 'mdx' | 'vr' | 'demucs';

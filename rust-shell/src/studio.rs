@@ -1474,7 +1474,25 @@ pub fn studio_body(runtime_dir: &Path, data_dir: &Path) -> Option<Value> {
         o.insert("duetVoiceFemale".into(), Value::String(str_field("duetVoiceFemale", "")));
         o.insert("duetVoiceMale".into(), Value::String(str_field("duetVoiceMale", crate::setup_svc::MALE_VOICE_ID)));
         // 2026-12-31：官方音色的安装/下载状态（拆男女声页下载按钮 & 缺件提示用）
-        let official = |vid: &str, name: &str, installed: bool| -> Value {
+        // 2027-01-01：货架「人声模型」清单（默认小满 / 专业女声 / 男声 / 社区 DDSP-SVC 6.3 音色）+ 下载状态
+        let mut voice_items: Vec<Value> = Vec::new();
+        for def in crate::setup_svc::VOICE_SHELF.iter() {
+            let installed = crate::setup_svc::voice_def_ready(&env.data_dir, def);
+            let mut v = json!({
+                "id": def.id, "name": def.name, "desc": def.desc, "license": def.license, "source": def.source,
+                "official": def.official, "installed": installed, "bytes": def.model_size + def.config_size,
+                "default": def.id == crate::setup_svc::DEFAULT_VOICE_ID,
+                "male": def.id == crate::setup_svc::MALE_VOICE_ID,
+            });
+            let key = crate::setup_svc::voice_dl_key(def.id);
+            if let Some(p) = crate::shelf_svc::busy_progress(&key) { v["downloading"] = p; }
+            if let Some(e) = crate::shelf_svc::error_of(&key) { v["error"] = Value::String(e); }
+            voice_items.push(v);
+        }
+        let official = |vid: &str| -> Value {
+            let def = crate::setup_svc::voice_def(vid);
+            let name = def.map(|d| d.name).unwrap_or("");
+            let installed = def.map(|d| crate::setup_svc::voice_def_ready(&env.data_dir, d)).unwrap_or(false);
             let mut o = json!({"id": vid, "name": name, "installed": installed});
             let key = crate::setup_svc::voice_dl_key(vid);
             if let Some(p) = crate::shelf_svc::busy_progress(&key) { o["downloading"] = p; }
@@ -1482,8 +1500,10 @@ pub fn studio_body(runtime_dir: &Path, data_dir: &Path) -> Option<Value> {
             o
         };
         o.insert("officialVoices".into(), json!({
-            "default": official(crate::setup_svc::DEFAULT_VOICE_ID, crate::setup_svc::DEFAULT_VOICE_NAME, crate::setup_svc::default_voice_ready(&env.data_dir)),
-            "male": official(crate::setup_svc::MALE_VOICE_ID, crate::setup_svc::MALE_VOICE_NAME, crate::setup_svc::male_voice_ready(&env.data_dir)),
+            "default": official(crate::setup_svc::DEFAULT_VOICE_ID),
+            "male": official(crate::setup_svc::MALE_VOICE_ID),
+            "female": official(crate::setup_svc::FEMALE_VOICE_ID),
+            "voices": voice_items,
         }));
         // 2026-12-30 0.4.8：设置页「AI 访问（MCP）」开关 + 本进程 exe 路径（MCP 配置里的 command）
         o.insert("aiAccess".into(), s.get("aiAccess").cloned().unwrap_or(json!(false)));

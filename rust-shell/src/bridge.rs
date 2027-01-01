@@ -398,17 +398,17 @@ mod tests {
 
     #[test]
     fn voice_ckpt_prefers_current_default_over_legacy() {
-        // 2027-01-01 ⑥：新默认 opencpop-1500 与旧默认 xiaoman-dsvc 都在、settings.voice 为 null 时，优先选当前默认（即使旧默认 addedAt 更新排第一）
+        // 2027-01-01：默认音色改回小满（xiaoman-dsvc）——它和其它音色都在、settings.voice 为 null 时，优先选当前默认（即使其它音色 addedAt 更新排第一）
         let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
         let d = std::env::temp_dir().join(format!("xm-voice-def-{}-{}", std::process::id(), n));
-        for (id, added) in [("opencpop-1500", 1), ("xiaoman-dsvc", 2)] {
+        for (id, added) in [("xiaoman-dsvc", 1), ("opencpop-1500", 2)] {
             let vd = d.join("voices").join(id);
             fs::create_dir_all(&vd).unwrap();
             fs::write(vd.join("model.pth"), format!("model-{}", id)).unwrap();
             fs::write(vd.join("voice.json"), format!(r#"{{"name":"{}","addedAt":{}}}"#, id, added)).unwrap();
         }
         let out = ensure_voice_ckpt(&d, &serde_json::json!({"voice": null})).expect("default ckpt");
-        assert!(out.replace('/', "\\").ends_with("svc\\exp\\voice-import\\opencpop-1500\\model.pth"), "{}", out);
+        assert!(out.replace('/', "\\").ends_with("svc\\exp\\voice-import\\xiaoman-dsvc\\model.pth"), "{}", out);
         let _ = fs::remove_dir_all(&d);
     }
 

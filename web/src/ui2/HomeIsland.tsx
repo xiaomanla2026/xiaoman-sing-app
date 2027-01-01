@@ -25,7 +25,7 @@ type StudioLite = {
   models?: Array<{ id: string; installed?: boolean; downloading?: { done: number; total: number }; error?: string }>;
 };
 
-const FALLBACK_DEFAULT: OfficialVoice = { id: 'opencpop-1500', name: 'opencpop-专业女声（1500步）', installed: false };
+const FALLBACK_DEFAULT: OfficialVoice = { id: 'xiaoman-dsvc', name: '小满（DDSP-SVC 6.3 · 3000 步）', installed: false };
 const FALLBACK_MALE: OfficialVoice = { id: 'nansheng-tenor2', name: 'nansheng-tenor2（男声）', installed: false };
 const IDLE_MS = 8000;
 

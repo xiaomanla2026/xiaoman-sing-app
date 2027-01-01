@@ -218,8 +218,8 @@ export function FineTune({ s, reload, onNote, onBack, onTrain }: FineTuneProps &
       window.setTimeout(() => setDuetDlBusy(false), 2000);
     }
   };
-  // 2026-12-31：官方音色（默认女声 opencpop-专业女声 1500 步 / 男声 nansheng-tenor2）的安装状态 + 按需下载（POST /voice-download）。
-  const offDefault = s.officialVoices?.default ?? { id: 'opencpop-1500', name: 'opencpop-专业女声（1500步）', installed: s.voices.some((v) => v.id === 'opencpop-1500') };
+  // 2027-01-01：官方/自有音色（默认小满 3000 步 / 专业女声 opencpop-1500 / 男声 nansheng-tenor2）的安装状态 + 按需下载（POST /voice-download）。
+  const offDefault = s.officialVoices?.default ?? { id: 'xiaoman-dsvc', name: '小满（DDSP-SVC 6.3 · 3000 步）', installed: s.voices.some((v) => v.id === 'xiaoman-dsvc') };
   const offMale = s.officialVoices?.male ?? { id: 'nansheng-tenor2', name: 'nansheng-tenor2（男声）', installed: s.voices.some((v) => v.id === 'nansheng-tenor2') };
   const [voiceDlBusy, setVoiceDlBusy] = useState<Record<string, boolean>>({});
   const [voiceDlErr, setVoiceDlErr] = useState<Record<string, string>>({});

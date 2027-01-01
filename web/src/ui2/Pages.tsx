@@ -73,6 +73,10 @@ const ROLE_META: Array<{ role: ModelRole; label: string; hint: string }> = [
 
 export function ModelsPage({ onClose }: { onClose?: () => void }) {
   const [models, setModels] = useState<ModelStatus[] | null>(null);
+  // 2027-01-01：货架「人声模型」（换声音色）：默认小满 / 专业女声 / 男声 / 社区 DDSP-SVC 6.3 音色
+  const [voiceShelf, setVoiceShelf] = useState<NonNullable<NonNullable<import('./studio/shared').StudioState['officialVoices']>['voices']>>([]);
+  const [curVoice, setCurVoice] = useState('');
+  const [voiceBusy, setVoiceBusy] = useState('');
   const [tab, setTab] = useState<EngineTab>(() => {
     try { const v = localStorage.getItem('dsh-xiaoman-cover.modelsTab.v3'); if (v === 'all' || v === 'msst' || v === 'uvr6') return v; } catch { /* 存不了就按默认 */ }
     return 'all';
@@ -108,6 +112,8 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
   const load = () => fetch(BASE + '/studio').then((r) => r.json()).then((r) => {
     if (r.ok) {
       setModels(r.models ?? []);
+      setVoiceShelf(Array.isArray(r.officialVoices?.voices) ? r.officialVoices.voices : []);
+      setCurVoice(typeof r.voice === 'string' ? r.voice : '');
       setPitch(r.pitchEngine ?? 'judge');
       const use = r.recipe?.use ?? {};
       // 有保存中的配方时不要用轮询旧值覆盖本地乐观状态
@@ -295,6 +301,60 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
       // 后台下载开始后轮询会显示进度；这里多留两秒防连点
       window.setTimeout(() => { setDlBusy(''); void load(); }, 2000);
     });
+  };
+  // ---- 2027-01-01：货架「人声模型」下载 / 选用 ----
+  const startVoiceDownload = (vid: string) => {
+    if (voiceBusy) return;
+    setVoiceBusy(vid);
+    setMsg('');
+    void post('voice-download', { id: vid }).then((r) => {
+      if (!r || r.ok === false) { setMsg('下载没开始：' + String((r && r.error) || '稍后再试')); setVoiceBusy(''); return; }
+      window.setTimeout(() => { setVoiceBusy(''); void load(); }, 2000);
+    });
+  };
+  const useVoice = (vid: string) => {
+    if (voiceBusy) return;
+    setVoiceBusy(vid);
+    setMsg('');
+    void post('settings', { voice: vid }).then((r) => {
+      setVoiceBusy('');
+      if (r && r.ok !== false) { setCurVoice(vid); notify('已选为当前换声音色，下一首学歌生效'); void load(); }
+      else setMsg('没设上：' + String((r && r.error) || '稍后再试'));
+    });
+  };
+  const renderVoiceShelf = () => {
+    const qv = search.trim().toLowerCase();
+    const list = voiceShelf.filter((v) => !qv || v.name.toLowerCase().includes(qv) || v.id.toLowerCase().includes(qv) || String(v.desc || '').toLowerCase().includes(qv));
+    if (!list.length) return null;
+    const nInst = voiceShelf.filter((v) => v.installed).length;
+    return (
+      <section className="xm-mgroup xm-voice-shelf" aria-label="人声模型">
+        <div className="xm-mgroup-h">
+          <b>人声模型（换声音色）</b>
+          <i className="xm-i" title="翻唱时换成的音色（DDSP-SVC 6.3）。一键准备会装好默认的小满；专业女声、男声和社区模型可以在这里下载后选用。">i</i>
+          <span className="xm-mgroup-meta is-ok">{nInst}/{voiceShelf.length} 已下</span>
+        </div>
+        <div className="xm-models">
+          {list.map((v) => {
+            const pct = Math.round(((v.downloading?.done ?? 0) / Math.max(1, v.downloading?.total ?? 1)) * 100);
+            return (
+              <div key={v.id} className="xm-model" data-voice-id={v.id}>
+                <div className="xm-model-text">
+                  <div className="xm-model-name">{v.name}{typeof v.bytes === 'number' && v.bytes > 0 ? <em className="xm-model-size">{gb(v.bytes)}</em> : null}{v.default ? <span className="xm-mc-recommend">默认</span> : null}<i className="xm-i" title={(v.desc || '') + ' · ' + (v.license || '') + (v.source ? ' · 来源：' + v.source : '')}>i</i></div>
+                  {v.desc ? <div className="xm-mc-item-sub">{v.desc}</div> : null}
+                  {v.error ? <div className="xm-warn is-bad" style={{ marginTop: 6 }}>{v.error}</div> : null}
+                </div>
+                <div className="xm-model-act"><div className="xm-model-act-body">
+                  {v.downloading ? <span className="xm-mc-dl" role="status" aria-label={v.name + ' 下载进度 ' + pct + '%'}><span>{pct}%</span><span className="xm-mc-bar"><i style={{ width: pct + '%' }} /></span></span>
+                    : v.installed ? (curVoice === v.id ? <span className="xm-model-ok">当前使用</span> : <button type="button" className="xm-btn xm-btn-sm" disabled={!!voiceBusy} onClick={() => useVoice(v.id)}>{voiceBusy === v.id ? '设置中…' : '选用'}</button>)
+                      : <button type="button" className="xm-btn xm-btn-sm" disabled={!!voiceBusy} onClick={() => startVoiceDownload(v.id)}>{voiceBusy === v.id ? '开始下载…' : '下载'}</button>}
+                </div></div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    );
   };
   const renderModel = (m: ModelStatus, engineView: boolean) => {
     const sepUse = m.step === 'separate' || m.step === 'uvr6-separate' ? 'separate'
@@ -570,11 +630,13 @@ export function ModelsPage({ onClose }: { onClose?: () => void }) {
                       </span>
                     ) : null}
                   </div>
+                  {tab === 'all' ? renderVoiceShelf() : null}
                   {shownQ.length ? (
                     <div className="xm-models">
                       {shownQ.map((g) => renderGroup(g.key, g.title, g.hint, g.items, g.installedOnly))}
                     </div>
-                  ) : <div className="xm-sub" style={{ marginTop: 10 }}>{q ? '没有匹配的模型。' : tab === 'msst' ? '还没有已下载的 MSST 模型。' : tab === 'uvr6' ? '还没有已下载的 UVR6 模型。' : '这个用途下还没有模型。'}</div>}
+                  ) : null}
+                  {!shownQ.length && !(tab === 'all' && voiceShelf.some((v) => !q || v.name.toLowerCase().includes(q) || v.id.toLowerCase().includes(q) || String(v.desc || '').toLowerCase().includes(q))) ? <div className="xm-sub" style={{ marginTop: 10 }}>{q ? '没有匹配的模型。' : tab === 'msst' ? '还没有已下载的 MSST 模型。' : tab === 'uvr6' ? '还没有已下载的 UVR6 模型。' : '这个用途下还没有模型。'}</div> : null}
                 </div>
               </>
             ) : (() => {

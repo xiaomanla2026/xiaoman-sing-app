@@ -69,7 +69,7 @@ export function TourCardOld({ onClose }: { onClose: (telemetry?: boolean) => voi
         <p className="xm-tour-p"><b>推荐</b>：质量最好（<b>Resurrection 人声分离（BS-RoFormer）+ anvuew 拆主唱（BS-RoFormer，ov2 加速）+ anvuew 去混响 + 听词</b>；<b>默认轻修、不自动移调、25 步换声、不开降噪/去齿音、音高提取用三裁判 F0</b>），有独立显卡优先选它（全新安装约 11 GB）。<b>快速</b>：最快最省（deux 双轨直出伴奏，不拆主唱、不去混响、不带歌词，约 6.5 GB）。<b>轻量</b>：低配友好、省显存（deux 双轨 + frazer 小模型拆主唱 + 去混响，不带歌词，约 7.6 GB）。三条链路在「一键准备」卡片上直接点，切换后下面的清单和大小会跟着变；<b>链路/参数改了只对下一首新学的歌生效，已经学会的歌要重学才变，第一次先别乱动。</b></p>
 
         <div className="xm-tour-sec">默认音色先知道</div>
-        <p className="xm-tour-p"><b>默认音色是 opencpop-专业女声（1500步）：普通独唱 / 对唱默认只换女声轨；要男女声一起换，再下载官方男声 nansheng-tenor2（或去「训练我的声音」自己训一个男声/别的音色，选它就行）。</b></p>
+        <p className="xm-tour-p"><b>默认音色是小满（DDSP-SVC 6.3 · 3000 步）：一键准备会装好它，装完就能直接翻唱。普通独唱 / 对唱默认只换女声轨；要男女声一起换，再去「模型 → 人声模型」下载男声 nansheng-tenor2（专业女声 opencpop-1500、以及其他社区 DDSP-SVC 6.3 音色也在那里）；也可以去「训练我的声音」自己训一个。</b></p>
 
         <div className="xm-tour-sec">它都能干什么</div>
         <ul className="xm-tour-list">

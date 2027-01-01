@@ -25,7 +25,7 @@ pub const TAIL_STEPS: [(&str, &str); 7] = [
     ("bridge", "架好换声桥"),
     ("pretrain", "装底模（约 1 GB）"),
     ("opentune", "装修音软件 OpenTune（约 200 MB）"),
-    ("voice", "装默认音色 opencpop-专业女声（1500步）（约 1.0 GB）"),
+    ("voice", "装默认音色（约 1.0 GB）"),
     ("voice_male", "装男声音色 nansheng-tenor2（约 1.0 GB，按需）"),
     ("check", "自检"),
 ];
@@ -40,7 +40,9 @@ pub fn build_steps(model_steps: &[(&str, String)]) -> Vec<Value> {
         out.push(json!({"id": id, "name": name, "state": "pending"}));
     }
     for (id, name) in TAIL_STEPS.iter() {
-        out.push(json!({"id": id, "name": name, "state": "pending"}));
+        // 2027-01-01：默认音色改为小满（3000 步）——步骤名跟 setup_svc::DEFAULT_VOICE_NAME 走，不写死
+        let nm = if *id == "voice" { format!("装默认音色 {}（约 1.0 GB）", crate::setup_svc::DEFAULT_VOICE_NAME) } else { name.to_string() };
+        out.push(json!({"id": id, "name": nm, "state": "pending"}));
     }
     out
 }

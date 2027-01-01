@@ -131,24 +131,175 @@ pub fn handle_pretrain_download(runtime_dir: &Path, data_dir: &Path, body: &Valu
     (200, json!({"ok": true, "started": true}))
 }
 
-// ====================== 默认音色（opencpop 专业女声 1500 步）+ 男声（按需下载） ======================
-// 2026-12-31：主插件默认下载的女声音色换成新训练的 opencpop-专业女声（1500步）；
-// 男声 nansheng-tenor2 不再跟着一键准备默认下载，只在「换声谁 = 两个声部一起换 / 只换男声」且缺它时按需下载。
-pub const DEFAULT_VOICE_ID: &str = "opencpop-1500";
-pub const DEFAULT_VOICE_NAME: &str = "opencpop-专业女声（1500步）";
-pub const VOICE_MODEL_SIZE: u64 = 1_037_295_771;
-pub const VOICE_MODEL_SHA256: &str = "064b61fedbf57882b8076b10608aba043e882114e1aadce703d6a36a8622bb79";
-pub const VOICE_CONFIG_SIZE: u64 = 1080;
-pub const VOICE_CONFIG_SHA256: &str = "26faf78b4e2a6a5cdf0dde48cebd5015e3840c2a0ce781ba6dec3d666fda071a";
+// ====================== 人声模型 / 换声音色（2027-01-01 货架化） ======================
+// 默认音色 = 小满（DDSP-SVC 6.3 · 3000 步）：一键准备装上它，准备完就能直接翻唱（不用再选声音）。
+// 货架「人声模型」里另有：opencpop-专业女声（1500步）、nansheng-tenor2（男声），以及社区训练的 DDSP-SVC 6.3 音色（Hugging Face 作者页）。
+pub const DEFAULT_VOICE_ID: &str = "xiaoman-dsvc";
+pub const DEFAULT_VOICE_NAME: &str = "小满（DDSP-SVC 6.3 · 3000 步）";
+pub const FEMALE_VOICE_ID: &str = "opencpop-1500";
+pub const FEMALE_VOICE_NAME: &str = "opencpop-专业女声（1500步）";
+pub const MALE_VOICE_ID: &str = "nansheng-tenor2";
+pub const MALE_VOICE_NAME: &str = "nansheng-tenor2（男声）";
 pub const VOICE_REPO_CN: &str = "https://modelscope.cn/api/v1/models/xiaomanla2026/xiaoman-voice/repo?Revision=master&FilePath=";
 pub const VOICE_REPO_INTL: &str = "https://modelscope.ai/api/v1/models/xiaomanla2026/xiaoman-voice/repo?Revision=master&FilePath=";
 
-pub const MALE_VOICE_ID: &str = "nansheng-tenor2";
-pub const MALE_VOICE_NAME: &str = "nansheng-tenor2（男声）";
-pub const MALE_VOICE_MODEL_SIZE: u64 = 1_037_295_771;
-pub const MALE_VOICE_MODEL_SHA256: &str = "82aad9fe054c04d558c5c711be2d828fd4f46634a76dddea654bdecd3e6b69d0";
-pub const MALE_VOICE_CONFIG_SIZE: u64 = 1082;
-pub const MALE_VOICE_CONFIG_SHA256: &str = "7bd3e7cf70e59bf2089cd52e326f18c0fd7732779c14e39500233915bdbdae5f";
+#[derive(Clone, Copy)]
+pub enum VoiceRepo {
+    /// xiaoman-voice 仓（ModelScope 国内 + 国际站）
+    ModelScope,
+    /// Hugging Face 的作者仓库（hf-mirror 国内镜像 + huggingface 两个源）
+    Hf(&'static str),
+}
+
+pub struct VoiceDef {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub desc: &'static str,
+    pub license: &'static str,
+    pub source: &'static str,
+    pub official: bool,
+    pub repo: VoiceRepo,
+    /// 仓里 checkpoint 的文件名（下载后统一存为 voices/<id>/model.pth）
+    pub model_key: &'static str,
+    pub model_size: u64,
+    pub model_sha: &'static str,
+    /// 仓里 config.yaml 的路径（下载后存为 voices/<id>/config.yaml）
+    pub config_key: &'static str,
+    pub config_size: u64,
+    pub config_sha: &'static str,
+}
+
+/// 货架「人声模型」清单。前三项是官方/自有音色；后面是社区模型（作者页许可，只做下载指引，不随软件分发）。
+/// 社区模型来自 Hugging Face 作者页（hw-mirror 国内镜像）：shape 与本机 DDSP-SVC 6.3 引擎同构（n_chans/n_layers 写在各 config.yaml）。
+pub const VOICE_SHELF: &[VoiceDef] = &[
+    VoiceDef {
+        id: DEFAULT_VOICE_ID,
+        name: DEFAULT_VOICE_NAME,
+        desc: "默认音色：小满自己的声音（DDSP-SVC 6.3 训练 3000 步）；一键准备会装好它，装完就能直接翻唱。",
+        license: "小满的歌自有音色（随软件/插件下载）",
+        source: "ModelScope xiaomanla2026/xiaoman-voice",
+        official: true,
+        repo: VoiceRepo::ModelScope,
+        model_key: "model_3000.pt",
+        model_size: 1_037_295_771,
+        model_sha: "98dc105b0f25c259546b0db2bf68f7b6d490109414da843860eaf83a4586f046",
+        config_key: "config.yaml",
+        config_size: 1_178,
+        config_sha: "1ee17c37223ddc54d339a53f3604f0f35bb023093e1f2930660d90982868c697",
+    },
+    VoiceDef {
+        id: FEMALE_VOICE_ID,
+        name: FEMALE_VOICE_NAME,
+        desc: "opencpop 专业女声（DDSP-SVC 6.3 训练 1500 步），干净清亮、适合流行歌；想换女声时可以在货架下载后选用。",
+        license: "小满的歌自有音色（随软件/插件下载）",
+        source: "ModelScope xiaomanla2026/xiaoman-voice",
+        official: true,
+        repo: VoiceRepo::ModelScope,
+        model_key: "opencpop-1500/model.pth",
+        model_size: 1_037_295_771,
+        model_sha: "064b61fedbf57882b8076b10608aba043e882114e1aadce703d6a36a8622bb79",
+        config_key: "opencpop-1500/config.yaml",
+        config_size: 1_080,
+        config_sha: "26faf78b4e2a6a5cdf0dde48cebd5015e3840c2a0ce781ba6dec3d666fda071a",
+    },
+    VoiceDef {
+        id: MALE_VOICE_ID,
+        name: MALE_VOICE_NAME,
+        desc: "男声音色 nansheng-tenor2：对唱「两个声部一起换 / 只换男声」时用；平时可以按需下载，货架里也可以直接下。",
+        license: "小满的歌自有音色（随软件/插件下载）",
+        source: "ModelScope xiaomanla2026/xiaoman-voice",
+        official: true,
+        repo: VoiceRepo::ModelScope,
+        model_key: "nansheng-tenor2/model.pth",
+        model_size: 1_037_295_771,
+        model_sha: "82aad9fe054c04d558c5c711be2d828fd4f46634a76dddea654bdecd3e6b69d0",
+        config_key: "nansheng-tenor2/config.yaml",
+        config_size: 1_082,
+        config_sha: "7bd3e7cf70e59bf2089cd52e326f18c0fd7732779c14e39500233915bdbdae5f",
+    },
+    VoiceDef {
+        id: "kokkoro",
+        name: "可可萝（DDSP-SVC 6.3 社区模型）",
+        desc: "公主连结 可可萝 中文音色，作者 yuier0721（推荐 model_600 推理）；中文语音训练，唱中文歌音准较稳、音质稍毛（可配合修音）。约 220 MB。",
+        license: "MIT · yuier0721/DDSP-SVC_6.3_pcr-kokkoro_1.0",
+        source: "https://huggingface.co/yuier0721/DDSP-SVC_6.3_pcr-kokkoro_1.0",
+        official: false,
+        repo: VoiceRepo::Hf("yuier0721/DDSP-SVC_6.3_pcr-kokkoro_1.0"),
+        model_key: "model_600.pt",
+        model_size: 219_737_099,
+        model_sha: "849602d00943b24c1b16a3772717ccf3fb6bdaa534e502bcce4fa8416a5bb3ad",
+        config_key: "config.yaml",
+        config_size: 1_228,
+        config_sha: "7cb2f627879e3e96c9895fd1cfca723684b84c0822ef9bd97aa2939679a5c8b3",
+    },
+    VoiceDef {
+        id: "sakiko",
+        name: "丰川祥子（DDSP-SVC 6.3 社区模型）",
+        desc: "MyGO!!!!! / Ave Mujica 丰川祥子 角色音色，作者 TogetsuDo（社区训练 10 万步，日文为主）。约 220 MB。",
+        license: "作者页许可（license: other；非官方社区模型，仅限合法合规范围使用）",
+        source: "https://huggingface.co/TogetsuDo/sakiko-ddsp-svc-6.3",
+        official: false,
+        repo: VoiceRepo::Hf("TogetsuDo/sakiko-ddsp-svc-6.3"),
+        model_key: "sakiko.pt",
+        model_size: 219_737_603,
+        model_sha: "3023012dfe0d0a5034cec8e2394788c16c10bd8d226d81f3b037e3158a3ceadf",
+        config_key: "config.yaml",
+        config_size: 1_082,
+        config_sha: "5663203319aaf208f292ad1ef7506faa7132e5857f38838f2bbfecc61423dd08",
+    },
+    VoiceDef {
+        id: "amiya",
+        name: "阿米娅（DDSP-SVC 6.3 社区模型）",
+        desc: "明日方舟 阿米娅 角色音色，作者 TogetsuDo（中/日文社区模型）。约 220 MB。",
+        license: "作者页许可（license: other；非官方社区模型，仅限合法合规范围使用）",
+        source: "https://huggingface.co/TogetsuDo/amiya-ddsp-svc-6.3",
+        official: false,
+        repo: VoiceRepo::Hf("TogetsuDo/amiya-ddsp-svc-6.3"),
+        model_key: "amiya.pt",
+        model_size: 219_737_603,
+        model_sha: "244d716e6f83928116c8ba141d7c32bff0e588da3edf91475002516e47d9d6de",
+        config_key: "config.yaml",
+        config_size: 2_041,
+        config_sha: "a34660109b7f30c424cda69930e9ad86075094db8901decd40205a0521f4b518",
+    },
+    VoiceDef {
+        id: "teio",
+        name: "东海帝皇（DDSP-SVC 6.3 社区模型）",
+        desc: "赛马娘 Pretty Derby 东海帝皇 角色音色，作者 TogetsuDo（日/中文社区模型）。约 220 MB。",
+        license: "作者页许可（license: other；非官方社区模型，仅限合法合规范围使用）",
+        source: "https://huggingface.co/TogetsuDo/teio-ddsp-svc-6.3",
+        official: false,
+        repo: VoiceRepo::Hf("TogetsuDo/teio-ddsp-svc-6.3"),
+        model_key: "teio.pt",
+        model_size: 219_737_603,
+        model_sha: "2bfdfef81085a489d43de870cd9cc481205e639574db4221393877e1a02132e9",
+        config_key: "config.yaml",
+        config_size: 2_038,
+        config_sha: "22c92dfe1a92cc4a78bee8e6a73174926492be85ac28e82aae552adff48ad1e5",
+    },
+];
+
+pub fn voice_def(id: &str) -> Option<&'static VoiceDef> {
+    VOICE_SHELF.iter().find(|d| d.id == id)
+}
+
+/// 某个货架音色是否已就位：voices/<id>/{model.pth（大小对）, config.yaml（大小+SHA 对）, voice.json} 都在。
+pub fn voice_def_ready(home: &Path, def: &VoiceDef) -> bool {
+    let vd = home.join("voices").join(def.id);
+    fs::metadata(vd.join("model.pth")).map(|m| m.is_file() && m.len() == def.model_size).unwrap_or(false)
+        && setup_base::verify_file(&vd.join("config.yaml"), def.config_size, Some(def.config_sha))
+        && vd.join("voice.json").exists()
+}
+
+fn voice_urls(repo: &VoiceRepo, key: &str) -> Vec<String> {
+    match repo {
+        VoiceRepo::ModelScope => vec![format!("{}{}", VOICE_REPO_CN, key), format!("{}{}", VOICE_REPO_INTL, key)],
+        VoiceRepo::Hf(r) => vec![
+            format!("https://hf-mirror.com/{}/resolve/main/{}", r, key),
+            format!("https://huggingface.co/{}/resolve/main/{}", r, key),
+        ],
+    }
+}
 
 fn download_verified(urls: &[String], dest: &Path, size: u64, sha: &str) -> Result<(), String> {
     let part = PathBuf::from(format!("{}.part-{}", dest.to_string_lossy(), now_ms()));
@@ -203,12 +354,6 @@ pub fn any_voice_ready(home: &Path) -> bool {
     })).unwrap_or(false)
 }
 
-/// 默认女声音色是否已就位：voices/opencpop-1500/{model.pth, config.yaml, voice.json} 都在。
-pub fn default_voice_ready(home: &Path) -> bool {
-    let vd = home.join("voices").join(DEFAULT_VOICE_ID);
-    vd.join("model.pth").is_file() && vd.join("config.yaml").is_file() && vd.join("voice.json").is_file()
-}
-
 fn ensure_voice_import(home: &Path, vid: &str) {
     let vd = home.join("voices").join(vid);
     let dir = home.join("svc").join("exp").join("voice-import").join(vid);
@@ -230,103 +375,91 @@ fn ensure_voice_import(home: &Path, vid: &str) {
     }
 }
 
-/// 默认女声音色（opencpop-专业女声 1500 步）：voices/opencpop-1500/ 下 model.pth + config.yaml + voice.json，
-/// 并链接/复制到 svc/exp/voice-import/opencpop-1500/。已就位直接返回；失败清 part 并返回 Err。
-/// 下载进度写 busy["voice:opencpop-1500"]（studio 的 officialVoices.default 读取）。
-pub fn install_default_voice(home: &Path) -> Result<String, String> {
-    let pid = voice_dl_key(DEFAULT_VOICE_ID);
-    crate::shelf_svc::finish_task(&pid, None);
-    let res = (|| -> Result<String, String> {
-        if default_voice_ready(home) {
-            ensure_voice_import(home, DEFAULT_VOICE_ID);
-            return Ok(format!("默认音色已经在（{}）", DEFAULT_VOICE_NAME));
-        }
-        let vd = home.join("voices").join(DEFAULT_VOICE_ID);
-        fs::create_dir_all(&vd).map_err(|e| e.to_string())?;
-        let model = vd.join("model.pth");
-        let total = VOICE_MODEL_SIZE + VOICE_CONFIG_SIZE;
-        if !model.is_file() || fs::metadata(&model).map(|m| m.len()).unwrap_or(0) != VOICE_MODEL_SIZE {
-            download_verified_progress(
-                &[format!("{}{}/model.pth", VOICE_REPO_CN, DEFAULT_VOICE_ID), format!("{}{}/model.pth", VOICE_REPO_INTL, DEFAULT_VOICE_ID)],
-                &model, VOICE_MODEL_SIZE, VOICE_MODEL_SHA256, &pid, 0, total, "model.pth",
-            )?;
-        }
-        let cfg = vd.join("config.yaml");
-        if !setup_base::verify_file(&cfg, VOICE_CONFIG_SIZE, Some(VOICE_CONFIG_SHA256)) {
-            download_verified_progress(
-                &[format!("{}{}/config.yaml", VOICE_REPO_CN, DEFAULT_VOICE_ID), format!("{}{}/config.yaml", VOICE_REPO_INTL, DEFAULT_VOICE_ID)],
-                &cfg, VOICE_CONFIG_SIZE, VOICE_CONFIG_SHA256, &pid, VOICE_MODEL_SIZE, total, "config.yaml",
-            )?;
-        }
-        let vj = vd.join("voice.json");
-        if !vj.is_file() {
-            let meta = format!("{{\n  \"name\": \"{}\",\n  \"addedAt\": {}\n}}", DEFAULT_VOICE_NAME, now_ms());
-            fs::write(&vj, meta).map_err(|e| e.to_string())?;
-        }
-        ensure_voice_import(home, DEFAULT_VOICE_ID);
-        Ok(format!("默认音色装好了（{}）", DEFAULT_VOICE_NAME))
-    })();
-    crate::shelf_svc::finish_task(&pid, res.as_ref().err().cloned());
-    res
+/// 默认音色（小满 3000 步）是否已就位。
+pub fn default_voice_ready(home: &Path) -> bool {
+    voice_def(DEFAULT_VOICE_ID).map(|d| voice_def_ready(home, d)).unwrap_or(false)
 }
 
-/// 男声音色 nansheng-tenor2 是否已就位：voices/nansheng-tenor2/model.pth 大小对（下载时已验 SHA-256）+ config.yaml、voice.json 都在。
-/// 2026-12-31：这里改用元数据大小判断（不再每次对 1GB 模型做 SHA-256）——studio 每次轮询 needs/官方音色状态都会调它，哈希会把 /studio 拖慢。
+/// 官方女声 opencpop-专业女声（1500步）是否已就位。
+pub fn female_voice_ready(home: &Path) -> bool {
+    voice_def(FEMALE_VOICE_ID).map(|d| voice_def_ready(home, d)).unwrap_or(false)
+}
+
+/// 男声音色 nansheng-tenor2 是否已就位（元数据大小判断 + config SHA；不再每次对 1GB 模型做 SHA-256）。
 pub fn male_voice_ready(home: &Path) -> bool {
-    let vd = home.join("voices").join(MALE_VOICE_ID);
-    fs::metadata(vd.join("model.pth")).map(|m| m.is_file() && m.len() == MALE_VOICE_MODEL_SIZE).unwrap_or(false)
-        && vd.join("config.yaml").exists()
-        && vd.join("voice.json").exists()
+    voice_def(MALE_VOICE_ID).map(|d| voice_def_ready(home, d)).unwrap_or(false)
 }
 
-/// 按需装男声音色（只在对唱「两个声部一起换 / 只换男声」且缺它时使用；一键准备不再默认下）。
-/// 从 xiaoman-voice 仓下 nansheng-tenor2/ 的 model.pth + config.yaml（严格大小+SHA-256），
-/// 落到 voices/nansheng-tenor2/（写 voice.json），并硬链接/复制到 svc/exp/voice-import/nansheng-tenor2/。
-pub fn install_male_voice(home: &Path) -> Result<String, String> {
-    let pid = voice_dl_key(MALE_VOICE_ID);
+/// 通用安装：voices/<id>/{model.pth, config.yaml, voice.json} + svc/exp/voice-import/<id>/ 链接。
+/// 严格校验大小+SHA-256，进度写 busy["voice:<id>"]；已就位直接返回不联网。
+pub fn install_voice_def(home: &Path, def: &VoiceDef) -> Result<String, String> {
+    let pid = voice_dl_key(def.id);
     crate::shelf_svc::finish_task(&pid, None);
     let res = (|| -> Result<String, String> {
-        if male_voice_ready(home) {
-            ensure_voice_import(home, MALE_VOICE_ID);
-            return Ok(format!("男声音色已经在（{}）", MALE_VOICE_NAME));
+        if voice_def_ready(home, def) {
+            ensure_voice_import(home, def.id);
+            return Ok(format!("音色已经在（{}）", def.name));
         }
-        let vd = home.join("voices").join(MALE_VOICE_ID);
+        let vd = home.join("voices").join(def.id);
         fs::create_dir_all(&vd).map_err(|e| e.to_string())?;
         let model = vd.join("model.pth");
-        let total = MALE_VOICE_MODEL_SIZE + MALE_VOICE_CONFIG_SIZE;
-        if !setup_base::verify_file(&model, MALE_VOICE_MODEL_SIZE, Some(MALE_VOICE_MODEL_SHA256)) {
-            download_verified_progress(
-                &[format!("{}{}/model.pth", VOICE_REPO_CN, MALE_VOICE_ID), format!("{}{}/model.pth", VOICE_REPO_INTL, MALE_VOICE_ID)],
-                &model, MALE_VOICE_MODEL_SIZE, MALE_VOICE_MODEL_SHA256, &pid, 0, total, "model.pth",
-            )?;
+        let total = def.model_size + def.config_size;
+        if !setup_base::verify_file(&model, def.model_size, Some(def.model_sha)) {
+            download_verified_progress(&voice_urls(&def.repo, def.model_key), &model, def.model_size, def.model_sha, &pid, 0, total, "model.pth")?;
         }
         let cfg = vd.join("config.yaml");
-        if !setup_base::verify_file(&cfg, MALE_VOICE_CONFIG_SIZE, Some(MALE_VOICE_CONFIG_SHA256)) {
-            download_verified_progress(
-                &[format!("{}{}/config.yaml", VOICE_REPO_CN, MALE_VOICE_ID), format!("{}{}/config.yaml", VOICE_REPO_INTL, MALE_VOICE_ID)],
-                &cfg, MALE_VOICE_CONFIG_SIZE, MALE_VOICE_CONFIG_SHA256, &pid, MALE_VOICE_MODEL_SIZE, total, "config.yaml",
-            )?;
+        if !setup_base::verify_file(&cfg, def.config_size, Some(def.config_sha)) {
+            download_verified_progress(&voice_urls(&def.repo, def.config_key), &cfg, def.config_size, def.config_sha, &pid, def.model_size, total, "config.yaml")?;
         }
         let vj = vd.join("voice.json");
         if !vj.is_file() {
-            let meta = format!("{{\n  \"name\": \"{}\",\n  \"addedAt\": {}\n}}", MALE_VOICE_NAME, now_ms());
-            fs::write(&vj, meta).map_err(|e| e.to_string())?;
+            let meta = json!({"name": def.name, "addedAt": now_ms()});
+            fs::write(&vj, serde_json::to_string_pretty(&meta).unwrap_or_default()).map_err(|e| e.to_string())?;
         }
-        ensure_voice_import(home, MALE_VOICE_ID);
-        Ok(format!("男声音色装好了（{}）", MALE_VOICE_NAME))
+        ensure_voice_import(home, def.id);
+        Ok(format!("音色装好了（{}）", def.name))
     })();
     crate::shelf_svc::finish_task(&pid, res.as_ref().err().cloned());
     res
 }
 
-/// POST /voice-download {id: DEFAULT_VOICE_ID | MALE_VOICE_ID | "default" | "male"}：后台按需下载官方音色（1GB），立即返回。
+/// 默认音色（小满 3000 步）：一键准备装上它。
+pub fn install_default_voice(home: &Path) -> Result<String, String> {
+    let def = voice_def(DEFAULT_VOICE_ID).ok_or_else(|| "默认音色清单缺失".to_string())?;
+    install_voice_def(home, def)
+}
+
+/// 官方女声 opencpop-专业女声（1500步）。
+pub fn install_female_voice(home: &Path) -> Result<String, String> {
+    let def = voice_def(FEMALE_VOICE_ID).ok_or_else(|| "官方女声清单缺失".to_string())?;
+    install_voice_def(home, def)
+}
+
+/// 男声音色 nansheng-tenor2（按需 / 货架下载）。
+pub fn install_male_voice(home: &Path) -> Result<String, String> {
+    let def = voice_def(MALE_VOICE_ID).ok_or_else(|| "男声音色清单缺失".to_string())?;
+    install_voice_def(home, def)
+}
+
+/// 按 id 装货架上的任意音色（官方 or 社区模型）。
+pub fn install_voice_by_id(home: &Path, vid: &str) -> Result<String, String> {
+    let def = voice_def(vid).ok_or_else(|| format!("不认识这个音色：{}", vid))?;
+    install_voice_def(home, def)
+}
+
+/// POST /voice-download {id}：后台按需下载货架音色（默认小满 / 女声 / 男声 / 社区模型），立即返回。
+/// 兼容旧别名：default→默认(小满)、male→男声、female→opencpop 专业女声。
 pub fn handle_voice_download(_runtime_dir: &Path, data_dir: &Path, body: &Value) -> (u16, Value) {
     let raw = body.get("id").and_then(|v| v.as_str()).unwrap_or("").trim();
     let vid = match raw {
-        "default" | DEFAULT_VOICE_ID => DEFAULT_VOICE_ID,
-        "male" | MALE_VOICE_ID => MALE_VOICE_ID,
-        _ => return (400, json!({"ok": false, "error": "不认识这个官方音色"})),
+        "default" => DEFAULT_VOICE_ID,
+        "male" => MALE_VOICE_ID,
+        "female" => FEMALE_VOICE_ID,
+        other => other,
     };
+    if voice_def(vid).is_none() {
+        return (400, json!({"ok": false, "error": "不认识这个音色"}));
+    }
     let key = format!("voice-dl:{}", vid);
     {
         let mut g = INFLIGHT.lock().unwrap_or_else(|e| e.into_inner());
@@ -339,13 +472,16 @@ pub fn handle_voice_download(_runtime_dir: &Path, data_dir: &Path, body: &Value)
     let home = data_dir.to_path_buf();
     let vid_s = vid.to_string();
     std::thread::spawn(move || {
-        let _ = if vid_s == DEFAULT_VOICE_ID { install_default_voice(&home) } else { install_male_voice(&home) };
+        let _ = install_voice_by_id(&home, &vid_s);
         if let Ok(mut g) = INFLIGHT.lock() {
             if let Some(setg) = g.as_mut() { setg.remove(&key); }
         }
     });
     (200, json!({"ok": true, "started": true}))
 }
+
+
+
 // ====================== Batch 8f：OpenTune 安装基础件（installOpenTune 的 Rust 版；尚未接路由） ======================
 pub const OPENTUNE_FILES: [(&str, u64, &str); 5] = [
     ("OpenTune.exe", 39339520, "ad4919ba321d2bb278d41fa8453c83d4958809e9e7f2f0705fc43c9f8f470fc9"),
@@ -1104,24 +1240,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_voice_ready_and_already_installed_shortcut() {
+    fn default_voice_is_xiaoman_and_shelf_lists_voices() {
+        assert_eq!(DEFAULT_VOICE_ID, "xiaoman-dsvc");
+        assert_eq!(voice_def(DEFAULT_VOICE_ID).unwrap().name, DEFAULT_VOICE_NAME);
+        for id in ["xiaoman-dsvc", "opencpop-1500", "nansheng-tenor2", "kokkoro", "sakiko", "amiya", "teio"] {
+            assert!(voice_def(id).is_some(), "missing voice {}", id);
+        }
+        assert!(voice_def("xiaoman-dsvc").unwrap().official);
+        assert!(voice_def("opencpop-1500").unwrap().official);
+        assert!(voice_def("nansheng-tenor2").unwrap().official);
+        assert!(!voice_def("sakiko").unwrap().official);
+        assert!(voice_def("nope").is_none());
+        // 官方 3 个走 ModelScope 国内+国际；社区模型走 hf-mirror 国内镜像 + huggingface
+        let urls = voice_urls(&voice_def("kokkoro").unwrap().repo, "model_600.pt");
+        assert!(urls[0].starts_with("https://hf-mirror.com/"));
+        assert!(urls.iter().all(|u| u.contains("resolve/main/model_600.pt")));
+        let ms = voice_urls(&voice_def("xiaoman-dsvc").unwrap().repo, "model_3000.pt");
+        assert!(ms[0].contains("modelscope.cn/") && ms[1].contains("modelscope.ai/"));
+        // 默认音色：大小不对的占位文件不能算已装好
         let n = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        let d = std::env::temp_dir().join(format!("xm-setup-svc-{}-{}", std::process::id(), n));
+        let d = std::env::temp_dir().join(format!("xm-voice-ready-{}-{}", std::process::id(), n));
         fs::create_dir_all(&d).unwrap();
         assert!(!default_voice_ready(&d));
-        // 已就位（有 model.pth + config.yaml + voice.json）→ 直接返回，不触发任何下载/网络
         let vd = d.join("voices").join(DEFAULT_VOICE_ID);
         fs::create_dir_all(&vd).unwrap();
         fs::write(vd.join("model.pth"), b"x").unwrap();
         fs::write(vd.join("config.yaml"), b"cfg").unwrap();
-        fs::write(vd.join("voice.json"), r#"{"name":"opencpop-专业女声（1500步）"}"#).unwrap();
-        assert!(default_voice_ready(&d));
-        assert_eq!(install_default_voice(&d).unwrap(), format!("默认音色已经在（{}）", DEFAULT_VOICE_NAME));
-        assert!(voice_present(&d, DEFAULT_VOICE_ID));
+        fs::write(vd.join("voice.json"), r#"{"name":"小满"}"#).unwrap();
+        assert!(!default_voice_ready(&d), "错误大小/哈希的占位文件不能算已装好");
+        assert!(voice_present(&d, DEFAULT_VOICE_ID), "voice_present 只看 model.pth 非空");
         assert!(any_voice_ready(&d));
-        // 丢一个文件 → 未就位
-        fs::remove_file(vd.join("voice.json")).unwrap();
-        assert!(!default_voice_ready(&d));
         let _ = fs::remove_dir_all(&d);
     }
 

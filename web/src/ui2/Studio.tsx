@@ -479,7 +479,7 @@ export function StudioSheet({ onClose, focus, embedded, initialPanel, onPrepareS
                 <span className="xm-setcard-k">我的声音</span>
               </div>
               <div className="xm-set-current">{(() => { const v = s.voices.find((x) => x.id === s.voice); return v ? v.name : '还没选声音'; })()}<span className="xm-set-badge">{s.voices.length ? '正在用' : '未导入'}</span></div>
-              {!s.voices.length ? <div className="xm-set-sub">还没导入声音。点上面的「一键准备」会自动装好默认音色 opencpop-专业女声（1500步）；想换别的声音再点右边导入，或去「训练我的声音」自己训练。</div> : null}
+              {!s.voices.length ? <div className="xm-set-sub">还没导入声音。点上面的「一键准备」会自动装好默认音色 小满（DDSP-SVC 6.3 · 3000 步）；想换别的声音去「模型 → 人声模型」下载（专业女声 / 男声 / 社区音色）或点右边导入，也可以去「训练我的声音」自己训练。</div> : null}
               <div className="xm-setcard-actions"><button type="button" className="xm-btn xm-btn-sm" onClick={() => setPanel('voice')}>换声音 / 导入</button></div>
             </section>
 

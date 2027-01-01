@@ -1508,6 +1508,10 @@ export const CSS = `
 .xm-models-page .xm-model-act-body > .xm-act-inner { flex:1 1 auto; width:100%; min-width:0; display:flex; align-items:center; justify-content:flex-end; gap:8px; }
 .xm-models-page .xm-model-act-body .xm-act-btns { flex:1 1 auto; min-width:0; display:flex; align-items:center; justify-content:flex-end; gap:6px; }
 .xm-models-page .xm-model-act-body > .xm-model-ok:only-child { margin-right:auto; }
+/* 2027-01-01：货架「人声模型」行——面板窄，操作区不要固定 284/332px，把宽度让给音色名和说明 */
+.xm-models-page .xm-voice-shelf .xm-model { align-items:flex-start; }
+.xm-models-page .xm-voice-shelf .xm-model-act { flex:none; width:auto; max-width:56%; min-width:84px; }
+.xm-models-page .xm-voice-shelf .xm-model-act .xm-model-ok { flex:none; width:auto; text-align:right; }
 .xm-models-page .xm-model-act .xm-only-tag.is-uvr6 { color:#157347; background:rgba(60,190,130,.16); box-shadow:inset 0 0 0 1px rgba(60,190,130,.42); }
 .xm-night .xm-models-page .xm-model-act .xm-only-tag.is-uvr6 { color:#84d9a8; background:rgba(60,190,130,.18); box-shadow:inset 0 0 0 1px rgba(60,190,130,.35); }
 /* 2026-12-18 可下模型展开后按流派分小节：小标题弱化，行距紧凑 */

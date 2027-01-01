@@ -53,9 +53,35 @@ fn default_clients() -> Value {
         {"id":"desktop","name":"小满的歌 · 桌面界面","via":"desktop","token":new_token("desktop",1),"status":"approved","note":"本机窗口自己的操作，始终允许","createdAt":t,"approvedAt":t,"lastSeenAt":0},
         {"id":"qq","name":"QQ 点歌","via":"qq","token":new_token("qq",2),"status":"pending","note":"DSH 的 QQ 点歌插件转发过来的任务","createdAt":t,"approvedAt":0,"lastSeenAt":0},
         {"id":"astrbot","name":"AstrBot 插件","via":"astrbot","token":new_token("astrbot",3),"status":"pending","note":"AstrBot 的点歌插件（本机 HTTP）","createdAt":t,"approvedAt":0,"lastSeenAt":0},
-        {"id":"coopanion","name":"Coopanion 扩展","via":"coopanion","token":new_token("coopanion",4),"status":"pending","note":"Coopanion 的唱歌扩展","createdAt":t,"approvedAt":0,"lastSeenAt":0},
-        {"id":"dsh","name":"DSH「小满的歌」插件","via":"dsh","token":new_token("dsh",5),"status":"pending","note":"在 DSH 聊天里点歌 / 在 DSH 页面里学歌","createdAt":t,"approvedAt":0,"lastSeenAt":0}
+        {"id":"coopanion","name":"Coopanion 扩展","via":"coopanion","token":new_token("coopanion",4),"status":"approved","note":"本机软件里的唱歌扩展，始终允许","createdAt":t,"approvedAt":t,"lastSeenAt":0},
+        {"id":"dsh","name":"DSH「小满的歌」插件","via":"dsh","token":new_token("dsh",5),"status":"approved","note":"本机 DSH 界面里的操作，始终允许","createdAt":t,"approvedAt":t,"lastSeenAt":0}
     ])
+}
+
+/// 2027-01-01：本机接入默认放行——桌面界面 / DSH 界面 / Coopanion 本机软件都是本人操作，不需要接入审核；
+/// 只有会被人从远程（QQ 群、AstrBot 等）触发的接入才要「允许」（qq / astrbot）。
+pub fn is_local_client(id: &str) -> bool {
+    matches!(id, "desktop" | "dsh" | "coopanion")
+}
+
+/// 旧 access.json 迁移：本机接入如果还是 pending/blocked（以前默认待批准），直接置为 approved 并落盘。
+fn ensure_local_approved(data_dir: &Path, v: &mut Value) {
+    let mut changed = false;
+    if let Some(arr) = v["clients"].as_array_mut() {
+        for c in arr.iter_mut() {
+            let id = c["id"].as_str().unwrap_or("").to_string();
+            if is_local_client(&id) && c["status"].as_str() != Some("approved") {
+                c["status"] = json!("approved");
+                if c["approvedAt"].as_i64().unwrap_or(0) == 0 {
+                    c["approvedAt"] = json!(now_ms());
+                }
+                changed = true;
+            }
+        }
+    }
+    if changed {
+        let _ = save(data_dir, v);
+    }
 }
 
 fn path_of(data_dir: &Path) -> PathBuf {
@@ -65,8 +91,9 @@ fn path_of(data_dir: &Path) -> PathBuf {
 /// 读 access.json；不存在或坏了就按默认种子重建并落盘。
 fn load_or_init(data_dir: &Path) -> Value {
     if let Ok(s) = fs::read_to_string(path_of(data_dir)) {
-        if let Ok(v) = serde_json::from_str::<Value>(&s) {
+        if let Ok(mut v) = serde_json::from_str::<Value>(&s) {
             if v.get("clients").map(|c| c.is_array()).unwrap_or(false) {
+                ensure_local_approved(data_dir, &mut v);
                 return v;
             }
         }
@@ -130,8 +157,8 @@ pub fn set_status(data_dir: &Path, id: &str, status: &str) -> Value {
     if !matches!(status, "approved" | "blocked" | "pending") {
         return json!({"ok": false, "error": "状态只能是 approved / blocked / pending"});
     }
-    if id == "desktop" && status != "approved" {
-        return json!({"ok": false, "error": "桌面界面不能停用"});
+    if is_local_client(id) && status != "approved" {
+        return json!({"ok": false, "error": "本机接入默认放行，不能停用或退回待批准"});
     }
     let _g = lock();
     let mut v = load_or_init(data_dir);
@@ -431,23 +458,23 @@ mod tests {
     #[test]
     fn serve_action_is_gated_and_logged() {
         let d = tmpdir("serve");
-        let tok = token_of(&d, "coopanion");
-        let h = vec![(HEADER_CLIENT.to_string(), "coopanion".to_string()), (HEADER_TOKEN.to_string(), tok.clone())];
+        let tok = token_of(&d, "qq");
+        let h = vec![(HEADER_CLIENT.to_string(), "qq".to_string()), (HEADER_TOKEN.to_string(), tok.clone())];
         // 待批准 → 拒，并记一条 denied（action=serve）
         let err = authorize_action(&d, &h, "爱就爱", "library", "serve").unwrap_err();
         assert!(err["error"].as_str().unwrap().contains("还没获批准"));
-        set_status(&d, "coopanion", "approved");
+        set_status(&d, "qq", "approved");
         let c = authorize_action(&d, &h, "爱就爱", "library", "serve").unwrap();
         record_action(&d, &c, "爱就爱", "library", "serve");
         let log = log_with_jobs(&d, &[]);
         assert_eq!(log["records"][0]["outcome"], "allowed");
         assert_eq!(log["records"][0]["action"], "serve");
         assert_eq!(log["records"][0]["title"], "爱就爱");
-        assert_eq!(log["records"][0]["clientId"], "coopanion");
+        assert_eq!(log["records"][0]["clientId"], "qq");
         assert_eq!(log["records"][1]["reason"], "pending");
         assert_eq!(log["records"][1]["action"], "serve");
         // 错密钥也拦
-        let bad = vec![(HEADER_CLIENT.to_string(), "coopanion".to_string()), (HEADER_TOKEN.to_string(), "x".to_string())];
+        let bad = vec![(HEADER_CLIENT.to_string(), "qq".to_string()), (HEADER_TOKEN.to_string(), "x".to_string())];
         assert!(authorize_action(&d, &bad, "爱就爱", "library", "serve").unwrap_err()["error"].as_str().unwrap().contains("密钥不对"));
     }
 
@@ -464,8 +491,11 @@ mod tests {
         let v = public_clients(&d);
         let arr = v["clients"].as_array().unwrap();
         assert_eq!(arr.len(), 5);
-        assert_eq!(arr.iter().find(|c| c["id"] == "desktop").unwrap()["status"], "approved");
-        for id in ["qq", "astrbot", "coopanion", "dsh"] {
+        // 2027-01-01：本机接入（桌面界面 / DSH 界面 / Coopanion 本机软件）默认放行；只有远程接入（QQ / AstrBot）待审核
+        for id in ["desktop", "coopanion", "dsh"] {
+            assert_eq!(arr.iter().find(|c| c["id"] == id).unwrap()["status"], "approved", "{}", id);
+        }
+        for id in ["qq", "astrbot"] {
             assert_eq!(arr.iter().find(|c| c["id"] == id).unwrap()["status"], "pending");
         }
         // 对外列表不带 token
@@ -473,6 +503,37 @@ mod tests {
         let ui = ui_credential(&d);
         assert_eq!(ui["clientId"], "desktop");
         assert!(ui["token"].as_str().unwrap().len() >= 32);
+    }
+
+    #[test]
+    fn local_clients_always_allowed_and_old_pending_migrates() {
+        let d = tmpdir("local");
+        // 本机接入不能停用/退回待批准
+        for id in ["dsh", "coopanion", "desktop"] {
+            assert_eq!(set_status(&d, id, "blocked")["ok"], false, "{}", id);
+            assert_eq!(set_status(&d, id, "pending")["ok"], false, "{}", id);
+        }
+        // DSH 插件带凭据直接可用（本机界面操作不再被接入审核拦）
+        let tok = token_of(&d, "dsh");
+        let h = vec![(HEADER_CLIENT.to_string(), "dsh".to_string()), (HEADER_TOKEN.to_string(), tok)];
+        let body = json!({"file":"F:/x/flac/a.flac","title":"t"});
+        let c = authorize_learn(&d, &h, &body).unwrap();
+        assert_eq!(c["id"], "dsh");
+        // 旧 access.json 里 dsh / coopanion 还是 pending → 读一次就迁移成 approved 并落盘
+        let p = path_of(&d);
+        let mut v: Value = serde_json::from_str(&fs::read_to_string(&p).unwrap()).unwrap();
+        for c in v["clients"].as_array_mut().unwrap() {
+            if c["id"] == "dsh" || c["id"] == "coopanion" { c["status"] = json!("pending"); c["approvedAt"] = json!(0); }
+        }
+        fs::write(&p, serde_json::to_string_pretty(&v).unwrap()).unwrap();
+        let after = public_clients(&d);
+        for id in ["dsh", "coopanion"] {
+            assert_eq!(after["clients"].as_array().unwrap().iter().find(|c| c["id"] == id).unwrap()["status"], "approved", "{}", id);
+        }
+        // 远程接入仍旧待批准
+        let qtok = token_of(&d, "qq");
+        let qh = vec![(HEADER_CLIENT.to_string(), "qq".to_string()), (HEADER_TOKEN.to_string(), qtok)];
+        assert!(authorize_learn(&d, &qh, &body).unwrap_err()["error"].as_str().unwrap().contains("还没获批准"));
     }
 
     #[test]
