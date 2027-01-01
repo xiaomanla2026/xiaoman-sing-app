@@ -769,7 +769,7 @@ pub fn install_bridge(home: &Path, runtime_dir: &Path, start: bool) -> SetupOutc
     let dst = home.join("bridge");
     let svc_dir = home.join("svc");
     if svc_dir.exists() {
-        for f in ["ddsp63_server.py", "f0_server.py"] {
+        for f in ["ddsp63_server.py", "f0_server.py", "f0_judge.py"] {
             let s = src_bridge.join(f);
             if s.exists() {
                 let _ = fs::copy(&s, svc_dir.join(f));
@@ -788,7 +788,7 @@ pub fn install_bridge(home: &Path, runtime_dir: &Path, start: bool) -> SetupOutc
         return SetupOutcome::Failed(format!("桥起不来：{}", e));
     }
     let mut changed = false;
-    for f in ["ddsp63_server.py", "f0_server.py", "README.md"] {
+    for f in ["ddsp63_server.py", "f0_server.py", "f0_judge.py", "README.md"] {
         let s = src_bridge.join(f);
         if !s.exists() { continue; }
         match copy_if_changed(&s, &dst.join(f), 8) {
@@ -1069,7 +1069,7 @@ pub fn install_svc_with(home: &Path, runtime_dir: &Path, deps_ok: bool, ensure_r
         // 旧版装的引擎：补上单进程预处理与起引擎的脚本
         let one = bridge.join("preprocess_one.py");
         if one.exists() && !dir.join("preprocess_one.py").exists() { let _ = fs::copy(&one, dir.join("preprocess_one.py")); }
-        for f in ["ddsp63_server.py", "f0_server.py"] {
+        for f in ["ddsp63_server.py", "f0_server.py", "f0_judge.py"] {
             let s = bridge.join(f);
             if s.exists() { let _ = fs::copy(&s, dir.join(f)); }
         }
@@ -1097,7 +1097,7 @@ pub fn install_svc_with(home: &Path, runtime_dir: &Path, deps_ok: bool, ensure_r
             let _ = fs::remove_file(&src_zip);
             return Err("DDSP-SVC 源码校验失败（ddsp/vocoder.py 大小或 SHA-256 不对）".to_string());
         }
-        for f in ["ddsp63_server.py", "f0_server.py"] {
+        for f in ["ddsp63_server.py", "f0_server.py", "f0_judge.py"] {
             let s = bridge.join(f);
             if s.exists() { let _ = fs::copy(&s, dir.join(f)); }
         }

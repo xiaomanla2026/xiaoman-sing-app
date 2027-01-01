@@ -396,6 +396,10 @@ pub(crate) fn handle_edit(stream: &mut TcpStream, ctx: &Ctx, target: &str, heade
     };
     let Some((raw_bytes, frames)) = read_npy_f32(&tdir.join("raw.npy")) else {
         // 没有 raw.npy：同 index.ts —— 后台起修音进程 info 现场测音高（同一个 id 不重复测），立即 202
+        // 2027-01-02：edit_worker 的 info 要调换声桥的 /f0（原曲参考裁判）；这条 GET 路径以前没先起桥，
+        // 桥没在跑时测量必失败/卡住，measuring 标记也永远不清（修音页/音高报告一直「正在测」）。
+        // 测之前先和试听/保存一样把桥拉起来（已起到就复用）。
+        ensure_bridge_for_edit(ctx, &dd, &settings);
         let mut to_spawn = false;
         if let Ok(mut g) = measuring_set().lock() {
             if g.insert(id.clone()) {

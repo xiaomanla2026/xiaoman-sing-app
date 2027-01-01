@@ -1,7 +1,7 @@
 //! 2026-12-22 Phase 3 · Batch 5b-1：学歌编排的纯逻辑基础件（尚无路由切到这里）。
 //!
 //! 对照 TS 正本 plugin/dsh-sing-xiaoman/src/learner.ts（2026-12-22 版）：
-//!   - 中间产物策略（哥哥 12-22 定）：WORK_CACHE_KEEP=1、EDIT_KEEP_WHEN_SLIMMED=[inst.mp3, dry.flac]、
+//!   - 中间产物策略（哥哥 12-22 定；2027-01-02 改为默认留最近 3 首、上限 5GB）：WORK_CACHE_KEEP=3、EDIT_KEEP_WHEN_SLIMMED=[inst.mp3, dry.flac]、
 //!     learnedAtMs 按成品 mix.* mtime 排序（补歌词改 song.json 不算新歌）、
 //!     workCacheStats / clearWorkCache / pruneWorkCache（半成品 work 直接清、不占保留名额）/ slimOldSongs（旧歌只留成品/歌词/封面/recipe/inst.mp3/dry.flac）；
 //!   - prepare.py 行事件：stepProgress（权重进度表）与 applyJobEvent（chain start / start·done·cached·skipped·failed / error 归因）。
@@ -18,7 +18,7 @@ use std::time::UNIX_EPOCH;
 
 use serde_json::{json, Value};
 
-pub const WORK_CACHE_KEEP: u32 = 1;
+pub const WORK_CACHE_KEEP: u32 = 3;
 pub const WORK_CACHE_MAX_BYTES: u64 = 5 * 1024 * 1024 * 1024;
 pub const EDIT_KEEP_WHEN_SLIMMED: [&str; 2] = ["inst.mp3", "dry.flac"];
 pub const KEEP_FINISHED: usize = 30;
@@ -512,8 +512,8 @@ mod tests {
     }
 
     #[test]
-    fn work_cache_keep_is_one() {
-        assert_eq!(WORK_CACHE_KEEP, 1);
+    fn work_cache_keep_is_three() {
+        assert_eq!(WORK_CACHE_KEEP, 3);
         assert_eq!(EDIT_KEEP_WHEN_SLIMMED, ["inst.mp3", "dry.flac"]);
     }
 
@@ -521,17 +521,19 @@ mod tests {
     fn slim_old_songs_keeps_newest_full_and_trims_old_keep_two_files() {
         let root = tmp_root("slim-main");
         full_song(&root, "oldest", 1000);
+        full_song(&root, "older", 1500);
         full_song(&root, "mid", 2000);
         full_song(&root, "newest", 3000);
         let mut removed = prune_work_cache(&root, WORK_CACHE_KEEP, &[], WORK_CACHE_MAX_BYTES);
         removed.sort();
-        assert_eq!(removed, vec!["mid".to_string(), "oldest".to_string()]);
+        // 默认留最近 3 首：4 首里只有最旧的被清 work（上限 5GB 对这几个小样本不触发）
+        assert_eq!(removed, vec!["oldest".to_string()]);
         let res = slim_old_songs(&root, WORK_CACHE_KEEP, &[]);
         let mut ids: Vec<String> = res["slimmed"].as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap().to_string()).collect();
         ids.sort();
-        assert_eq!(ids, vec!["mid".to_string(), "oldest".to_string()]);
+        assert_eq!(ids, vec!["oldest".to_string()]);
         assert!(res["freedBytes"].as_u64().unwrap() > 0);
-        for id in ["mid", "oldest"] {
+        for id in ["oldest"] {
             assert!(!root.join(id).join("work").exists());
             assert!(root.join(id).join("edit").join("inst.mp3").exists());
             assert!(root.join(id).join("edit").join("dry.flac").exists());
@@ -542,9 +544,11 @@ mod tests {
                 assert!(root.join(id).join(f).exists(), "{} {f} should stay", id);
             }
         }
-        assert!(root.join("newest").join("work").join("mix.wav").exists());
-        assert!(root.join("newest").join("edit").join("orig.mp3").exists());
-        assert!(root.join("newest").join("edit").join("edit.json").exists());
+        for id in ["older", "mid", "newest"] {
+            assert!(root.join(id).join("work").join("mix.wav").exists(), "{id} should keep full work");
+            assert!(root.join(id).join("edit").join("orig.mp3").exists(), "{id} should keep full edit");
+            assert!(root.join(id).join("edit").join("edit.json").exists(), "{id} should keep edit.json");
+        }
         // 第二次整理无事可做
         let again = slim_old_songs(&root, WORK_CACHE_KEEP, &[]);
         assert!(again["slimmed"].as_array().unwrap().is_empty());
