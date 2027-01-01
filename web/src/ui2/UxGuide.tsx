@@ -5,14 +5,17 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { BASE, post, gb, type StudioState } from './studio/shared';
+// 2027-01-01 示例音频随 UI 打包：app（Vite）产出 hashed 资源；DSH 插件（esbuild dataurl）内嵌进 lib/client.js，
+// 插件页面挂在 DSH 宿主路径下也能直接播，不依赖额外静态路由。
+import demoTaiyang from '../assets/demo/taiyang.mp3';
+import demoQingtian from '../assets/demo/qingtian.mp3';
+import demoAiqing from '../assets/demo/aiqing.mp3';
 
-const DEMOS: Array<{ title: string; artist: string; tag: string; file: string }> = [
-  { title: '太阳', artist: '陈绮贞', tag: '小满翻唱', file: 'taiyang.mp3' },
-  { title: '晴天', artist: '周杰伦', tag: '小满翻唱', file: 'qingtian.mp3' },
-  { title: '如果这就是爱情', artist: '张靓颖', tag: '小满翻唱', file: 'aiqing.mp3' },
+const DEMOS: Array<{ title: string; artist: string; tag: string; url: string }> = [
+  { title: '太阳', artist: '陈绮贞', tag: '小满翻唱', url: demoTaiyang },
+  { title: '晴天', artist: '周杰伦', tag: '小满翻唱', url: demoQingtian },
+  { title: '如果这就是爱情', artist: '张靓颖', tag: '小满翻唱', url: demoAiqing },
 ];
-
-const demoUrl = (file: string) => new URL('demo/' + file, document.baseURI).href;
 
 type Purpose = 'listen' | 'video' | 'duet';
 type Gpu = 'auto' | '8gb' | 'unknown' | 'none';
@@ -57,14 +60,15 @@ export function UxGuide({ onClose, onStartWizard, onTrain, onPreparingStarted }:
     if (step === 'prepare' && s && s.ready && !s.preparing) setStep('done');
   }, [step, s]);
 
-  const toggleDemo = (file: string) => {
-    if (playing === file) { audioRef.current?.pause(); setPlaying(null); return; }
+  const toggleDemo = (d: { title: string; url: string }) => {
+    const key = d.title;
+    if (playing === key) { audioRef.current?.pause(); setPlaying(null); return; }
     audioRef.current?.pause();
-    const a = new Audio(demoUrl(file));
+    const a = new Audio(d.url);
     audioRef.current = a;
-    a.onended = () => setPlaying((p) => (p === file ? null : p));
+    a.onended = () => setPlaying((p) => (p === key ? null : p));
     a.onerror = () => { setPlaying(null); setErr('示例音频没加载出来（可能不是从软件里打开）；不影响后面的流程'); };
-    setPlaying(file);
+    setPlaying(key);
     void a.play().catch(() => setPlaying(null));
   };
 
@@ -137,11 +141,11 @@ export function UxGuide({ onClose, onStartWizard, onTrain, onPreparingStarted }:
             <p className="xm-ux-sub">不用会唱歌，也不用上传给谁。先听几首效果，再决定要不要准备。</p>
             <div className="xm-ux-demos">
               {DEMOS.map((d, i) => (
-                <button key={d.file} type="button" className={'xm-ux-demo' + (playing === d.file ? ' is-playing' : '')}
-                  onClick={() => toggleDemo(d.file)} aria-label={(playing === d.file ? '暂停试听 ' : '试听 ') + d.title}>
-                  <span className="xm-ux-demo-cover"><i>{i + 1}</i><b>{playing === d.file ? '⏸' : '▶'}</b></span>
+                <button key={d.title} type="button" className={'xm-ux-demo' + (playing === d.title ? ' is-playing' : '')}
+                  onClick={() => toggleDemo(d)} aria-label={(playing === d.title ? '暂停试听 ' : '试听 ') + d.title}>
+                  <span className="xm-ux-demo-cover"><i>{i + 1}</i><b>{playing === d.title ? '⏸' : '▶'}</b></span>
                   <span className="xm-ux-demo-txt"><b>{d.title}</b><span>{d.artist} · {d.tag}</span></span>
-                  <em>{playing === d.file ? '正在放…' : '点一下听'}</em>
+                  <em>{playing === d.title ? '正在放…' : '点一下听'}</em>
                 </button>
               ))}
             </div>
