@@ -9,12 +9,6 @@ export const UX_CSS = `
 .xm-night .xm-ux-card { background: linear-gradient(180deg, #122040 0%, #0c152c 100%); color: #e9f1ff; }
 .xm-ux-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
 .xm-ux-brand { font-weight: 800; font-size: 15px; letter-spacing: .02em; opacity: .85; }
-.xm-ux-stepsbar { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--ink-3); flex-wrap: wrap; }
-.xm-ux-stepsbar button { padding: 4px 10px; border-radius: 999px; border: 0; background: color-mix(in srgb, var(--ink) 7%, transparent); color: inherit; font: inherit; cursor: pointer; }
-.xm-ux-stepsbar button:hover { background: color-mix(in srgb, var(--ink) 14%, transparent); }
-.xm-ux-stepsbar button.is-on { color: #fff; background: var(--accent); font-weight: 700; }
-.xm-ux-stepsbar button.is-on:hover { background: var(--accent); }
-.xm-ux-stepsbar button.is-done { color: var(--ink-2); }
 .xm-ux-kicker { font-size: 12.5px; font-weight: 700; color: var(--accent-2); letter-spacing: .04em; margin-bottom: 4px; }
 .xm-ux-h1 { font-size: 28px; line-height: 1.25; font-weight: 800; letter-spacing: -.02em; margin: 2px 0 6px; }
 .xm-ux-sub { font-size: 13.5px; line-height: 1.65; color: var(--ink-2); margin: 0 0 14px; }
@@ -71,38 +65,6 @@ export const UX_CSS = `
 .xm-ux-step b { display: block; font-size: 13px; }
 .xm-ux-step span { font-size: 11.5px; color: var(--ink-3); }
 .xm-ux-step-sec { margin-left: auto; flex: none; font-style: normal; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; align-self: center; }
-.xm-ux-search { display: flex; gap: 8px; }
-.xm-ux-search .xm-input { flex: 1; height: 40px; }
-.xm-ux-or { display: flex; align-items: center; gap: 10px; color: var(--ink-3); font-size: 11.5px; margin: 10px 0; }
-.xm-ux-or::before, .xm-ux-or::after { content: ''; flex: 1; height: 1px; background: color-mix(in srgb, var(--ink) 10%, transparent); }
-.xm-ux-localbtn { width: 100%; }
-.xm-ux-hits { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-height: 250px; overflow-y: auto; }
-.xm-ux-hit { display: flex; align-items: center; gap: 10px; text-align: left; padding: 7px 9px; border-radius: 12px; border: 1px solid transparent; background: color-mix(in srgb, var(--ink) 4%, transparent); color: inherit; cursor: pointer; }
-.xm-ux-hit:hover, .xm-ux-hit.is-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.xm-ux-hit-cover { flex: none; width: 74px; height: 44px; border-radius: 8px; background-size: cover; background-position: center; background-color: color-mix(in srgb, var(--ink) 12%, transparent); font-size: 10px; color: #fff; display: flex; align-items: flex-end; padding: 3px 5px; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
-.xm-ux-hit-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.xm-ux-hit-txt b { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.xm-ux-hit-txt span { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.xm-ux-hit i { font-style: normal; font-size: 11.5px; font-weight: 700; color: var(--accent-2); flex: none; }
-.xm-ux-picked { margin-top: 10px; font-size: 12px; color: var(--ink-2); }
-.xm-ux-voices { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px; }
-.xm-ux-voice { display: flex; align-items: center; gap: 10px; text-align: left; width: 100%; padding: 10px 12px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent); color: inherit; cursor: pointer; }
-.xm-ux-voice:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
-.xm-ux-voice.is-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 11%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
-.xm-ux-voice:disabled { opacity: .6; cursor: default; }
-.xm-ux-voice-main { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; text-align: left; border: 0; background: none; color: inherit; cursor: pointer; padding: 0; }
-.xm-ux-voice-main:disabled { cursor: default; }
-.xm-ux-voice-ico { flex: none; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--accent) 12%, transparent); font-size: 15px; }
-.xm-ux-voice-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.xm-ux-voice-txt b { font-size: 13px; font-weight: 800; }
-.xm-ux-voice-txt span { font-size: 11.5px; color: var(--ink-3); line-height: 1.45; }
-.xm-ux-voice > i { font-style: normal; font-size: 11.5px; font-weight: 700; color: var(--accent-2); flex: none; }
-.xm-ux-voice-train { cursor: default; border-style: dashed; }
-.xm-ux-summary { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px; }
-.xm-ux-summary > div { display: flex; align-items: baseline; gap: 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 4%, transparent); }
-.xm-ux-summary span { font-size: 11.5px; color: var(--ink-3); width: 62px; flex: none; }
-.xm-ux-summary b { font-size: 13.5px; }
-.xm-ux-summary em { font-style: normal; font-size: 11.5px; color: var(--ink-3); margin-left: auto; text-align: right; }
 
 /* ===== UX 首批：简洁主页（延续原主页样式，加空状态/页脚/继续听） ===== */
 .xm-home-tagline { margin: 10px 0 0; font-size: 13.5px; color: var(--ink-2); line-height: 1.6; }

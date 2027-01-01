@@ -18,7 +18,7 @@ function greeting(): string {
   return '夜深了';
 }
 
-export function Home({ pref, onTheme, onGo, onEdit, onWizard, onDemo }: { pref: 'auto' | 'day' | 'night'; onTheme: () => void; onGo: (nav: 'learn' | 'library' | 'now' | 'settings' | 'train') => void; onEdit?: (id: string) => void; onWizard: () => void; onDemo: () => void }) {
+export function Home({ pref, onTheme, onGo, onEdit, onWizard, onDemo, showFirstHint }: { pref: 'auto' | 'day' | 'night'; onTheme: () => void; onGo: (nav: 'learn' | 'library' | 'now' | 'settings' | 'train') => void; onEdit?: (id: string) => void; onWizard: () => void; onDemo: () => void; showFirstHint?: boolean }) {
   const engine = getEngine();
   const s = useSyncExternalStore(engine.subscribe, engine.getState);
   const [songs, setSongs] = useState<SongSummary[] | null>(null);
@@ -198,10 +198,10 @@ export function Home({ pref, onTheme, onGo, onEdit, onWizard, onDemo }: { pref: 
           </div>
         </section>
       ) : null}
-      <div className="xm-home-foot">
+      {showFirstHint ? <div className="xm-home-foot">
         <button type="button" className="xm-home-foot-link" onClick={() => onGo('train')}>🎙 训练我的声音</button>
         <span>· 其他功能在左上角「小满的歌」快捷条和底部 Dock</span>
-      </div>
+      </div> : null}
       {menu ? (
         <div className="xm-ctxmenu" data-xm-menu="ctx" role="menu" ref={menuRef} aria-label="首页操作菜单"
           style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 170) }}>

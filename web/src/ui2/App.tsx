@@ -24,7 +24,6 @@ import { EditSheet } from './Edit';
 import { ReSingBanner } from './ReSingBanner';
 import { ModelsPage, AboutPage, UpdateDialog } from './Pages';
 import { UxGuide } from './UxGuide';
-import { CoverWizard } from './CoverWizard';
 import { checkUpdate, openExternal, type UpdateInfo } from './updates';
 
 function Toast() {
@@ -116,8 +115,9 @@ export function App2() {
   const [editId, setEditId] = useState<string | null>(null);
   const [bg, setBg] = useState<string | null>(null);
   const [tour, setTour] = useState(false);
-  const [wizard, setWizard] = useState(false);
   const firstRunRef = useRef(false);
+  // 2027-01-01：主页底部「训练我的声音 · 其他功能在左上角…」只是新手提示——过了首次引导就不再显示
+  const [showHomeHint, setShowHomeHint] = useState(false);
   const [needSetup, setNeedSetup] = useState(false);
   const [, setTourChecked] = useState(false);
   const [upd, setUpd] = useState<UpdateInfo | null>(null);
@@ -130,6 +130,7 @@ export function App2() {
   // 2026-01-01 UX：新手引导只在第一次（tourSeen=false）结束时写一次 tour/telemetry；从主页点「先听听效果」再打开不重复上报。
   const finishGuide = (telemetry?: boolean) => {
     setTour(false);
+    setShowHomeHint(false);
     if (!firstRunRef.current) return;
     firstRunRef.current = false;
     void fetch('/api/dsh-xiaoman-cover/tour', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
@@ -266,7 +267,7 @@ export function App2() {
             }
           } catch { /* ignore */ }
         }
-        if (r.tourSeen === false) { firstRunRef.current = true; setTour(true); }
+        if (r.tourSeen === false) { firstRunRef.current = true; setTour(true); setShowHomeHint(true); }
         else if (r.ready === false) setNav('settings');
       })
       .catch(() => {})
@@ -336,7 +337,9 @@ export function App2() {
       <style data-ui="dsh-xiaoman-cover/ux">{UX_CSS}</style>
       <div className="xm-bg" aria-hidden style={bg ? { backgroundImage: `url(${bg})` } : undefined} />
       <div className="xm-main">
-      {nav === 'home' ? <Home pref={pref} onTheme={cycle} onGo={(t) => setNav(t)} onEdit={(id) => { setEditId(id); setNav('edit'); }} onWizard={() => setWizard(true)} onDemo={() => setTour(true)} /> : null}
+      {/* 2027-01-01：主页「做一首翻唱」/ 空歌单入口直接进「学歌」页（B站找 / YouTube找 / 本地文件 / 学歌进度），不再弹三步向导；
+          默认声音就是已装好的小满（settings.voice=xiaoman-dsvc），要换声音/对唱去左上快捷条或设置。 */}
+      {nav === 'home' ? <Home pref={pref} onTheme={cycle} onGo={(t) => setNav(t)} onEdit={(id) => { setEditId(id); setNav('edit'); }} onWizard={() => { setLearnTab('bili'); setNav('learn'); }} onDemo={() => setTour(true)} showFirstHint={showHomeHint} /> : null}
       {inShell ? (
         <div className="xm-views">
           <div className="xm-pane xm-pane-lib" aria-hidden={nav !== 'library'} ref={(el) => { if (el) (el as HTMLElement & { inert?: boolean }).inert = nav !== 'library'; }} {...(nav !== 'library' ? ({ inert: '' } as any) : {})}>
@@ -370,17 +373,12 @@ export function App2() {
       {upd ? <UpdateDialog info={upd} onClose={() => setUpd(null)} /> : null}
       {tour ? <UxGuide
         onClose={(telemetry) => finishGuide(telemetry)}
-        onStartWizard={(telemetry) => { finishGuide(telemetry); setWizard(true); }}
+        onStartWizard={(telemetry) => { finishGuide(telemetry); setLearnTab('bili'); setNav('learn'); }}
         onTrain={() => { finishGuide(false); setNav('train'); }}
         onPreparingStarted={() => {
           setPrepWatch(true);
           try { localStorage.setItem('dsh-xiaoman-cover.prep-waiting', '1'); } catch { /* ignore */ }
         }}
-      /> : null}
-      {wizard ? <CoverWizard
-        onClose={() => setWizard(false)}
-        onStarted={() => { setWizard(false); setLearnTab('jobs'); setNav('learn'); }}
-        onTrain={() => { setWizard(false); setNav('train'); }}
       /> : null}
     </div>
   );

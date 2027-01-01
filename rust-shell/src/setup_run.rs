@@ -390,6 +390,9 @@ pub fn run_install(engine_root: &Path, runtime_dir: &Path, home: &Path, o: &Inst
                 for s in ["--reinstall-package", "torch", "--reinstall-package", "torchaudio"] {
                     base.push(s.into());
                 }
+            } else {
+                // 2027-01-01：torch 导入失败（上次安装被中断可能留下不全的 rocm_sdk 包，uv 又以为已装好）→ 强制重装整组修复
+                base.push("--reinstall".into());
             }
             let chan = amd_channel(gname);
             let mut a1 = base.clone();
@@ -429,6 +432,9 @@ pub fn run_install(engine_root: &Path, runtime_dir: &Path, home: &Path, o: &Inst
             for s in ["--reinstall-package", "torch", "--reinstall-package", "torchaudio"] {
                 base.push(s.into());
             }
+        } else {
+            // 2027-01-01：torch 导入失败 → 强制重装整组（修被中断留下的半截安装）
+            base.push("--reinstall".into());
         }
         let mut a1 = base.clone();
         a1.extend(["--index-url".into(), format!("https://download.pytorch.org/whl/{}", flavor)]);
