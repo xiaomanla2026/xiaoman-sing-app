@@ -278,6 +278,9 @@ export function LearnSheet({ onClose, onBack, onPlayed, initialTab, embedded, on
 
         {tab === 'jobs' ? (
           <div className="xm-jobs">
+            {s.jobs.some((j) => j.state === 'running' || j.state === 'queued') ? (
+              <div className="xm-ux-learn-note" role="status">可以离开这页去逛歌库，学完会通知你{avgMin ? `；最近学一首约 ${avgMin} 分钟` : ''}。</div>
+            ) : null}
             {s.jobs.length === 0 ? <div className="xm-empty">还没学过歌。去「B 站找」或「本地文件」挑一首。</div> : null}
             {(allJobs ? s.jobs.slice().reverse() : s.jobs.slice(-5).reverse()).map((j) => (
               <div key={j.id} className={`xm-job is-${j.state}`} data-xm-menu="job"

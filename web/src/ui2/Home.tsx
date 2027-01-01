@@ -18,7 +18,7 @@ function greeting(): string {
   return '夜深了';
 }
 
-export function Home({ pref, onTheme, onGo, onEdit }: { pref: 'auto' | 'day' | 'night'; onTheme: () => void; onGo: (nav: 'learn' | 'library' | 'now' | 'settings' | 'train') => void; onEdit?: (id: string) => void }) {
+export function Home({ pref, onTheme, onGo, onEdit, onWizard, onDemo }: { pref: 'auto' | 'day' | 'night'; onTheme: () => void; onGo: (nav: 'learn' | 'library' | 'now' | 'settings' | 'train') => void; onEdit?: (id: string) => void; onWizard: () => void; onDemo: () => void }) {
   const engine = getEngine();
   const s = useSyncExternalStore(engine.subscribe, engine.getState);
   const [songs, setSongs] = useState<SongSummary[] | null>(null);
@@ -126,26 +126,30 @@ export function Home({ pref, onTheme, onGo, onEdit }: { pref: 'auto' | 'day' | '
       <main className="xm-home-hero">
         <div className="xm-home-hello">{greeting()}</div>
         <h1>今天想听什么？</h1>
+        <p className="xm-home-tagline">本地运行 · 不传云端 · 点封面就直接听你的版本；想唱新的，做一首就行。</p>
+        <div className="xm-home-actions">
+          <button className="xm-home-btn xm-home-btn-primary" onClick={onWizard}>
+            <svg {...ico} fill="currentColor" stroke="none"><path d="M8 5.5v13l11-6.5z" /></svg>做一首翻唱 →
+          </button>
+          <button className="xm-home-btn xm-home-btn-glass" onClick={onDemo}>
+            <svg {...ico} strokeWidth={2}><path d="M4 18V6l10-2v12" /><circle cx="7" cy="18" r="2" /><path d="M14 8l6 2v8" /><circle cx="17" cy="18" r="2" /></svg>先听听效果
+          </button>
+        </div>
         {setupReady === false ? (
           <button type="button" className="xm-home-setup" onClick={() => onGo('settings')}>
             <svg {...ico} strokeWidth={2}><path d="M12 3v12M7 11l5 5 5-5M4 20h16" /></svg>
             学歌环境还没准备好 · 去一键准备 →
           </button>
         ) : null}
-        <div className="xm-home-actions">
-          <button className="xm-home-btn xm-home-btn-primary" onClick={onContinue}>
-            <svg {...ico} fill="currentColor" stroke="none"><path d="M8 5.5v13l11-6.5z" /></svg>{continueLabel}
-          </button>
-          <button className="xm-home-btn xm-home-btn-glass" onClick={() => onGo('learn')}>
-            <svg {...ico} strokeWidth={2}><path d="M12 5v14M5 12h14" /></svg>学首新歌
-          </button>
-        </div>
         <p className="xm-home-note" role={err ? 'alert' : undefined}>
           {err ? <>歌库暂时没读出来 <button type="button" className="xm-btn xm-btn-sm" onClick={() => { setErr(false); setTries((t) => t + 1); }}>重试</button></>
             : songs === null ? '正在看看我会唱什么…'
-              : songs.length ? <>已经会唱 <b>{songs.length}</b> 首 · 随时可以学新的</>
-                : '还不会唱呢 · 点「学首新歌」教我第一首'}
+              : songs.length ? <>已经会唱 <b>{songs.length}</b> 首 · 点封面直接听；随时可以做新的</>
+                : '还不会唱呢 · 从下面选一个开始就行'}
         </p>
+        {cur || first ? (
+          <button type="button" className="xm-home-continue" onClick={onContinue}>▶ {continueLabel}</button>
+        ) : null}
         {resingJob && resingJob.nodes && resingJob.nodes.length ? (
           <div className="xm-home-resing" data-home-resing-flow="1" style={{ margin: '12px auto 0', maxWidth: 720, textAlign: 'left' }}>
             <div style={{ fontSize: 12, color: 'var(--ink-3)', margin: '0 0 2px 4px' }}>正在翻唱《{resingJob.title || resingJob.songId || ''}》…（只读工作流 · 完成自动消失）</div>
@@ -167,7 +171,17 @@ export function Home({ pref, onTheme, onGo, onEdit }: { pref: 'auto' | 'day' | '
         </section>
       ) : null}
 
-      {recent.length ? (
+      {songs !== null && !err && !songs.length && !liveJob && !resingJob ? (
+        <section className="xm-ux-empty" aria-label="开始使用">
+          <h3>歌库里还没有歌</h3>
+          <p>从下面选一个开始，不用先看教程：</p>
+          <div className="xm-ux-empty-acts">
+            <button type="button" className="xm-ux-empty-act" onClick={onDemo}><i>1</i><span><b>🎧 试听示例成品</b><em>先听听用这种声音唱出来是什么样</em></span></button>
+            <button type="button" className="xm-ux-empty-act" onClick={onWizard}><i>2</i><span><b>🎵 选一首歌开始翻唱</b><em>搜歌、贴链接或导入本地音频</em></span></button>
+            <button type="button" className="xm-ux-empty-act" onClick={() => onGo('train')}><i>3</i><span><b>🎙 训练我的声音</b><em>用自己唱过的歌/录音，训出更像自己的声音</em></span></button>
+          </div>
+        </section>
+      ) : recent.length ? (
         <section className="xm-home-shelf" aria-label="最近学会">
           <div className="xm-home-shelf-h">
             <b>最近学会</b>
@@ -184,6 +198,10 @@ export function Home({ pref, onTheme, onGo, onEdit }: { pref: 'auto' | 'day' | '
           </div>
         </section>
       ) : null}
+      <div className="xm-home-foot">
+        <button type="button" className="xm-home-foot-link" onClick={() => onGo('train')}>🎙 训练我的声音</button>
+        <span>· 其他功能在左上角「小满的歌」快捷条和底部 Dock</span>
+      </div>
       {menu ? (
         <div className="xm-ctxmenu" data-xm-menu="ctx" role="menu" ref={menuRef} aria-label="首页操作菜单"
           style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 170) }}>

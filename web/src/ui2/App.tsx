@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api } from '../core/api';
 import { getEngine } from '../core/engine';
 import { CSS } from './style';
+import { UX_CSS } from './uxStyles';
 import { useTheme } from './theme';
 import { Library } from './Library';
 import { NowPlaying } from './NowPlaying';
@@ -22,7 +23,8 @@ import { TrainSheet } from './TrainSheet';
 import { EditSheet } from './Edit';
 import { ReSingBanner } from './ReSingBanner';
 import { ModelsPage, AboutPage, UpdateDialog } from './Pages';
-import { TourCard } from './TourCard';
+import { UxGuide } from './UxGuide';
+import { CoverWizard } from './CoverWizard';
 import { checkUpdate, openExternal, type UpdateInfo } from './updates';
 
 function Toast() {
@@ -114,6 +116,8 @@ export function App2() {
   const [editId, setEditId] = useState<string | null>(null);
   const [bg, setBg] = useState<string | null>(null);
   const [tour, setTour] = useState(false);
+  const [wizard, setWizard] = useState(false);
+  const firstRunRef = useRef(false);
   const [needSetup, setNeedSetup] = useState(false);
   const [, setTourChecked] = useState(false);
   const [upd, setUpd] = useState<UpdateInfo | null>(null);
@@ -123,6 +127,16 @@ export function App2() {
   const [prepWatch, setPrepWatch] = useState(false);
   const [hintPos, setHintPos] = useState<{ left: number; bottom: number } | null>(null);
   const pulseTimer = useRef(0);
+  // 2026-01-01 UX：新手引导只在第一次（tourSeen=false）结束时写一次 tour/telemetry；从主页点「先听听效果」再打开不重复上报。
+  const finishGuide = (telemetry?: boolean) => {
+    setTour(false);
+    if (!firstRunRef.current) return;
+    firstRunRef.current = false;
+    void fetch('/api/dsh-xiaoman-cover/tour', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    if (telemetry !== undefined) {
+      void fetch('/api/dsh-xiaoman-cover/telemetry', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: telemetry, asked: true }) }).catch(() => {});
+    }
+  };
   const showLearnHint = () => {
     setNav('home');
     setLearnPulse(true);
@@ -247,7 +261,7 @@ export function App2() {
             }
           } catch { /* ignore */ }
         }
-        if (r.tourSeen === false) setTour(true);
+        if (r.tourSeen === false) { firstRunRef.current = true; setTour(true); }
         else if (r.ready === false) setNav('settings');
       })
       .catch(() => {})
@@ -312,9 +326,10 @@ export function App2() {
   return (
     <div className={`xm-root xm-view-${rootView} xm-${theme === 'night' ? 'night' : 'day'}`}>
       <style data-ui="dsh-xiaoman-cover/ui2">{CSS}</style>
+      <style data-ui="dsh-xiaoman-cover/ux">{UX_CSS}</style>
       <div className="xm-bg" aria-hidden style={bg ? { backgroundImage: `url(${bg})` } : undefined} />
       <div className="xm-main">
-      {nav === 'home' ? <Home pref={pref} onTheme={cycle} onGo={(t) => setNav(t)} onEdit={(id) => { setEditId(id); setNav('edit'); }} /> : null}
+      {nav === 'home' ? <Home pref={pref} onTheme={cycle} onGo={(t) => setNav(t)} onEdit={(id) => { setEditId(id); setNav('edit'); }} onWizard={() => setWizard(true)} onDemo={() => setTour(true)} /> : null}
       {inShell ? (
         <div className="xm-views">
           <div className="xm-pane xm-pane-lib" aria-hidden={nav !== 'library'} ref={(el) => { if (el) (el as HTMLElement & { inert?: boolean }).inert = nav !== 'library'; }} {...(nav !== 'library' ? ({ inert: '' } as any) : {})}>
@@ -346,12 +361,20 @@ export function App2() {
       ) : null}
       <ReSingBanner hidden={nav === 'edit'} />
       {upd ? <UpdateDialog info={upd} onClose={() => setUpd(null)} /> : null}
-      {tour ? <TourCard onClose={(telemetry) => {
-        setTour(false);
-        void fetch('/api/dsh-xiaoman-cover/tour', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
-        if (telemetry !== undefined) void fetch('/api/dsh-xiaoman-cover/telemetry', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: telemetry, asked: true }) }).catch(() => {});
-        if (needSetup) setNav('settings');
-      }} /> : null}
+      {tour ? <UxGuide
+        onClose={(telemetry) => finishGuide(telemetry)}
+        onStartWizard={(telemetry) => { finishGuide(telemetry); setWizard(true); }}
+        onTrain={() => { finishGuide(false); setNav('train'); }}
+        onPreparingStarted={() => {
+          setPrepWatch(true);
+          try { localStorage.setItem('dsh-xiaoman-cover.prep-waiting', '1'); } catch { /* ignore */ }
+        }}
+      /> : null}
+      {wizard ? <CoverWizard
+        onClose={() => setWizard(false)}
+        onStarted={() => { setWizard(false); setLearnTab('jobs'); setNav('learn'); }}
+        onTrain={() => { setWizard(false); setNav('train'); }}
+      /> : null}
     </div>
   );
 }

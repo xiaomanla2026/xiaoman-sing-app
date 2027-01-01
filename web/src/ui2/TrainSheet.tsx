@@ -9,7 +9,7 @@ export function TrainSheet({ onClose, embedded, onOpenLearn }: { onClose: () => 
         <div className="xm-page-head xm-learn-head">
           <div>
           <div className="xm-page-title">训练我的声音</div>
-            <div className="xm-page-sub">给我一段干净的干声，训出更像我的声音。</div>
+            <div className="xm-page-sub">用你自己唱的歌声，自动分离人声、拆主唱、去混响、切段，训出更像你的声音。</div>
           </div>
           <div className="xm-page-actions">
             <button className="xm-btn xm-btn-sm" onClick={onClose}>← 更多</button>

@@ -175,12 +175,21 @@ export function TrainCard({ onOpenLearn }: { onOpenLearn?: () => void } = {}) {
   return (
     <div className="xm-train-grid">
       <section className="xm-train-main" id="xm-train-card">
+        {/* 2027-01-01 UX：合格可用的声音标准是时长；不要求用户自己准备干净干声（系统自动分离/拆主唱/去混响） */}
+        <div className="xm-train-guide" aria-label="训练声音标准">
+          <div className="xm-train-guide-h">合格可用的声音标准是<b>时长</b></div>
+          <ul>
+            <li><b>至少 3 段可用歌声</b>：系统自动切成 2–12 秒小段；<b>推荐累计 3–5 分钟</b>（约 30–60 段），声音会更稳更像本人。</li>
+            <li><b>不用自己准备干声</b>：整首歌、带伴奏、带混响、KTV 录音、清唱都可以——系统自动 <b>分离人声 → 拆主唱 → 去混响</b> 后再切段。</li>
+            <li><b>要用你自己唱的歌声</b>：别用原唱或别人的演唱（会学成别人的声音），尽量自然唱完整句。</li>
+          </ul>
+        </div>
         <div className="xm-train-status">
           <div>
             <div className="xm-train-state">
               {j ? stateText + (j.state === 'done' ? ' · ' + (j.label ?? '').replace(/^练好了：/, '') : '') : '还没开始'}
               {j && j.state === 'done' ? <span className="ok">可以学歌了</span> : null}
-              <i className="xm-i" title="可以从歌里拆出来，也可以用自己录的清唱/朗读（至少 3 个 wav）。训好的声音会自动出现在「我的声音」里。">i</i>
+              <i className="xm-i" title="可以用自己唱过的歌（带伴奏也行）、自己的录音（带混响也行）或清唱；系统自动分离人声/拆主唱/去混响/切段。处理后至少 3 段（2–12 秒），推荐累计 3–5 分钟；训好的声音会自动出现在「我的声音」里。">i</i>
             </div>
           </div>
           {onOpenLearn && j && j.state === 'done' ? <button type="button" className="xm-btn xm-btn-sm" onClick={onOpenLearn}>去学歌 →</button> : null}
@@ -190,18 +199,18 @@ export function TrainCard({ onOpenLearn }: { onOpenLearn?: () => void } = {}) {
           <>
             <div className="xm-tstep">
               <div className="xm-tstep-h">
-                <i>1</i><b>准备干声</b><i className="xm-i" title={dMode === 'song' ? '走推荐链路：Resurrection 人声分离 → 拆主唱 → 去混响，再切成 2–12 秒的小段。一首约 3 分钟，显卡越好越快。' : dMode === 'clean' ? '给自己录的干声：先去掉房间混响，再切段。房混重、有回声的录音用它。' : '录音已经够干净：只按 2–12 秒切段，不做任何处理。'}>i</i>
+                <i>1</i><b>准备声音（不用自己准备干声）</b><i className="xm-i" title={dMode === 'song' ? '从你唱过的歌拆：Resurrection 人声分离 → 拆主唱 → 去混响，再切成 2–12 秒的小段。一首约 3 分钟，显卡越好越快。' : dMode === 'clean' ? '给自己的录音去混响：先分离人声/去掉房间混响，再切段。带混响、带伴奏的录音也行。' : '已经是清唱干声：只按 2–12 秒切段，最快。'}>i</i>
                 <button type="button" style={{ display: 'none' }} className="xm-tertiary" onClick={() => setCorpusOpen((v) => !v)}>{corpusOpen ? '收起' : '展开'}</button>
               </div>
               {true || corpusOpen ? (
                 <div className="xm-tstep-b xm-flow">
                   <div className="xm-corpus-tabs">
-                    <button type="button" className={dMode === 'song' ? 'is-on' : ''} onClick={() => setDMode('song')}>从歌曲拆</button>
-                    <button type="button" className={dMode === 'clean' ? 'is-on' : ''} onClick={() => setDMode('clean')}>去混响</button>
-                    <button type="button" className={dMode === 'slice' ? 'is-on' : ''} onClick={() => setDMode('slice')}>只切段</button>
+                    <button type="button" className={dMode === 'song' ? 'is-on' : ''} onClick={() => setDMode('song')}>我唱过的歌（带伴奏也行）</button>
+                    <button type="button" className={dMode === 'clean' ? 'is-on' : ''} onClick={() => setDMode('clean')}>我的录音（自动去混响）</button>
+                    <button type="button" className={dMode === 'slice' ? 'is-on' : ''} onClick={() => setDMode('slice')}>已有干声（只切段）</button>
                   </div>
                   <div className="xm-tstep-row">
-                    <button className="xm-btn xm-btn-sm" onClick={() => setPick({ kind: 'src', title: dMode === 'song' ? '选要处理的歌（可以勾多首）' : '选录音文件或文件夹', hint: dMode === 'song' ? '勾选要拆干的歌，或在文件夹里点「选文件夹」；别把整个音乐库倒进来' : '勾选录音的 wav/mp3/flac，或点「选文件夹」整个目录一起处理' })}>{dMode === 'song' ? '选歌' : '选录音'}</button>
+                    <button className="xm-btn xm-btn-sm" onClick={() => setPick({ kind: 'src', title: dMode === 'song' ? '选你唱过的歌（可以勾多首）' : '选录音文件或文件夹', hint: dMode === 'song' ? '勾选你自己唱过的歌（带伴奏也行），或在文件夹里点「选文件夹」；别把整个音乐库倒进来，也别拿原唱歌手的歌（会学成别人的声音）' : '勾选录音的 wav/mp3/flac（带伴奏/混响也行），或点「选文件夹」整个目录一起处理' })}>{dMode === 'song' ? '选歌' : '选录音'}</button>
                     <span className="xm-tstep-path">{dSrc.trim() ? dSrc.split(/\r?\n/).map((x) => x.trim()).filter(Boolean).join(' · ') : '还没选'}</span>
                   </div>
                   {dOut.trim() ? <div className="xm-tstep-row"><span className="xm-tstep-path">输出到：{dOut.trim()}</span></div> : null}
@@ -223,11 +232,11 @@ export function TrainCard({ onOpenLearn }: { onOpenLearn?: () => void } = {}) {
 
             <div className="xm-tstep">
               <div className="xm-tstep-h">
-                <i>2</i><b>选干声目录和底模</b><i className="xm-i" title="切好的干声会自动填进目录；也可以直接用自己处理好的干声目录。">i</i>
+                <i>2</i><b>选训练目录和底模</b><i className="xm-i" title="自动切好的片段会填进目录；也可以直接用你已有的干声目录。">i</i>
               </div>
               <div className="xm-tstep-b">
                 <div className="xm-tstep-row" style={{ marginTop: 0 }}>
-                  <button className="xm-btn xm-btn-sm" onClick={() => setPick({ kind: 'dataset', title: '选训练用的干声目录', hint: '你自己放进去的干声不会被删；从歌拆出来的语料练完可以清掉省空间' })}>{dir.trim() ? '换目录' : '选目录'}</button>
+                  <button className="xm-btn xm-btn-sm" onClick={() => setPick({ kind: 'dataset', title: '选训练用的片段目录', hint: '你自己放进去的片段不会被删；从歌拆出来的语料练完可以清掉省空间' })}>{dir.trim() ? '换目录' : '选目录'}</button>
                   <span className="xm-tstep-path">{dir.trim() ? dir : '用刚拆好的语料（不用选）'}</span>
                 </div>
                 {outRoot.trim() ? <div className="xm-tsmall">保存到：{outRoot.trim()}</div> : null}
