@@ -1,8 +1,8 @@
 //! 2026-12-22 Phase 3 · Batch 5b-2：学歌配置生成（studio.plan / recipe.buildConfig / studio.env 的纯配置部分）。
 //!
 //! 对照 TS 正本：
-//!   - studio.ts plan()：manual 模式直接返回设置里的 python/sing.json；recipe 模式选声音（settings.voice → 缺省 xiaoman-dsvc）、
-//!     svcCkpt 空时补 <dataDir>/svc/exp/xiaoman-dsvc/model.pth、buildConfig、混音比例缺失才跟设置、lyricsEngine、keepWork=true、
+//!   - studio.ts plan()：manual 模式直接返回设置里的 python/sing.json；recipe 模式选声音（settings.voice → 缺省当前默认 opencpop-1500 → 旧默认 xiaoman-dsvc 兼容 → voices 第一个）、
+//!     svcCkpt 空时补 <dataDir>/svc/exp/opencpop-1500/model.pth、buildConfig、混音比例缺失才跟设置、lyricsEngine、keepWork=true、
 //!     写 <out>/recipe.json = { recipe: id, voice?: name, ...config }
 //!   - recipe.ts：resolveRecipe / modelsFor / msstComplete / chainOf（含 validateStepParams 白名单+类型+范围 clamp+backend 校验）/
 //!     applyStepParamsToConfig（STEP_PARAM_MAP）/ svcFor（fast→25 步，推荐 50；<12GB 显存分块 45/75s）/
@@ -712,7 +712,8 @@ pub fn build_plan_with_ckpt(runtime_dir: &Path, data_dir: &Path, out: &Path, ckp
     let pre = studio::pretrain_dir(&settings, &data_dir_str);
     let voices = studio::voices_list(&data_dir_str);
     let want_voice = settings.get("voice").and_then(|v| v.as_str()).unwrap_or("");
-    // 2026-12-23 Batch 49：统一音色解析规则：显式存在的 id → xiaoman-dsvc → voices 第一个（与 ensure_voice_ckpt / studio 一致；之前这里少了 fallback 到第一个）。
+    // 2026-12-23 Batch 49：统一音色解析规则：显式存在的 id → 当前默认 DEFAULT_VOICE_ID（opencpop-1500）→ 旧默认 xiaoman-dsvc（老用户兼容）→ voices 第一个
+    // （与 ensure_voice_ckpt 一致；之前这里少了 fallback 到第一个）。2027-01-01 ⑥：注释对齐现默认音色。
     let voice = voices.iter().find(|v| v.get("id").and_then(|x| x.as_str()) == Some(want_voice))
         .or_else(|| voices.iter().find(|v| v.get("id").and_then(|x| x.as_str()) == Some(crate::setup_svc::DEFAULT_VOICE_ID)))
         .or_else(|| voices.iter().find(|v| v.get("id").and_then(|x| x.as_str()) == Some("xiaoman-dsvc")))

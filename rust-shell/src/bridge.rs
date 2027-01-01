@@ -174,7 +174,7 @@ pub fn ensure_bridge(runtime_dir: &Path, data_dir: &Path, settings: &Value) -> S
 /// 同 index.ts ensureVoiceCkpt：把 settings.voice 的模型链接进桥的 exp/voice-import/<id>/；返回 safe ckpt 路径。
 pub fn ensure_voice_ckpt(data_dir: &Path, settings: &Value) -> Option<String> {
     // 2026-12-23 Batch 39：干净安装后 settings.voice 还是 null（一键准备只装了默认音色文件，没写 settings.voice）。
-    // /studio 与 plan 都回退到 voices 里的默认音色（xiaoman-dsvc / 按 addedAt 倒序第一个），但这里原来要求 settings.voice 非空 →
+    // /studio 与 plan 都回退到 voices 里的默认音色（当前默认 DEFAULT_VOICE_ID=opencpop-1500 → 旧默认 xiaoman-dsvc → 按 addedAt 倒序第一个），但这里原来要求 settings.voice 非空 →
     // 返回 None → 桥没收到 ckpt → 换声引擎按默认 exp/xiaoman63/model_3000.pt 启动（config.yaml 不存在，engine exit code=1）→
     // 6 段 convert 全失败 → voiceEngine=passthrough → 成品是原唱（猫伟草/新用户《暗恋》踩的就是这个）。
     // 现在：settings.voice 为空 → 回退默认音色；显式非法 id（带路径分隔符/..）仍返回 None。
@@ -184,7 +184,8 @@ pub fn ensure_voice_ckpt(data_dir: &Path, settings: &Value) -> Option<String> {
     if !raw.is_empty() && (raw.contains('/') || raw.contains('\\') || raw.contains("..")) {
         return None; // 显式非法 id（路径分隔符/..）仍拒绝
     }
-    // 2026-12-23 Batch 49：统一解析 = 显式存在 → xiaoman-dsvc → voices 第一个（显式 id 已不存在时回退默认，不再静默 None 让桥用错模型）。
+    // 2026-12-23 Batch 49：统一解析 = 显式存在 → 当前默认 DEFAULT_VOICE_ID（opencpop-1500）→ 旧默认 xiaoman-dsvc（老用户兼容兜底）→ voices 第一个
+    // （显式 id 已不存在时回退默认，不再静默 None 让桥用错模型）。2027-01-01 ⑥：注释对齐现默认音色；xiaoman-dsvc 只作兼容保留，不在默认路径上。
     let v = voices.iter().find(|v| raw.is_empty() == false && v.get("id").and_then(|x| x.as_str()) == Some(raw.as_str()))
         .or_else(|| voices.iter().find(|v| v.get("id").and_then(|x| x.as_str()) == Some(crate::setup_svc::DEFAULT_VOICE_ID)))
         .or_else(|| voices.iter().find(|v| v.get("id").and_then(|x| x.as_str()) == Some("xiaoman-dsvc")))
@@ -393,6 +394,22 @@ mod tests {
         assert!(ensure_voice_ckpt(&empty, &serde_json::json!({})).is_none());
         let _ = fs::remove_dir_all(&d);
         let _ = fs::remove_dir_all(&empty);
+    }
+
+    #[test]
+    fn voice_ckpt_prefers_current_default_over_legacy() {
+        // 2027-01-01 ⑥：新默认 opencpop-1500 与旧默认 xiaoman-dsvc 都在、settings.voice 为 null 时，优先选当前默认（即使旧默认 addedAt 更新排第一）
+        let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let d = std::env::temp_dir().join(format!("xm-voice-def-{}-{}", std::process::id(), n));
+        for (id, added) in [("opencpop-1500", 1), ("xiaoman-dsvc", 2)] {
+            let vd = d.join("voices").join(id);
+            fs::create_dir_all(&vd).unwrap();
+            fs::write(vd.join("model.pth"), format!("model-{}", id)).unwrap();
+            fs::write(vd.join("voice.json"), format!(r#"{{"name":"{}","addedAt":{}}}"#, id, added)).unwrap();
+        }
+        let out = ensure_voice_ckpt(&d, &serde_json::json!({"voice": null})).expect("default ckpt");
+        assert!(out.replace('/', "\\").ends_with("svc\\exp\\voice-import\\opencpop-1500\\model.pth"), "{}", out);
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

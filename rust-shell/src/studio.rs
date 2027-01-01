@@ -262,6 +262,7 @@ pub fn normalize_settings(raw: &Value, runtime_dir: &Path) -> Value {
     out.insert("updateSource".into(), Value::String(match rv("updateSource").and_then(|v| v.as_str()) {
         Some("github") => "github",
         Some("mirror") => "mirror",
+        Some("hf") => "hf",
         Some("proxy") => "proxy",
         _ => "auto",
     }.to_string()));

@@ -4,7 +4,7 @@
 //! 接口：
 //!   GET  /api/version/install-status            → 当前下载/安装进度
 //!   POST /api/version/install {source?}         → 开始下载；下好校验通过后自动拉起安装并退出重启
-//! source ∈ auto（官方镜像 → GitHub → 加速代理）| mirror（仅官方镜像）| github（仅 GitHub）| proxy（仅加速代理 gh-proxy）
+//! source ∈ auto（官方镜像 → GitHub → 加速代理）| mirror（仅 ModelScope 官方镜像）| github（仅 GitHub）| hf（仅 Hugging Face）| proxy（仅加速代理 gh-proxy）
 
 use serde_json::{json, Value};
 use std::sync::{Mutex, OnceLock};
@@ -53,8 +53,10 @@ pub fn status_json() -> Value {
 
 /// 把更新源偏好应用到候选列表：返回 [(source_label, url)]。
 /// auto：官方镜像（ModelScope 国内 → 国际站 → Hugging Face）→ GitHub → 加速代理（gh-proxy）。
+/// 2027-01-01 ⑤：新增 "hf" 仅使用 Hugging Face（2026-12-30 0.4.10 起下拉单列）。
 pub fn candidates(urls: &[Value], mode: &str) -> Vec<(String, String)> {
     let mut mirror: Vec<(String, String)> = Vec::new();
+    let mut hf: Vec<(String, String)> = Vec::new();
     let mut github: Vec<(String, String)> = Vec::new();
     let mut proxy: Vec<(String, String)> = Vec::new();
     for u in urls {
@@ -67,6 +69,9 @@ pub fn candidates(urls: &[Value], mode: &str) -> Vec<(String, String)> {
             github.push((src.to_string(), url.to_string()));
             proxy.push(("加速代理".to_string(), format!("https://gh-proxy.com/{}", url)));
         } else {
+            if src.starts_with("Hugging") {
+                hf.push((src.to_string(), url.to_string()));
+            }
             mirror.push((src.to_string(), url.to_string()));
         }
     }
@@ -75,6 +80,7 @@ pub fn candidates(urls: &[Value], mode: &str) -> Vec<(String, String)> {
     match mode {
         "github" => out.extend(github),
         "mirror" => out.extend(mirror),
+        "hf" => out.extend(hf),
         "proxy" => out.extend(proxy),
         _ => {
             out.extend(mirror);
@@ -95,7 +101,7 @@ fn url_basename(url: &str) -> String {
     if b.is_empty() { "xiaoman-sing-setup.exe".to_string() } else { b }
 }
 
-/// POST /api/version/install {source?: "auto|mirror|github|proxy"}
+/// POST /api/version/install {source?: "auto|mirror|github|hf|proxy"}
 pub fn start_install(runtime_dir: &std::path::Path, data_dir: &std::path::Path, body: &Value, headless: bool) -> Value {
     if headless {
         return json!({"ok": false, "error": "DSH 插件版请在 DSH 插件页更新；一键更新只在桌面软件里"});
@@ -121,7 +127,7 @@ pub fn start_install(runtime_dir: &std::path::Path, data_dir: &std::path::Path, 
             .map(|s| s.to_string())
             .or_else(|| settings.get("updateSource").and_then(|v| v.as_str()).map(|s| s.to_string()))
             .unwrap_or_else(|| "auto".to_string());
-        if !matches!(mode.as_str(), "auto" | "mirror" | "github" | "proxy") {
+        if !matches!(mode.as_str(), "auto" | "mirror" | "github" | "hf" | "proxy") {
             mode = "auto".into();
         }
         let info = crate::version::app_update_response(runtime_dir, true);
@@ -355,6 +361,10 @@ mod tests {
         let p = super::candidates(&urls, "proxy");
         assert_eq!(p.len(), 1);
         assert!(p[0].1.starts_with("https://gh-proxy.com/https://github.com/"));
+        let h = super::candidates(&urls, "hf");
+        assert_eq!(h.len(), 1);
+        assert_eq!(h[0].0, "Hugging Face");
+        assert_eq!(h[0].1, "https://huggingface.co/x/setup.exe");
         assert!(super::url_basename("https://x/a/b-setup.exe?t=1").eq("b-setup.exe"));
     }
 }
