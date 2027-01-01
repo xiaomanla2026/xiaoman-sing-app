@@ -21,6 +21,9 @@ export interface EditData {
   state: { autoKey: number; key: number; ops: import('../editor').EditOp[] };
   lyrics: import('../library').LyricLine[];
   layers: Stem[];
+  /** 2026-01-01 对唱「两边都换」：当前声部轨 + 可选轨列表（主轨 + 第二声部/男声轨）；单轨时只有 main */
+  track?: string;
+  tracks?: { id: string; label: string }[];
   /** Saved after this open: the library version changed, so previews must bypass the cache */
   savedAt?: number;
 }
@@ -75,18 +78,18 @@ export const api = {
   coverUrl: (id: string) => `${BASE}/cover?id=${encodeURIComponent(id)}&v=3`,
   search: (q: string, source?: 'bili' | 'youtube') => post<{ hits: Hit[] }>('search', { q, ...(source ? { source } : {}) }).then((r) => r.hits),
   learn: (req: { bvid?: string; ytId?: string; file?: string; page?: number; title: string; artist?: string; autoplay?: boolean; relearn?: boolean }) => post<{ job: Job }>('learn', req).then((r) => r.job),
-  edit: async (id: string): Promise<EditData> => {
-    const res = await fetch(`${BASE}/edit?id=${encodeURIComponent(id)}`, { credentials: 'same-origin' });
+  edit: async (id: string, track?: string): Promise<EditData> => {
+    const res = await fetch(`${BASE}/edit?id=${encodeURIComponent(id)}${track ? '&track=' + encodeURIComponent(track) : ''}`, { credentials: 'same-origin' });
     const body = await res.json();
     if (!body.ok) throw Object.assign(new Error(body.error ?? `HTTP ${res.status}`), { relearn: !!body.relearn, measuring: !!body.measuring });
     return body as EditData;
   },
-  editSpecUrl: (id: string, layer: string) => `${BASE}/edit-spec?id=${encodeURIComponent(id)}&layer=${layer}`,
-  editAudioUrl: (id: string, name: Stem | 'accomp' | 'phrase', key: number) => `${BASE}/edit-audio?id=${encodeURIComponent(id)}&name=${name}&key=${key}`,
-  editPhrase: (id: string, start: number, end: number, f0: string, key: number, ops?: import('../editor').EditOp[]) => post<{ start: number; end: number; renderSec: number }>('edit-phrase', { id, start, end, f0, key, ...(ops ? { ops } : {}) }),
+  editSpecUrl: (id: string, layer: string, track?: string) => `${BASE}/edit-spec?id=${encodeURIComponent(id)}&layer=${layer}${track ? '&track=' + encodeURIComponent(track) : ''}`,
+  editAudioUrl: (id: string, name: Stem | 'accomp' | 'phrase', key: number, track?: string) => `${BASE}/edit-audio?id=${encodeURIComponent(id)}&name=${name}&key=${key}${track ? '&track=' + encodeURIComponent(track) : ''}`,
+  editPhrase: (id: string, start: number, end: number, f0: string, key: number, ops?: import('../editor').EditOp[], track?: string) => post<{ start: number; end: number; renderSec: number }>('edit-phrase', { id, start, end, f0, key, ...(ops ? { ops } : {}), ...(track ? { track } : {}) }),
   // 2026-12-22：edit-save 改为后台任务，立刻返回 { ok:true, started:true, jobId }；完成/失败在 /jobs 里看（kind="resing"）
-  editSave: (id: string, f0: string, key: number, ops: import('../editor').EditOp[]) => post<{ ok?: boolean; started?: boolean; jobId?: string; title?: string; sec?: number; editedAt?: number }>('edit-save', { id, f0, key, ops }),
-  editAuto: (id: string, params?: Record<string, unknown>) => post<{ ok: boolean; plan: string; report: any }>('edit-auto', { id, ...(params ? { params } : {}) }),
+  editSave: (id: string, f0: string, key: number, ops: import('../editor').EditOp[], second?: { f0: string; ops: import('../editor').EditOp[] }) => post<{ ok?: boolean; started?: boolean; jobId?: string; title?: string; sec?: number; editedAt?: number }>('edit-save', { id, f0, key, ops, ...(second ? { second } : {}) }),
+  editAuto: (id: string, params?: Record<string, unknown>, track?: string) => post<{ ok: boolean; plan: string; report: any }>('edit-auto', { id, ...(params ? { params } : {}), ...(track ? { track } : {}) }),
   jobs: (after = 0, opts?: { claim?: boolean; origin?: string }) => get<{ jobs: Job[]; missing: string | null; boot?: number; commands: Array<{ id: number; type: 'play' | 'edited' | 'pause' | 'resume' | 'stop' | 'next' | 'prev' | 'seek' | 'volume'; songId?: string; value?: number; origin?: string }> }>(`jobs?after=${after}${opts?.claim ? '&claim=1' : ''}${opts?.origin ? '&origin=' + encodeURIComponent(opts.origin) : ''}`),
   cancel: (id: string) => post<{ ok: boolean }>('cancel', { id }),
   removeJob: (id: string) => post<{ ok: boolean }>('job-remove', { id }),

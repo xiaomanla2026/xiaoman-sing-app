@@ -11,8 +11,8 @@ import { compose, midiOf, hzOf, noteName, notesOf, FPS, HER_LOW, HER_HIGH } from
 import { getEngine } from '../core/engine';
 import { beginReSing, finishReSing } from './resing';
 
-/** 一句的迷你音高图（歌词列表里用）：带子是她能唱的音域，跑出去就是出音域 */
-const PitchSpark = React.memo(function PitchSpark({ f0, start, end, shift }: { f0: Float32Array; start: number; end: number; shift: number }) {
+/** 一句的迷你音高图（歌词列表里用）：带子是这条轨能唱的音域，跑出去就是出音域；range 为 null（男声轨）时不按女声音域判 */
+const PitchSpark = React.memo(function PitchSpark({ f0, start, end, shift, range }: { f0: Float32Array; start: number; end: number; shift: number; range: [number, number] | null }) {
   const W = 168, H = 30, LO = 46, HI = 84;
   const a = Math.max(0, Math.floor(start * FPS));
   const b = Math.min(f0.length, Math.ceil(end * FPS));
@@ -26,7 +26,7 @@ const PitchSpark = React.memo(function PitchSpark({ f0, start, end, shift }: { f
     const hz = f0[f];
     if (hz <= 0) { pts.push({ x: NaN, y: NaN, out: false }); continue; }
     const m = midiOf(hz);
-    pts.push({ x: ((f - a) / Math.max(1, b - a)) * W, y: y(m), out: m + shift < HER_LOW - 0.5 - GRACE || m + shift > HER_HIGH + 0.5 + GRACE });
+    pts.push({ x: ((f - a) / Math.max(1, b - a)) * W, y: y(m), out: !!range && (m + shift < range[0] - 0.5 - GRACE || m + shift > range[1] + 0.5 + GRACE) });
   }
   const red = new Array(pts.length).fill(false);
   for (let i = 0; i < pts.length;) {
@@ -42,12 +42,12 @@ const PitchSpark = React.memo(function PitchSpark({ f0, start, end, shift }: { f
     const d = 'M' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + 'L' + c.x.toFixed(1) + ' ' + c.y.toFixed(1);
     (red[k] || red[k - 1] ? bad : ok).push(d);
   }
-  const top = y(HER_HIGH - shift), bot = y(HER_LOW - shift);
+  const top = range ? y(range[1] - shift) : 0, bot = range ? y(range[0] - shift) : 0;
   return (
     <svg className="xm-spark" viewBox={'0 0 ' + W + ' ' + H} preserveAspectRatio="none" aria-hidden="true">
-      <rect x={0} y={top} width={W} height={Math.max(0, bot - top)} className="xm-spark-band" />
-      <line x1={0} y1={top} x2={W} y2={top} className="xm-spark-cap" />
-      <line x1={0} y1={bot} x2={W} y2={bot} className="xm-spark-cap" />
+      {range ? <rect x={0} y={top} width={W} height={Math.max(0, bot - top)} className="xm-spark-band" /> : null}
+      {range ? <line x1={0} y1={top} x2={W} y2={top} className="xm-spark-cap" /> : null}
+      {range ? <line x1={0} y1={bot} x2={W} y2={bot} className="xm-spark-cap" /> : null}
       {ok.map((d, i) => <path key={'o' + i} d={d} className="xm-spark-line" />)}
       {bad.map((d, i) => <path key={'b' + i} d={d} className="xm-spark-bad" />)}
     </svg>
@@ -115,6 +115,7 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const [track, setTrack] = useState<'main' | 'second'>('main');
   const [measuring, setMeasuring] = useState(false);
   const [planDirty, setPlanDirty] = useState(false);
   const [saveSec, setSaveSec] = useState(0);
@@ -129,6 +130,11 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
   const [playFrame, setPlayFrame] = useState<number | null>(null);
   const savedOps = useRef('[]');
   const savedKey = useRef(0);
+  const trackRef = useRef<'main' | 'second'>('main');
+  const specLayerRef = useRef(specLayer);
+  const stash = useRef<Record<string, { d: EditData; ops: EditOp[]; redo: EditOp[]; planDirty: boolean; savedOps: string }>>({});
+  trackRef.current = track;
+  specLayerRef.current = specLayer;
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<RollDrag | null>(null);
   const moveRaf = useRef<number | null>(null);
@@ -151,6 +157,13 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
       if (!alive) return;
       setMeasuring(false); setD(x); setOps(x.state.ops); setKey(x.state.key); setPlanDirty(false);
       savedOps.current = JSON.stringify(x.state.ops); savedKey.current = x.state.key;
+      stash.current['main'] = { d: x, ops: x.state.ops, redo: [], planDirty: false, savedOps: JSON.stringify(x.state.ops) };
+      const lays0: string[] = x.layers || [];
+      if (specLayerRef.current !== 'off' && !lays0.includes(specLayerRef.current)) {
+        setSpecLayer((lays0.includes('dry') ? 'dry' : lays0.includes('inst') ? 'inst' : 'off') as typeof specLayer);
+      }
+      // 对唱「两边都换」：顺手把第二声部（男声轨）也载入缓存，保存时两轨一起重唱
+      if ((x.tracks || []).some((t) => t.id === 'second') && !stash.current['second']) loadTrack('second', false);
     }).catch((e: any) => {
       if (!alive) return;
       if (e?.measuring) { setMeasuring(true); clearTimeout(timer); setTimeout(() => { if (alive) setTick((t) => t + 1); }, 4000); return; }
@@ -159,9 +172,62 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
     return () => { alive = false; clearTimeout(timer); };
   }, [id, tick]);
 
+  const applyTrackLoaded = (tr: 'main' | 'second', x: EditData) => {
+    stash.current[tr] = { d: x, ops: x.state.ops, redo: [], planDirty: false, savedOps: JSON.stringify(x.state.ops) };
+    if (tr === 'main') savedKey.current = x.state.key;
+    if (tr !== trackRef.current) return;
+    setD(x); setOps(x.state.ops); setRedo([]); setPlanDirty(false); setSel(null); setSelRange(null);
+    savedOps.current = JSON.stringify(x.state.ops);
+    const lays: string[] = x.layers || [];
+    if (specLayerRef.current !== 'off' && !lays.includes(specLayerRef.current)) {
+      setSpecLayer((lays.includes('dry') ? 'dry' : 'off') as typeof specLayer);
+    }
+  };
+
+  const loadTrack = (tr: 'main' | 'second', showErr = true) => {
+    api.edit(id, tr === 'second' ? 'second' : undefined).then((x) => {
+      applyTrackLoaded(tr, x);
+    }).catch((e: any) => {
+      if (e?.measuring) {
+        if (tr === trackRef.current) setMeasuring(true);
+        setTimeout(() => { if (tr === trackRef.current) loadTrack(tr, false); }, 4000);
+        return;
+      }
+      if (showErr && tr === trackRef.current) setErr(e?.message ?? String(e));
+    });
+  };
+
+  const putCurrent = () => {
+    if (!d) return;
+    stash.current[trackRef.current] = { d, ops, redo, planDirty, savedOps: savedOps.current };
+  };
+
+  const switchTrack = (next: 'main' | 'second') => {
+    if (next === trackRef.current || busy) return;
+    putCurrent();
+    trackRef.current = next;
+    setTrack(next);
+    setErr(null); setNote(null); setMeasuring(false);
+    stopPreview();
+    const s = stash.current[next];
+    if (s) {
+      setD(s.d); setOps(s.ops); setRedo(s.redo); setPlanDirty(s.planDirty); savedOps.current = s.savedOps;
+      setSel(null); setSelRange(null);
+      const lays: string[] = s.d.layers || [];
+      if (specLayerRef.current !== 'off' && !lays.includes(specLayerRef.current)) {
+        setSpecLayer((lays.includes('dry') ? 'dry' : 'off') as typeof specLayer);
+      }
+    } else {
+      setD(null); setOps([]); setRedo([]); setPlanDirty(false);
+      loadTrack(next);
+    }
+  };
+
   const raw = useMemo(() => (d ? decode(d.raw) : null), [d]);
   const plan = useMemo(() => (d?.plan ? decode(d.plan) : null), [d]);
   const f0 = useMemo(() => (raw ? compose(raw, plan, ops) : null), [raw, plan, ops]);
+  // 2027-01-01：出音域/能唱音域只按小满女声（主轨）判；男声轨用男声音色，音区本来就低，不再拿 A#3–E5 去卡它
+  const voiceRange = useMemo<[number, number] | null>(() => (track === 'main' ? [HER_LOW, HER_HIGH] : null), [track]);
   // 2026-12-23 Batch 50：拖动移调的实时预览——按住上下拖时，音符块与目标曲线一起按 delta 实时移动；
   // 之前只移动了音符块且符号写反（向上拖显示向下），蓝线原地不动，松开鼠标才跳回正确方向/位置。
   const f0Shown = useMemo(() => {
@@ -187,12 +253,12 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
         const lo = Math.min(...pool.map((n) => n.midi));
         const hi = Math.max(...pool.map((n) => n.midi));
         span = noteName(lo) === noteName(hi) ? noteName(lo) : noteName(lo) + '–' + noteName(hi);
-        const bad = pool.filter((n) => n.midi + key < HER_LOW - 0.5 || n.midi + key > HER_HIGH + 0.5);
+        const bad = voiceRange ? pool.filter((n) => n.midi + key < voiceRange[0] - 0.5 || n.midi + key > voiceRange[1] + 0.5) : [];
         outRange = bad.reduce((s, n) => s + (n.b - n.a), 0) * 2 >= pool.reduce((s, n) => s + (n.b - n.a), 0);
       }
       return { l, span, outRange };
     });
-  }, [d, notes, key]);
+  }, [d, notes, key, voiceRange]);
 
   useEffect(() => {
     if (sel === null && rows.length) setSel(0);
@@ -208,11 +274,12 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
       <span className="xm-edit-line">{r.l.text}</span>
       <span className={'xm-edit-notes' + (r.outRange ? ' is-out' : '')}>{r.span}</span>
       {r.outRange ? <span className="xm-edit-badge">出音域</span> : null}
-      {f0 ? <PitchSpark f0={f0} start={r.l.start} end={r.l.end} shift={key} /> : null}
+      {f0 ? <PitchSpark f0={f0} start={r.l.start} end={r.l.end} shift={key} range={voiceRange} /> : null}
     </div>
   )), [rows, sel, f0, key]);
 
-  const dirty = JSON.stringify(ops) !== savedOps.current || key !== savedKey.current || planDirty;
+  const otherDirty = Object.entries(stash.current).some(([k, s]) => k !== track && (JSON.stringify(s.ops) !== s.savedOps || s.planDirty));
+  const dirty = JSON.stringify(ops) !== savedOps.current || key !== savedKey.current || planDirty || otherDirty;
   // 2026-12-23：有没保存的改动时，关闭/返回/Esc 先确认，别直接丢改动
   const requestClose = () => {
     if (dirty && !window.confirm('还有没保存的改动，关了就会丢。确定关闭吗？')) return;
@@ -262,8 +329,9 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
     setBusy('试听');
     try {
       stopPreview();
-      await api.editPhrase(id, sa, sb, encode(f0), key, ops);
-      const audio = new Audio(api.editAudioUrl(id, 'phrase', key) + '&t=' + Date.now());
+      const trq = track === 'second' ? 'second' : undefined;
+      await api.editPhrase(id, sa, sb, encode(f0), key, ops, trq);
+      const audio = new Audio(api.editAudioUrl(id, 'phrase', key, trq) + '&t=' + Date.now());
       previewRef.current = audio;
       previewFrom.current = sa;
       audio.onended = () => { stopPreview(); };
@@ -291,13 +359,41 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
     setBusy('保存');
     beginReSing(id, d?.title ?? id);
     try {
-      const r = await api.editSave(id, encode(f0), key, ops);
+      putCurrent();
+      const f0OfData = (x: EditData, o: EditOp[]) => encode(compose(decode(x.raw), x.plan ? decode(x.plan) : null, o));
+      let mainS = stash.current['main'];
+      let secS = stash.current['second'];
+      const hasSecond = (d?.tracks || []).some((t) => t.id === 'second');
+      if (hasSecond && !secS) {
+        // 男声轨还没载入（首次打开后立刻点保存）：现场取一次
+        const sx = await api.edit(id, 'second');
+        stash.current['second'] = { d: sx, ops: sx.state.ops, redo: [], planDirty: false, savedOps: JSON.stringify(sx.state.ops) };
+        secS = stash.current['second'];
+      }
+      let mainF0: string; let mainOps: EditOp[]; let secondArg: { f0: string; ops: EditOp[] } | undefined;
+      if (track === 'second') {
+        if (!mainS) { const mx = await api.edit(id); stash.current['main'] = { d: mx, ops: mx.state.ops, redo: [], planDirty: false, savedOps: JSON.stringify(mx.state.ops) }; mainS = stash.current['main']; }
+        mainOps = mainS.ops; mainF0 = f0OfData(mainS.d, mainS.ops);
+        secondArg = { f0: encode(f0), ops };
+      } else {
+        mainOps = ops; mainF0 = encode(f0);
+        if (secS) secondArg = { f0: f0OfData(secS.d, secS.ops), ops: secS.ops };
+      }
+      const r = await api.editSave(id, mainF0, key, mainOps, secondArg);
+      for (const k of Object.keys(stash.current)) {
+        const s = stash.current[k];
+        if (k === track) s.ops = ops;
+        s.savedOps = JSON.stringify(s.ops);
+        s.planDirty = false;
+      }
       savedOps.current = JSON.stringify(ops); savedKey.current = key;
       setPlanDirty(false);
       if (r.started) {
         // 2026-12-22：整首重唱改成后台任务；这里立刻返回，跳到首页看只读工作流（和学歌进度同一套节点图，完成自动消失）
         finishReSing(id, undefined, false); // 清掉编辑页的全局徽标，进度由首页的只读工作流显示
-        setNote('已开始整首重唱（换声 + 伴奏移调/混音，约 2–3 分钟），回到首页能看到只读工作流（完成自动消失）；完成后点「听听」就是新成品。');
+        setNote(secondArg
+          ? '已开始整首重唱（两个声部一起重新修音换声 + 伴奏移调/混音，约 2–3 分钟），回到首页能看到只读工作流（完成自动消失）；完成后点「听听」就是新成品。'
+          : '已开始整首重唱（换声 + 伴奏移调/混音，约 2–3 分钟），回到首页能看到只读工作流（完成自动消失）；完成后点「听听」就是新成品。');
         window.dispatchEvent(new CustomEvent('xm:open-home'));
         return;
       }
@@ -318,7 +414,7 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
         // 2026-12-22 Batch 21（哥哥）：原调好听、+3 偏尖——自动定调「尽量不要移调，除非实在唱不了才移」；别的/用户声音模型不自动移调。
         // 引擎按当前声音档案（settings.voice → voices/<id>/voice.json range，带实测沙哑率表的小满才参与）判断；Rust 的 edit-auto 以当前 plan 为底做 50 cents 保护。
         range: { autoShift: { enabled: true, maxUp: autoUp, maxDown: autoDown } }, // 2026-12-23 Batch 52：默认 maxUp/maxDown=0 → 不移调
-      });
+      }, track === 'second' ? 'second' : undefined);
       const shift = Number(r.report?.autoKeyShift || 0);
       // 2026-12-22 Batch 15：Rust 的 auto_tune_with_engine 已把引擎移调后的 plan 还原为「未移调基准」再写盘/返回（pitch-report.json 仍记 autoKeyShift），
       // 这里直接用 r.plan；只把整首 key 设成自动定调值（保存/试听时引擎 f0_t = f0 × 2^(key/12) 只移一次、伴奏同步移）。
@@ -564,7 +660,18 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
         <div className="xm-drawer-head">
           <div>
             <div className="xm-drawer-title">修音{d ? ' · ' + d.title : ''}</div>
-            <div className="xm-drawer-sub" style={{ margin: '2px 0 0' }}>{d ? `${d.artist || '本地'} · ${clock(d.durationSec)} · 拖动音符或选区上下移调` : '……'}</div>
+            <div className="xm-drawer-sub" style={{ margin: '2px 0 0' }}>{d ? `${d.artist || '本地'} · ${clock(d.durationSec)} · 拖动音符或选区上下移调${d.tracks && d.tracks.length > 1 ? ' · 对唱（' + (d.tracks.find((t) => t.id === track)?.label || '') + '）' : ''}` : '……'}</div>
+            {d?.tracks && d.tracks.length > 1 ? (
+              <div role="group" aria-label="选择声部轨" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 6 }}>
+                {d.tracks.map((t) => (
+                  <button key={t.id} type="button" className={'xm-btn xm-btn-sm' + (track === t.id ? ' xm-btn-primary' : '')}
+                    aria-pressed={track === t.id} disabled={!!busy} onClick={() => switchTrack(t.id as 'main' | 'second')}>
+                    {t.label}
+                  </button>
+                ))}
+                <span className="xm-sub" style={{ margin: 0 }}>对唱：两轨分开修，保存时两轨一起重新修音换声{track === 'second' ? '（男声轨不按女声音域判「出音域」）' : ''}</span>
+              </div>
+            ) : null}
           </div>
           <button className="xm-x" data-xm-close onClick={requestClose} title="关闭" aria-label="关闭修音">✕</button>
         </div>
@@ -661,10 +768,9 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
                     <label className="xm-roll-spec" title="背景显示声音频谱图">
                       <span>频谱</span>
                       <select aria-label="背景频谱图层" value={specLayer} onChange={(e) => setSpecLayer(e.target.value as typeof specLayer)}>
-                        <option value="vocals">人声</option>
-                        <option value="inst">伴奏</option>
-                        <option value="dry">干声</option>
-                        <option value="orig">原唱</option>
+                        {(['vocals', 'inst', 'dry', 'orig'] as const).filter((l) => (d.layers || []).includes(l)).map((l) => (
+                          <option key={l} value={l}>{l === 'vocals' ? '人声' : l === 'inst' ? '伴奏' : l === 'dry' ? '干声' : '原唱'}</option>
+                        ))}
                         <option value="off">关闭</option>
                       </select>
                     </label>
@@ -690,7 +796,7 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
                     {specLayer !== 'off' && view && f0 ? (
                       <g clipPath={'url(#rollclip-' + id + ')'}>
                         <image
-                          href={api.editSpecUrl(id, specLayer)}
+                          href={api.editSpecUrl(id, specLayer, track === 'second' ? 'second' : undefined)}
                           x={xOf(0, view)}
                           y={yOf(36 + 179 / 3, view)}
                           width={(f0.length / Math.max(1, view.b - view.a)) * plotW}
@@ -730,10 +836,10 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
                         }
                         return lines;
                       })()}
-                      {/* 她唱得舒服的音域 */}
-                      {view.hi > HER_LOW + 0.5 && view.lo < HER_HIGH - 0.5 ? (
-                        <rect x={GEO.left} y={yOf(Math.min(view.hi, HER_HIGH + 0.5), view)} width={plotW}
-                          height={Math.max(0, yOf(Math.max(view.lo, HER_LOW - 0.5), view) - yOf(Math.min(view.hi, HER_HIGH + 0.5), view))}
+                      {/* 她唱得舒服的音域（只主轨/女声轨；男声轨不按这个判） */}
+                      {voiceRange && view.hi > voiceRange[0] + 0.5 && view.lo < voiceRange[1] - 0.5 ? (
+                        <rect x={GEO.left} y={yOf(Math.min(view.hi, voiceRange[1] + 0.5), view)} width={plotW}
+                          height={Math.max(0, yOf(Math.max(view.lo, voiceRange[0] - 0.5), view) - yOf(Math.min(view.hi, voiceRange[1] + 0.5), view))}
                           className="xm-roll-band" />
                       ) : null}
                       {/* 原唱实测曲线 */}
@@ -750,7 +856,7 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
                         const y = yOf(midi, view);
                         const bh = clamp(pps * 0.66, 7, 22);
                         const cents = Math.abs(n.midi - Math.round(n.midi)) * 100;
-                        const out = n.midi + key < HER_LOW - 0.5 || n.midi + key > HER_HIGH + 0.5;
+                        const out = !!voiceRange && (n.midi + key < voiceRange[0] - 0.5 || n.midi + key > voiceRange[1] + 0.5);
                         const cls = 'xm-roll-note ' + (out ? 'is-out ' : cents <= 15 ? 'is-good ' : cents <= 35 ? 'is-warn ' : 'is-bad ')
                           + (selRange && n.a < selRange.b && n.b > selRange.a ? 'is-sel' : '');
                         return (
@@ -819,7 +925,7 @@ export function EditSheet({ id, onClose, embedded }: { id: string; onClose: () =
               {rows.length === 0 ? <div className="xm-empty">这首没有歌词，修音先按句改音高，等有词了再说。</div> : null}
               {lyricList}
             </div>
-            <div className="xm-sub" style={{ marginTop: 8 }}>改完点「保存并重唱」，整首会重新唱一遍（通常 2–3 分钟）；不保存离开不会动原曲。</div>
+            <div className="xm-sub" style={{ marginTop: 8 }}>改完点「保存并重唱」，整首会重新唱一遍（通常 2–3 分钟{d?.tracks && d.tracks.length > 1 ? '；对唱两个声部都会重新修音换声' : ''}）；不保存离开不会动原曲。</div>
           </>
         ) : (!err ? <div className="xm-empty">{measuring ? '这首以前没留音高，正在现场测一次，要一两分钟…' : '正在读音高…（第一次打开要等修音进程启动，几十秒）'}</div> : null)}
       </div>

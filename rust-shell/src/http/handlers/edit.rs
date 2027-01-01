@@ -240,9 +240,9 @@ pub(crate) fn read_npy_f32(file: &Path) -> Option<(Vec<u8>, usize)> {
     }
 }
 
-/// 同 editor.ts readEditState（edit.json → {format:1, autoKey, key, keyScores?, ops}）
-pub(crate) fn read_edit_state(dir: &Path) -> Option<serde_json::Value> {
-    let raw = fs::read_to_string(dir.join("edit").join("edit.json")).ok()?;
+/// 从任意 edit 目录读 edit.json（主轨 = <歌>/edit；第二声部轨 = <歌>/edit/duet2）。
+fn read_edit_state_at(edit_dir: &Path) -> Option<serde_json::Value> {
+    let raw = fs::read_to_string(edit_dir.join("edit.json")).ok()?;
     let v: serde_json::Value = serde_json::from_str(raw.trim_start_matches('\u{feff}')).ok()?;
     let auto_key = num_or_zero(v.get("autoKey"));
     let key_val = match v.get("key") {
@@ -262,6 +262,33 @@ pub(crate) fn read_edit_state(dir: &Path) -> Option<serde_json::Value> {
     };
     map.insert("ops".into(), ops);
     Some(serde_json::Value::Object(map))
+}
+
+/// 同 editor.ts readEditState（edit.json → {format:1, autoKey, key, keyScores?, ops}）
+pub(crate) fn read_edit_state(dir: &Path) -> Option<serde_json::Value> {
+    read_edit_state_at(&dir.join("edit"))
+}
+
+/// 2026-01-01 对唱「两边都换」：第二声部（男声）的修音素材在 edit/duet2/{dry.flac,raw.npy,plan.npy,edit.json}
+pub(crate) fn has_second_track(edit: &Path) -> bool {
+    let d = edit.join("duet2");
+    d.join("dry.flac").is_file() && d.join("plan.npy").is_file() && d.join("edit.json").is_file()
+}
+
+fn norm_track(track: &str) -> &'static str {
+    match track.trim() {
+        "second" | "2" | "duet2" => "second",
+        _ => "main",
+    }
+}
+
+fn edit_track_dir(edit: &Path, track: &str) -> Option<PathBuf> {
+    match track {
+        "second" => {
+            if has_second_track(edit) { Some(edit.join("duet2")) } else { None }
+        }
+        _ => Some(edit.to_path_buf()),
+    }
 }
 
 pub(crate) const EDIT_STEMS: [(&str, &str, &str); 6] = [
@@ -363,7 +390,11 @@ pub(crate) fn handle_edit(stream: &mut TcpStream, ctx: &Ctx, target: &str, heade
         Ok(r) => r,
         Err(e) => return write_json(stream, 409, "Conflict", &json!({"ok": false, "error": e, "relearn": false}), head_only),
     };
-    let Some((raw_bytes, frames)) = read_npy_f32(&edit.join("raw.npy")) else {
+    let track = norm_track(&query_param(target, "track").unwrap_or_default());
+    let Some(tdir) = edit_track_dir(&edit, track) else {
+        return write_json(stream, 404, "Not Found", &json!({"ok": false, "error": "这首没有这个声部轨"}), head_only);
+    };
+    let Some((raw_bytes, frames)) = read_npy_f32(&tdir.join("raw.npy")) else {
         // 没有 raw.npy：同 index.ts —— 后台起修音进程 info 现场测音高（同一个 id 不重复测），立即 202
         let mut to_spawn = false;
         if let Ok(mut g) = measuring_set().lock() {
@@ -373,7 +404,7 @@ pub(crate) fn handle_edit(stream: &mut TcpStream, ctx: &Ctx, target: &str, heade
         }
         if to_spawn {
             if let Some(w) = edit_worker() {
-                let edit_s = crate::studio::norm_path(&edit);
+                let edit_s = crate::studio::norm_path(&tdir);
                 let id2 = id.clone();
                 let dir_s = edit_s.clone();
                 let cfg_s = rt.cfg.clone();
@@ -387,8 +418,8 @@ pub(crate) fn handle_edit(stream: &mut TcpStream, ctx: &Ctx, target: &str, heade
         }
         return write_json_ns(stream, 202, "Accepted", &json!({"ok": false, "measuring": true, "error": "正在测这首歌的音高，第一次要一两分钟"}), head_only);
     };
-    let plan = read_npy_f32(&edit.join("plan.npy"));
-    let Some(state) = read_edit_state(&dir) else {
+    let plan = read_npy_f32(&tdir.join("plan.npy"));
+    let Some(state) = read_edit_state_at(&tdir) else {
         return write_json(stream, 409, "Conflict", &json!({"ok": false, "error": "修音状态读不到（edit.json）", "relearn": false}), head_only);
     };
     let song = load_detail(&dir, &id).map(|(d, _)| d);
@@ -396,11 +427,20 @@ pub(crate) fn handle_edit(stream: &mut TcpStream, ctx: &Ctx, target: &str, heade
     let artist = song.as_ref().and_then(|s| s.get("artist")).and_then(|v| v.as_str()).unwrap_or("").to_string();
     let lyrics = song.as_ref().and_then(|s| s.get("lyrics")).cloned().unwrap_or_else(|| serde_json::Value::Array(Vec::new()));
     let dur = ((frames as f64) / 100.0 * 10.0).round() / 10.0;
-    let layers_val: Vec<serde_json::Value> = stems_in(&edit).into_iter().map(serde_json::Value::String).collect();
+    let layers_val: Vec<serde_json::Value> = stems_in(&tdir).into_iter().map(serde_json::Value::String).collect();
+    let second_ok = has_second_track(&edit);
+    let mut tracks_val: Vec<serde_json::Value> = vec![json!({
+        "id": "main",
+        "label": if second_ok { "女声轨" } else { "人声轨" },
+    })];
+    if second_ok {
+        tracks_val.push(json!({"id": "second", "label": "男声轨"}));
+    }
     let body = json!({
         "ok": true, "id": id, "title": title, "artist": artist, "durationSec": num_value(dur), "frames": frames,
         "raw": b64_encode(&raw_bytes), "plan": plan.as_ref().map(|(b, _)| b64_encode(b)), "state": state,
         "lyrics": lyrics, "layers": layers_val,
+        "track": track, "tracks": tracks_val,
     });
     // 同 index.ts：后台排 warm（准备声音模型与移调伴奏；首次试听要等它）—— 不阻塞响应
     if let Some(w) = edit_worker() {
@@ -419,13 +459,20 @@ pub(crate) fn handle_edit(stream: &mut TcpStream, ctx: &Ctx, target: &str, heade
 pub(crate) fn handle_edit_spec(stream: &mut TcpStream, ctx: &Ctx, target: &str, head_only: bool) -> std::io::Result<()> {
     let id = query_param(target, "id").unwrap_or_default();
     let layer = query_param(target, "layer").unwrap_or_else(|| "vocals".to_string());
-    if !EDIT_STEMS.iter().any(|(k, _, _)| *k == layer) {
+    let track = norm_track(&query_param(target, "track").unwrap_or_default());
+    let Some(layer_file) = EDIT_STEMS.iter().find(|(k, _, _)| *k == layer).map(|(_, f, _)| *f) else {
         return write_json_ns(stream, 400, "Bad Request", &json!({"ok": false, "error": "bad layer"}), head_only);
-    }
+    };
     let (dir, edit) = match editable_gate(ctx, &id) {
         Ok(v) => v,
         Err((_st, j)) => return write_json_ns(stream, 500, "Internal Server Error", &j, head_only),
     };
+    let Some(tdir) = edit_track_dir(&edit, track) else {
+        return write_json_ns(stream, 404, "Not Found", &json!({"ok": false, "error": "这首没有这个声部轨"}), head_only);
+    };
+    if !tdir.join(layer_file).is_file() {
+        return write_json_ns(stream, 404, "Not Found", &json!({"ok": false, "error": "没有这个分轨"}), head_only);
+    }
     let dd = data_dir(ctx);
     let settings = read_settings(&dd);
     let rt = match edit_runtime(ctx, &dir, &settings) {
@@ -435,7 +482,7 @@ pub(crate) fn handle_edit_spec(stream: &mut TcpStream, ctx: &Ctx, target: &str, 
     let Some(w) = edit_worker() else {
         return write_json_ns(stream, 500, "Internal Server Error", &json!({"ok": false, "error": "修音进程还没起"}), head_only);
     };
-    match w.call(&rt, &json!({"cmd": "spec", "dir": crate::studio::norm_path(&edit), "layer": layer})) {
+    match w.call(&rt, &json!({"cmd": "spec", "dir": crate::studio::norm_path(&tdir), "layer": layer})) {
         Ok(out) => {
             let file = out.get("file").and_then(|v| v.as_str()).unwrap_or("");
             match fs::read(file) {
@@ -455,8 +502,12 @@ pub(crate) fn handle_edit_audio(stream: &mut TcpStream, ctx: &Ctx, target: &str,
         Err((st, j)) => return write_json(stream, st, "Conflict", &j, head_only),
     };
     let name = query_param(target, "name").unwrap_or_default();
+    let track = norm_track(&query_param(target, "track").unwrap_or_default());
+    let Some(tdir) = edit_track_dir(&edit, track) else {
+        return write_json(stream, 404, "Not Found", &json!({"ok": false, "error": "这首没有这个声部轨"}), head_only);
+    };
     if let Some((_, file, ctype)) = EDIT_STEMS.iter().find(|(k, _, _)| *k == name) {
-        let p = edit.join(file);
+        let p = tdir.join(file);
         if !p.is_file() {
             return write_json(stream, 404, "Not Found", &json!({"ok": false, "error": "没有这个分轨"}), head_only);
         }
@@ -506,6 +557,10 @@ pub(crate) fn handle_edit_phrase(stream: &mut TcpStream, ctx: &Ctx, body: &[u8],
         Ok(v) => v,
         Err((st, j)) => return write_json_ns(stream, st, "Conflict", &j, head_only),
     };
+    let track = norm_track(b.get("track").and_then(|v| v.as_str()).unwrap_or("main"));
+    let Some(tdir) = edit_track_dir(&edit, track) else {
+        return write_json_ns(stream, 404, "Not Found", &json!({"ok": false, "error": "这首没有这个声部轨"}), head_only);
+    };
     let dd = data_dir(ctx);
     let settings = read_settings(&dd);
     ensure_bridge_for_edit(ctx, &dd, &settings);
@@ -515,10 +570,10 @@ pub(crate) fn handle_edit_phrase(stream: &mut TcpStream, ctx: &Ctx, body: &[u8],
     };
     let mut f0: Option<String> = b.get("f0").and_then(|v| v.as_str()).filter(|s| s.len() < 4_000_000).map(|s| s.to_string());
     if let Some(ops) = b.get("ops").and_then(|v| v.as_array()) {
-        let Some((raw, _)) = read_npy_f32(&edit.join("raw.npy")) else {
+        let Some((raw, _)) = read_npy_f32(&tdir.join("raw.npy")) else {
             return write_json_ns(stream, 400, "Bad Request", &json!({"ok": false, "error": "这首的音高读不到"}), head_only);
         };
-        let plan = read_npy_f32(&edit.join("plan.npy")).map(|(p, _)| p);
+        let plan = read_npy_f32(&tdir.join("plan.npy")).map(|(p, _)| p);
         let ops_slice = serde_json::Value::Array(ops.iter().take(2000).cloned().collect());
         match crate::editor::apply_ops_with_engine(&rt.python, &pitch_engine_script(ctx), &rt.env, &raw, plan.as_deref(), &ops_slice, None) {
             Ok((bytes, _)) => f0 = Some(b64_encode(&bytes)),
@@ -530,7 +585,7 @@ pub(crate) fn handle_edit_phrase(stream: &mut TcpStream, ctx: &Ctx, body: &[u8],
     let Some(f0) = f0 else {
         return write_json_ns(stream, 400, "Bad Request", &json!({"ok": false, "error": "要渲染哪一段？"}), head_only);
     };
-    let f0 = match normalize_f0_b64(&f0, &edit) {
+    let f0 = match normalize_f0_b64(&f0, &tdir) {
         Ok(v) => v,
         Err(e) => return write_json_ns(stream, 400, "Bad Request", &json!({"ok": false, "error": e}), head_only),
     };
@@ -543,7 +598,7 @@ pub(crate) fn handle_edit_phrase(stream: &mut TcpStream, ctx: &Ctx, body: &[u8],
     let Some(w) = edit_worker() else {
         return write_json_ns(stream, 500, "Internal Server Error", &json!({"ok": false, "error": "修音进程还没起"}), head_only);
     };
-    let msg = json!({"cmd": "phrase", "dir": crate::studio::norm_path(&edit), "cfg": rt.cfg.clone(), "start": num_value(start), "end": num_value(end2), "f0": f0, "key": keyv});
+    let msg = json!({"cmd": "phrase", "dir": crate::studio::norm_path(&edit), "cfg": rt.cfg.clone(), "start": num_value(start), "end": num_value(end2), "f0": f0, "key": keyv, "track": track});
     match w.call(&rt, &msg) {
         Ok(out) => write_json_ns(stream, 200, "OK", &json!({"ok": true, "start": out.get("start").cloned().unwrap_or(json!(0)), "end": out.get("end").cloned().unwrap_or(json!(0)), "renderSec": out.get("renderSec").cloned().unwrap_or(json!(0))}), head_only),
         Err(e) => write_json_ns(stream, 500, "Internal Server Error", &json!({"ok": false, "error": e}), head_only),
@@ -586,6 +641,36 @@ pub(crate) fn handle_edit_save(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], h
         Ok(v) => v,
         Err(e) => return write_json_ns(stream, 400, "Bad Request", &json!({"ok": false, "error": e}), head_only),
     };
+    // 2026-01-01 对唱「两边都换」第二声部：f0/ops 与主轨同样处理（独立 raw/plan），保存时交给 worker 一起重新修音换声
+    let mut second_f0: Option<String> = None;
+    let mut second_ops: Option<Vec<serde_json::Value>> = None;
+    if let Some(so) = b.get("second").filter(|v| v.is_object()) {
+        if has_second_track(&edit) {
+            let sdir = edit.join("duet2");
+            let mut sf0: Option<String> = so.get("f0").and_then(|v| v.as_str()).filter(|s| s.len() < 4_000_000).map(|s| s.to_string());
+            if let Some(ops) = so.get("ops").and_then(|v| v.as_array()) {
+                second_ops = Some(ops.iter().take(2000).cloned().collect());
+                if !ops.is_empty() {
+                    let Some((raw2, _)) = read_npy_f32(&sdir.join("raw.npy")) else {
+                        return write_json_ns(stream, 400, "Bad Request", &json!({"ok": false, "error": "第二声部的音高读不到"}), head_only);
+                    };
+                    let plan2 = read_npy_f32(&sdir.join("plan.npy")).map(|(p, _)| p);
+                    let ops_slice = serde_json::Value::Array(ops.iter().take(2000).cloned().collect());
+                    match crate::editor::apply_ops_with_engine(&rt.python, &pitch_engine_script(ctx), &rt.env, &raw2, plan2.as_deref(), &ops_slice, None) {
+                        Ok((bytes, _)) => sf0 = Some(b64_encode(&bytes)),
+                        Err(e) => return write_json_ns(stream, 500, "Internal Server Error", &json!({"ok": false, "error": e}), head_only),
+                    }
+                }
+            }
+            let Some(sf0) = sf0 else {
+                return write_json_ns(stream, 400, "Bad Request", &json!({"ok": false, "error": "第二声部没有音高"}), head_only);
+            };
+            match normalize_f0_b64(&sf0, &sdir) {
+                Ok(v) => second_f0 = Some(v),
+                Err(e) => return write_json_ns(stream, 400, "Bad Request", &json!({"ok": false, "error": e}), head_only),
+            }
+        }
+    }
     let kn = js_number(b.get("key"));
     let key = if kn.is_finite() { kn.round().clamp(-24.0, 24.0) } else { 0.0 };
     let state = read_edit_state(&dir).unwrap_or_else(|| json!({"format": 1, "autoKey": 0, "key": 0, "ops": []}));
@@ -608,6 +693,20 @@ pub(crate) fn handle_edit_save(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], h
     if let Err(e) = crate::editor::write_edit_state(&dir, &new_state) {
         return write_json_ns(stream, 500, "Internal Server Error", &json!({"ok": false, "error": format!("写 edit.json 失败：{}", e)}), head_only);
     }
+    if second_f0.is_some() {
+        let sdir = edit.join("duet2");
+        let st2 = read_edit_state_at(&sdir).unwrap_or_else(|| json!({"format": 1, "autoKey": 0, "key": 0, "ops": []}));
+        let mut ns2 = st2.clone();
+        if let Some(o) = ns2.as_object_mut() {
+            o.insert("key".into(), num_value(key));
+            if let Some(ops) = second_ops.clone() {
+                o.insert("ops".into(), serde_json::Value::Array(ops));
+            }
+        }
+        if let Err(e) = fs::write(sdir.join("edit.json"), ns2.to_string()) {
+            return write_json_ns(stream, 500, "Internal Server Error", &json!({"ok": false, "error": format!("写第二声部 edit.json 失败：{}", e)}), head_only);
+        }
+    }
     let Some(w) = edit_worker() else {
         return write_json_ns(stream, 500, "Internal Server Error", &json!({"ok": false, "error": "修音进程还没起"}), head_only);
     };
@@ -623,7 +722,10 @@ pub(crate) fn handle_edit_save(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], h
     if !svc.resing_start(&id, &title, &artist) {
         return write_json_ns(stream, 409, "Conflict", &json!({"ok": false, "error": "有歌正在学/重跑/重唱，等它完成再点保存重唱"}), head_only);
     }
-    let msg = json!({"cmd": "save", "dir": crate::studio::norm_path(&edit), "cfg": rt.cfg.clone(), "f0": f0, "key": num_value(key)});
+    let mut msg = json!({"cmd": "save", "dir": crate::studio::norm_path(&edit), "cfg": rt.cfg.clone(), "f0": f0, "key": num_value(key)});
+    if let Some(sf0) = second_f0 {
+        msg["second"] = json!({"dir": crate::studio::norm_path(&edit.join("duet2")), "f0": sf0});
+    }
     let rt_dir = ctx.runtime_dir.clone();
     let dd2 = dd.clone();
     let settings2 = settings.clone();
@@ -677,6 +779,10 @@ pub(crate) fn handle_edit_auto(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], h
         Ok(v) => v,
         Err((st, j)) => return write_json_ns(stream, if st == 409 { 500 } else { st }, "Internal Server Error", &json!({"ok": false, "error": j.get("error").cloned().unwrap_or(json!(""))}), head_only),
     };
+    let track = norm_track(b.get("track").and_then(|v| v.as_str()).unwrap_or("main"));
+    let Some(tdir) = edit_track_dir(&edit, track) else {
+        return write_json_ns(stream, 404, "Not Found", &json!({"ok": false, "error": "这首没有这个声部轨"}), head_only);
+    };
     let dd = data_dir(ctx);
     let settings = read_settings(&dd);
     let rt = match edit_runtime(ctx, &dir, &settings) {
@@ -684,7 +790,7 @@ pub(crate) fn handle_edit_auto(stream: &mut TcpStream, ctx: &Ctx, body: &[u8], h
         Err(e) => return write_json_ns(stream, 500, "Internal Server Error", &json!({"ok": false, "error": e}), head_only),
     };
     let params = b.get("params").filter(|v| v.is_object() || v.is_array()).cloned();
-    match crate::editor::auto_tune_with_engine(&rt.python, &pitch_engine_script(ctx), &rt.env, &edit, params.as_ref(), None) {
+    match crate::editor::auto_tune_with_engine(&rt.python, &pitch_engine_script(ctx), &rt.env, &tdir, params.as_ref(), None) {
         Ok((plan, report)) => write_json_ns(stream, 200, "OK", &json!({"ok": true, "plan": b64_encode(&plan), "report": report}), head_only),
         Err(e) => write_json_ns(stream, 500, "Internal Server Error", &json!({"ok": false, "error": e}), head_only),
     }
