@@ -146,11 +146,12 @@ export function App2() {
 
   useEffect(() => { void engine.refresh(); engine.startJobs(); }, [engine]);
   // 2026-12-30：DSH 右侧面板里宿主的分栏拖拽条（cursor: col-resize）画在插件 tab 之上，会压住弹层按钮并吃掉点击
-  // （鼠标停上去变左右箭头、点了没反应）。把真正的弹层（.xm-overlay:not(.is-embedded)）提升到浏览器 top layer（popover），
+  // （鼠标停上去变左右箭头、点了没反应）。把真正的弹层（.xm-overlay:not(.is-embedded) 与新 UX 的 .xm-ux-modal）提升到浏览器 top layer（popover），
+  // 2027-01-01：新 UX 弹层（新手引导 / 三步向导 / 作品卡）也统一用 .xm-ux-modal，一并提升，不然 DSH 面板里照旧被分栏拖拽条盖住。
   // 宿主叠层就盖不到它；不支持 popover 的内核自动降级成原来的普通弹层。
   useEffect(() => {
     const lift = () => {
-      document.querySelectorAll<HTMLElement>('.xm-overlay:not(.is-embedded)').forEach((el) => {
+      document.querySelectorAll<HTMLElement>('.xm-overlay:not(.is-embedded), .xm-ux-modal').forEach((el) => {
         try {
           if (!el.hasAttribute('popover')) el.setAttribute('popover', 'manual');
           const pop = el as HTMLElement & { showPopover?: () => void };

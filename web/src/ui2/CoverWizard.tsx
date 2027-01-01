@@ -115,7 +115,9 @@ export function CoverWizard({ onClose, onStarted, onTrain }: {
           <button type="button" className="xm-btn xm-btn-sm" onClick={() => { setErr(''); if (step === 1) onClose(); else setStep((v) => (v === 3 ? 2 : 1) as 1 | 2); }}>{step === 1 ? '← 关闭' : '← 上一步'}</button>
           <div className="xm-ux-stepsbar" aria-label="步骤">
             {[{ n: 1, t: '选歌' }, { n: 2, t: '选声音' }, { n: 3, t: '开始唱' }].map((x) => (
-              <span key={x.n} className={(step === x.n ? 'is-on' : '') + (step > x.n ? ' is-done' : '')}>{step > x.n ? '✓ ' : ''}{x.n} {x.t}</span>
+              <button key={x.n} type="button" title={'切到第 ' + x.n + ' 步：' + x.t} aria-current={step === x.n ? 'step' : undefined}
+                className={(step === x.n ? 'is-on' : '') + (step > x.n ? ' is-done' : '')}
+                onClick={() => { setErr(''); setStep(x.n as 1 | 2 | 3); }}>{step > x.n && (x.n === 1 ? !!pick : x.n === 2 ? !!choice : true) ? '✓ ' : ''}{x.n} {x.t}</button>
             ))}
           </div>
           <button type="button" className="xm-x" onClick={onClose} aria-label="关闭" title="关闭">✕</button>

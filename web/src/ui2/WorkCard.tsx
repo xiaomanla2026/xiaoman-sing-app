@@ -4,7 +4,8 @@
  *  - 试听：engine.playSong（/audio）
  *  - 原唱对比：/edit-audio?name=orig（仅保留了 edit 分轨的较新歌曲有；没有就隐藏）
  *  - 修音：交给现有 Edit 页
- *  - 导出：下载 /audio（当前成品实际格式）、/cover（封面）；复制分享文案；打开歌曲文件夹
+ *  - 导出（2027-01-01 改）：后端 /export 直接把成品音频/封面复制到软件导出文件夹（<dataDir>/exports/），
+ *    保存后显示真实路径与「打开导出文件夹」按钮（不再走浏览器下载器）；复制分享文案；打开歌曲文件夹
  * 后端目前没有多 take / 版本历史 / 修前干声存盘，所以「再唱一版 / v1/v2」不在此组件放按钮（不虚报）。
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -14,16 +15,6 @@ import { getEngine } from '../core/engine';
 function fmtSec(n: number): string {
   const sec = Math.max(0, Math.floor(n || 0));
   return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
-}
-
-const MIME_EXT: Record<string, string> = {
-  'audio/flac': 'flac', 'audio/x-flac': 'flac', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav',
-  'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/ogg': 'ogg',
-  'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/avif': 'avif',
-};
-
-function safeName(title: string): string {
-  return (title || '小满的歌').replace(/[\\/:*?"<>|\r\n]+/g, '_').trim().slice(0, 60) || '小满的歌';
 }
 
 export function WorkCard({ id, onClose, onEdit }: { id: string; onClose: () => void; onEdit?: (id: string) => void }) {
@@ -38,6 +29,8 @@ export function WorkCard({ id, onClose, onEdit }: { id: string; onClose: () => v
   const [text, setText] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState<'' | 'audio' | 'cover'>('');
+  const [exportedDir, setExportedDir] = useState('');
+  const [exportedName, setExportedName] = useState('');
   const origRef = useRef<HTMLAudioElement | null>(null);
   const textRef = useRef<HTMLTextAreaElement | null>(null);
   const msgTimer = useRef(0);
@@ -51,7 +44,7 @@ export function WorkCard({ id, onClose, onEdit }: { id: string; onClose: () => v
   // 打开/换歌：拉歌曲详情、探测原唱分轨是否可用
   useEffect(() => {
     let alive = true;
-    setW(null); setErr(''); setCoverErr(false); setOrigOk(null); setAb('mine'); setShareOpen(false); setMsg('');
+    setW(null); setErr(''); setCoverErr(false); setOrigOk(null); setAb('mine'); setShareOpen(false); setMsg(''); setExportedDir(''); setExportedName('');
     api.song(id).then((song) => {
       if (!alive) return;
       setW(song);
@@ -129,26 +122,21 @@ export function WorkCard({ id, onClose, onEdit }: { id: string; onClose: () => v
     if (!w || busy) return;
     setBusy(kind); setMsg('');
     try {
-      const url = kind === 'audio' ? api.audioUrl(id) : api.coverUrl(id);
-      const r = await fetch(url, { credentials: 'same-origin', cache: kind === 'cover' ? 'default' : 'no-store' });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const blob = await r.blob();
-      if (!blob.size) throw new Error('文件是空的');
-      const type = ((r.headers.get('content-type') || '') + ';' + blob.type).toLowerCase();
-      const mime = Object.keys(MIME_EXT).find((k) => type.includes(k));
-      const ext = (mime && MIME_EXT[mime]) || (kind === 'audio' ? 'flac' : 'jpg');
-      const name = kind === 'audio' ? `${safeName(w.title)} - 小满翻唱.${ext}` : `${safeName(w.title)} - 封面.${ext}`;
-      const u = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = u; a.download = name; a.style.display = 'none';
-      document.body.appendChild(a); a.click(); a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(u), 8000);
-      flash(kind === 'audio' ? `已保存音频：${name}` : `已保存封面：${name}`);
+      const r = await api.exportSong(id, kind);
+      setExportedDir(r.dir || '');
+      setExportedName(r.name || '');
+      flash((kind === 'audio' ? '已保存音频：' : '已保存封面：') + (r.name || '') + '（在导出文件夹里）');
     } catch (e) {
       flash((kind === 'audio' ? '音频' : '封面') + '没导出成功：' + String((e as Error)?.message ?? e));
     } finally {
       setBusy('');
     }
+  };
+
+  const openExportDir = async () => {
+    if (!exportedDir) return;
+    try { await api.revealPath(exportedDir); flash('已打开导出文件夹'); }
+    catch (e) { flash('打开导出文件夹失败：' + String((e as Error)?.message ?? e)); }
   };
 
   const copyText = async () => {
@@ -247,12 +235,14 @@ export function WorkCard({ id, onClose, onEdit }: { id: string; onClose: () => v
             <div className="xm-wc-export">
               <button type="button" className="xm-btn" disabled={!!busy} onClick={() => { void saveBlob('audio'); }}>{busy === 'audio' ? '正在导出音频…' : '⬇ 保存成品音频'}</button>
               <button type="button" className="xm-btn" disabled={!!busy} onClick={() => { void saveBlob('cover'); }}>{busy === 'cover' ? '正在保存封面…' : '🖼 保存封面图'}</button>
+              {exportedDir ? <button type="button" className="xm-btn" onClick={() => { void openExportDir(); }}>📂 打开导出文件夹</button> : null}
               <button type="button" className="xm-btn xm-btn-primary" onClick={() => { void copyText(); }}>📋 复制分享文案</button>
             </div>
             <label className="xm-wc-label" htmlFor="xm-wc-share-text">分享文案（可改）</label>
             <textarea id="xm-wc-share-text" ref={textRef} className="xm-input xm-wc-textarea" value={text} onChange={(e) => setText(e.target.value)} rows={4} />
             <div className="xm-wc-share-note">
-              音频导出的是当前这一版成品（实际格式由文件决定，通常是 FLAC）；封面保存为图片；分享文案会复制到剪贴板。竖屏歌词视频暂不做。
+              成品音频和封面直接保存到软件自己的导出文件夹（不用浏览器下载，同名文件会覆盖）{exportedDir ? <>：<b className="xm-wc-export-dir">{exportedDir}</b></> : null}
+              {exportedName ? <>（最近保存：{exportedName}）</> : null}；分享文案会复制到剪贴板。竖屏歌词视频暂不做。
             </div>
             {msg ? <div className="xm-wc-msg" role="status" aria-live="polite">{msg}</div> : null}
           </>

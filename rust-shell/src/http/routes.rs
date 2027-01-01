@@ -60,6 +60,7 @@ pub(crate) const POST_ROUTES: &[&str] = &[
     "/api/dsh-xiaoman-cover/reveal",
     "/api/dsh-xiaoman-cover/open-dir",
     "/api/dsh-xiaoman-cover/open-song-dir",
+    "/api/dsh-xiaoman-cover/export",
     "/api/open-url",
     "/api/version/install",
 ];
@@ -333,6 +334,14 @@ pub(crate) fn route(stream: &mut TcpStream, ctx: &Ctx, method: &str, target: &st
                 let b = json_body(&body);
                 let (st, j) = handle_open_song_dir(&dd, &b);
                 return write_json_ns(stream, st, "OK", &j, head_only);
+            }
+            // 2027-01-01：作品卡导出——后端直接写到 <dataDir>/exports/（不走浏览器下载）
+            "/api/dsh-xiaoman-cover/export" => {
+                let dd = data_dir(ctx);
+                let b = json_body(&body);
+                let (st, j) = crate::export_svc::handle_export(&dd, &ctx.runtime_dir, &b);
+                let reason = match st { 400 => "Bad Request", 404 => "Not Found", 500 => "Internal Server Error", _ => "OK" };
+                return write_json_ns(stream, st, reason, &j, head_only);
             }
             _ => {}
         }

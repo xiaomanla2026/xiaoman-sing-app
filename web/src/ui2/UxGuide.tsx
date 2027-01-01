@@ -4,7 +4,7 @@
  * 只走现有 /studio、/recipe、/prepare 接口；不新增后端。引导结束后主页回到原来的简洁主页。
  */
 import { useEffect, useRef, useState } from 'react';
-import { BASE, post, gb, type StudioState } from './studio/shared';
+import { BASE, post, gb, fmtSec, type StudioState } from './studio/shared';
 // 2027-01-01 示例音频随 UI 打包：app（Vite）产出 hashed 资源；DSH 插件（esbuild dataurl）内嵌进 lib/client.js，
 // 插件页面挂在 DSH 宿主路径下也能直接播，不依赖额外静态路由。
 import demoTaiyang from '../assets/demo/taiyang.mp3';
@@ -244,13 +244,14 @@ export function UxGuide({ onClose, onStartWizard, onTrain, onPreparingStarted }:
         {step === 'prepare' ? (
           <>
             <h1 className="xm-ux-h1">正在准备学歌环境…</h1>
-            <p className="xm-ux-sub">可以离开这页去逛歌库，准备会在后台继续；装好了主页会提示你。</p>
+            <p className="xm-ux-sub">可以离开这页去逛歌库，准备会在后台继续；装好了主页会提示你。下载默认走国内源优先（ModelScope 国内 → 国际站 → hf-mirror / Hugging Face → GitHub → 加速代理），每一步的耗时记在列表后面。</p>
             {s?.prepareError ? <div className="xm-warn is-bad" role="alert">准备没成功：{s.prepareError}</div> : null}
             <div className="xm-ux-steps">
               {(s?.env?.steps ?? []).map((st, i) => (
                 <div key={st.id || i} className={'xm-ux-step is-' + (st.state || 'pending')}>
                   <i>{st.state === 'done' ? '✓' : st.state === 'running' ? '◔' : '○'}</i>
                   <div><b>{st.name}</b><span>{st.detail || (st.state === 'done' ? '完成' : st.state === 'running' ? '进行中…' : '等待')}</span></div>
+                  {st.sec != null ? <em className="xm-ux-step-sec">{fmtSec(st.sec)}</em> : null}
                 </div>
               ))}
               {!s?.env?.steps?.length ? <div className="xm-sub">正在读取准备步骤……</div> : null}

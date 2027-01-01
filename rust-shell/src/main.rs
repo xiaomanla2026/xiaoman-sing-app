@@ -54,6 +54,7 @@ mod training_svc;
 mod voices_svc;
 mod learner_svc;
 mod mcp;
+mod export_svc;
 
 use std::io::{Read, Write};
 use std::net::TcpStream;

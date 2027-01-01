@@ -227,9 +227,14 @@ fn download_core(job: &Job) -> Result<(), String> {
             base += f.size;
             continue;
         }
-        if is_msst && !uvr_dir.is_empty() && is_yaml(&f.name) {
+        if is_msst && is_yaml(&f.name) {
             if let Some(cfg) = Path::new(&pre).parent().map(|p| p.join("configs").join(&f.name)) {
-                if cfg.exists() {
+                // 2027-01-01：随包自带的 msst config（assets/msst/configs，install_sep 复制到 <data>/msst/configs）就是推理用的那一份
+                // （plan.rs 也指向这里）。旧逻辑只对 uvrDir 非空的共享模型走这个捷径；普通货架模型（如 sep-deux 的
+                // config_deux_becruily.yaml）还要联网重下——上游改过 config 后大小与 catalog 记录不一致（1175 vs 1186）
+                // → 换源到直连不通的 huggingface.co → 整步失败。现在本地同名文件存在、大小与清单一致就复制跳过下载；
+                // uvrDir 非空的共享模型沿用旧逻辑（存在即复制）。
+                if cfg.exists() && (size_of(&cfg) == Some(f.size) || !uvr_dir.is_empty()) {
                     if let Some(parent) = target.parent() {
                         let _ = fs::create_dir_all(parent);
                     }

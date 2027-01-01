@@ -2,14 +2,18 @@
 export const UX_CSS = `
 /* ===== UX 首批：首次引导 / 三步向导 ===== */
 .xm-ux-modal { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(6, 12, 28, .58); backdrop-filter: blur(8px); overflow-y: auto; }
+/* 2027-01-01：新 UX 弹层也提升到 top layer（popover，App.tsx 统一调 showPopover）——重置 popover 的默认居中/边框/背景/边距 */
+.xm-ux-modal[popover] { inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 20px; border: 0; background: rgba(6, 12, 28, .58); color: inherit; overflow-y: auto; }
 .xm-ux-card { width: min(900px, 100%); max-height: calc(100vh - 40px); overflow-y: auto; border-radius: 26px; padding: 24px 30px 18px; color: var(--ink); background: linear-gradient(180deg, color-mix(in srgb, var(--panel, #fff) 92%, white) 0%, var(--panel, #fff) 100%); box-shadow: 0 40px 90px -40px rgba(0,0,0,.65), inset 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent); }
 .xm-night .xm-ux-card { background: linear-gradient(180deg, #122040 0%, #0c152c 100%); color: #e9f1ff; }
 .xm-ux-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
 .xm-ux-brand { font-weight: 800; font-size: 15px; letter-spacing: .02em; opacity: .85; }
 .xm-ux-stepsbar { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--ink-3); flex-wrap: wrap; }
-.xm-ux-stepsbar span { padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
-.xm-ux-stepsbar span.is-on { color: #fff; background: var(--accent); font-weight: 700; }
-.xm-ux-stepsbar span.is-done { color: var(--ink-2); }
+.xm-ux-stepsbar button { padding: 4px 10px; border-radius: 999px; border: 0; background: color-mix(in srgb, var(--ink) 7%, transparent); color: inherit; font: inherit; cursor: pointer; }
+.xm-ux-stepsbar button:hover { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.xm-ux-stepsbar button.is-on { color: #fff; background: var(--accent); font-weight: 700; }
+.xm-ux-stepsbar button.is-on:hover { background: var(--accent); }
+.xm-ux-stepsbar button.is-done { color: var(--ink-2); }
 .xm-ux-kicker { font-size: 12.5px; font-weight: 700; color: var(--accent-2); letter-spacing: .04em; margin-bottom: 4px; }
 .xm-ux-h1 { font-size: 28px; line-height: 1.25; font-weight: 800; letter-spacing: -.02em; margin: 2px 0 6px; }
 .xm-ux-sub { font-size: 13.5px; line-height: 1.65; color: var(--ink-2); margin: 0 0 14px; }
@@ -65,6 +69,7 @@ export const UX_CSS = `
 .xm-ux-step.is-done i { color: #2a9d6a; }
 .xm-ux-step b { display: block; font-size: 13px; }
 .xm-ux-step span { font-size: 11.5px; color: var(--ink-3); }
+.xm-ux-step-sec { margin-left: auto; flex: none; font-style: normal; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; align-self: center; }
 .xm-ux-search { display: flex; gap: 8px; }
 .xm-ux-search .xm-input { flex: 1; height: 40px; }
 .xm-ux-or { display: flex; align-items: center; gap: 10px; color: var(--ink-3); font-size: 11.5px; margin: 10px 0; }

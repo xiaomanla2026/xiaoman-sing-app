@@ -101,6 +101,10 @@ export const api = {
   /** 2026-12-22：整理旧歌中间产物（最新 1 首保留完整；旧歌只留成品/歌词/封面/伴奏/干声） */
   cacheTidy: () => post<{ ok: boolean; freedBytes: number; removedWork: string[]; slimmed: Array<{ id: string; freedBytes: number; removed: string[] }>; bytes: number; count: number }>('cache-tidy', {}),
   openSongDir: (id: string) => post<{ ok: boolean; dir?: string }>('open-song-dir', { id }),
+  /** 2027-01-01：作品卡导出——后端直接写到软件导出文件夹（<dataDir>/exports/），返回真实保存路径；不再走浏览器下载 */
+  exportSong: (id: string, kind: 'audio' | 'cover') => post<{ ok: boolean; kind: string; name: string; path: string; dir: string; size: number }>('export', { id, kind }),
+  /** 打开插件数据目录下的某个文件夹（如导出文件夹） */
+  revealPath: (path: string) => post<{ ok: boolean; path?: string }>('reveal', { path }),
   songDelete: (id: string) => post<{ ok: boolean }>('song-delete', { id }),
   songSlim: (id: string) => post<{ ok: boolean; removed?: number }>('song-slim', { id }),
   /** add a local audio file to the library as an original track (no processing) */

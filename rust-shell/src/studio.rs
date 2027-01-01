@@ -535,9 +535,35 @@ pub fn shelf_status(catalog: &Value, shelf: &str, pre: &str) -> Vec<Value> {
 
 // ---------- setup（ready / GPU / steps / pretrain） ----------
 
-pub fn setup_ready(data_dir: &Path) -> bool {
-    // 同 Setup.ready()：ready.json 可解析 + python 与 code/msst 都在（实现见 setup_base::ready_state）
-    crate::setup_base::ready_state(&data_dir.join("engine")).get("ok").and_then(|v| v.as_bool()).unwrap_or(false)
+pub fn setup_ready(data_dir: &Path, settings: &Value) -> bool {
+    // 2027-01-01：ready.json 能解析 + python 在（自检写过了）；分离代码在 <data>/msst（Rust 版 install_sep 放的位置）
+    // 或用户自配 msst 目录，旧安装也可能还留在 engine/code/msst。
+    // 以前只看 setup_base::ready_state 的 ok（要求 engine/code/msst 存在）：新版 engine/code 不再带 msst →
+    // 全新安装准备全过，needs 仍报缺「学歌环境」、ready 永远 false。
+    let root = data_dir.join("engine");
+    let st = crate::setup_base::ready_state(&root);
+    let parsed = st.get("info").map(|v| v.is_object()).unwrap_or(false);
+    if !parsed {
+        return false;
+    }
+    if !crate::setup_base::setup_python(&root).exists() {
+        return false;
+    }
+    // 只看分离代码（inference.py）在不在；去混响等模型是别的 needs 管的（快速配方本来就不装去混响，不能拿 msst_complete 判）。
+    let has_code = |p: &str| !p.is_empty() && Path::new(p).join("inference.py").exists();
+    if has_code(&norm_path(&data_dir.join("msst"))) {
+        return true;
+    }
+    let p = settings.get("paths");
+    let user = p.and_then(|x| x.get("msstHome")).and_then(|v| v.as_str()).unwrap_or("").trim();
+    if has_code(user) {
+        return true;
+    }
+    let inst = p.and_then(|x| x.get("installDir")).and_then(|v| v.as_str()).unwrap_or("").trim();
+    if !inst.is_empty() && has_code(&j(inst, &["msst"])) {
+        return true;
+    }
+    root.join("code").join("msst").exists()
 }
 
 pub fn pretrain_state(data_dir: &Path) -> Vec<Value> {
@@ -1063,7 +1089,7 @@ fn studio_needs(env: &Env, recipe_id: &str, usev: &Value) -> Vec<Value> {
     if manual {
         return out;
     }
-    let env_ok = setup_ready(&env.data_dir);
+    let env_ok = setup_ready(&env.data_dir, &env.settings);
     if !env_ok {
         out.push(json!({"kind": "env", "name": "学歌环境（Python + PyTorch，约 5 GB）", "bytes": 5e9}));
     }
@@ -1322,7 +1348,7 @@ pub fn studio_body(runtime_dir: &Path, data_dir: &Path) -> Option<Value> {
     let usev = recipe.get("use").cloned().unwrap_or(json!({}));
     let status_models = shelf_status(&env.catalog, &env.shelf, &env.pre);
     let needs = studio_needs(&env, recipe.get("name").and_then(|v| v.as_str()).unwrap_or(""), &usev);
-    let env_ok = setup_ready(&env.data_dir);
+    let env_ok = setup_ready(&env.data_dir, &env.settings);
     let gpu = ensure_gpu().unwrap_or(Value::Null);
     let py = setup_python(&env.data_dir);
 
