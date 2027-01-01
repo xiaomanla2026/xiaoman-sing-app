@@ -7,6 +7,7 @@ import { IcoTrash, IcoBroom, IcoFolder } from './icons';
 import { api, type SongSummary } from '../core/api';
 import { getEngine } from '../core/engine';
 import type { ThemePref } from './theme';
+import { WorkCard } from './WorkCard';
 
 type Sort = 'recent' | 'name';
 
@@ -28,6 +29,7 @@ export function Library({ onHome, onOpenNow, onOpenLearn, onEdit }: { heroImage:
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
   // 歌库封面右键：重唱 / 删除 / 去歌曲目录
   const [menu, setMenu] = useState<{ s: SongSummary; x: number; y: number; confirm?: 'relearn' | 'slim' | 'delete' } | null>(null);
+  const [cardId, setCardId] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   // 点别处关菜单：不用全屏遮罩——遮罩会挡住右键，右键落到遮罩上时会弹出全局菜单
   // 2026-12-23：补 Esc 关闭、方向键移动、打开时焦点移入第一项
@@ -252,6 +254,7 @@ export function Library({ onHome, onOpenNow, onOpenLearn, onEdit }: { heroImage:
               </div>
             ) : (
               <>
+                <button onClick={() => { const s = menu.s; setMenu(null); setCardId(s.id); }}><span className="xm-ctx-ico">✦</span>作品卡 / 导出</button>
                 {onEdit && menu.s.kind !== 'original' ? (
                   <button onClick={() => { const s = menu.s; setMenu(null); onEdit(s.id); }}><span className="xm-ctx-ico">♫</span>修音</button>
                 ) : null}
@@ -265,6 +268,7 @@ export function Library({ onHome, onOpenNow, onOpenLearn, onEdit }: { heroImage:
           </div>
         </>
       ) : null}
+      {cardId ? <WorkCard id={cardId} onClose={() => setCardId(null)} onEdit={onEdit} /> : null}
     </div>
   );
 }

@@ -125,4 +125,41 @@ export const UX_CSS = `
 .xm-train-guide li b { color: var(--ink); }
 
 .xm-ux-learn-note { margin: 0 0 10px; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, transparent); font-size: 12px; color: var(--ink-2); line-height: 1.5; }
+
+/* ===== UX 首批：作品卡（试听 / 原唱对比 / 修音 / 导出分享） ===== */
+.xm-wc-card { width: min(860px, 100%); }
+.xm-wc-hero { display: flex; gap: 18px; align-items: stretch; margin-bottom: 14px; }
+.xm-wc-cover { width: 190px; height: 190px; flex: none; border-radius: 20px; overflow: hidden; background: linear-gradient(145deg, #6d7cff, #2e3a8a); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 42px; box-shadow: 0 16px 40px -20px rgba(0,0,0,.5); }
+.xm-wc-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.xm-wc-info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.xm-wc-tag { align-self: flex-start; padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-2); font-size: 11.5px; font-weight: 800; }
+.xm-wc-title { margin: 2px 0 0; font-size: 24px; line-height: 1.25; font-weight: 800; letter-spacing: -.01em; }
+.xm-wc-sub { font-size: 12.5px; color: var(--ink-2); }
+.xm-wc-playrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.xm-wc-play { min-width: 150px; }
+.xm-wc-ab { display: inline-flex; border-radius: 999px; padding: 3px; background: color-mix(in srgb, var(--ink) 8%, transparent); gap: 2px; }
+.xm-wc-ab button { border: 0; background: transparent; color: var(--ink-2); padding: 6px 13px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.xm-wc-ab button.is-on { background: var(--accent); color: #fff; }
+.xm-wc-ab-note { font-size: 11.5px; color: var(--ink-3); margin-top: 6px; }
+.xm-wc-audio { width: 100%; margin-top: 8px; height: 36px; }
+.xm-wc-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 4px 0 10px; }
+.xm-wc-act { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 12px 13px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent); color: inherit; cursor: pointer; }
+.xm-wc-act:hover { border-color: var(--accent); }
+.xm-wc-act.is-primary { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.xm-wc-act b { font-size: 13.5px; font-weight: 800; }
+.xm-wc-act span { font-size: 11.5px; color: var(--ink-3); line-height: 1.45; }
+.xm-wc-msg { margin-top: 8px; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, transparent); font-size: 12px; color: var(--ink-2); }
+.xm-wc-foot { margin-top: 10px; font-size: 11px; color: var(--ink-3); line-height: 1.5; }
+.xm-wc-loading, .xm-wc-err { padding: 26px 0; font-size: 13px; color: var(--ink-2); }
+.xm-wc-sharehead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 14px; }
+.xm-wc-share-title { font-size: 14px; font-weight: 800; }
+.xm-wc-export { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.xm-wc-label { display: block; font-size: 12px; color: var(--ink-2); margin-bottom: 6px; }
+.xm-input.xm-wc-textarea { width: 100%; resize: vertical; min-height: 92px; line-height: 1.6; font-family: inherit; border-radius: 16px; }
+.xm-wc-share-note { font-size: 11.5px; color: var(--ink-3); line-height: 1.55; margin-top: 8px; }
+@media (max-width: 680px) {
+  .xm-wc-hero { flex-direction: column; }
+  .xm-wc-cover { width: 140px; height: 140px; }
+  .xm-wc-actions { grid-template-columns: 1fr; }
+}
 `;

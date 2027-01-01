@@ -7,6 +7,7 @@ import { IcoVolume } from './icons';
 import { getEngine } from '../core/engine';
 import { api } from '../core/api';
 import { fmtTime, type Theme, type ThemePref } from './theme';
+import { WorkCard } from './WorkCard';
 
 function currentIndex(lines: { start: number }[] | undefined, t: number): number {
   if (!lines?.length) return -1;
@@ -27,6 +28,7 @@ export function NowPlaying({ onBack, theme, onEdit }: { onBack: () => void; them
   const [t, setT] = useState(engine.time);
   const [bg, setBg] = useState<string | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
+  const [cardOpen, setCardOpen] = useState(false);
 
   // 2026-12-23 Batch 48：只在播放时 250ms 刷新进度；暂停/停止时停表（之前无条件 4Hz 重渲染）。
   useEffect(() => {
@@ -90,6 +92,7 @@ export function NowPlaying({ onBack, theme, onEdit }: { onBack: () => void; them
       <div className="xm-scene" style={bg ? { backgroundImage: `url(${bg})` } : undefined} />
       <div className="xm-now-top">
         <button className="xm-btn xm-btn-sm" onClick={onBack}>← 首页</button>
+        {cur ? <button className="xm-btn xm-btn-sm" onClick={() => setCardOpen(true)} title="作品卡：试听 / 导出 / 分享">作品卡</button> : null}
         {cur ? <button className="xm-btn xm-btn-sm" onClick={() => onEdit(cur.id)} title="修音">修音</button> : null}
         <div className="xm-now-song">
           <b>{cur?.title ?? '还没在放歌'}</b>
@@ -156,6 +159,7 @@ export function NowPlaying({ onBack, theme, onEdit }: { onBack: () => void; them
         </span>
         <button className="xm-ctl-btn" onClick={() => engine.stop()} title="停止" aria-label="停止">■</button>
       </div>
+      {cardOpen && cur ? <WorkCard id={cur.id} onClose={() => setCardOpen(false)} onEdit={(id) => { setCardOpen(false); onEdit(id); }} /> : null}
     </div>
   );
 }
