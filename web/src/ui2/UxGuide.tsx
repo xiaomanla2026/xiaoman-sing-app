@@ -92,8 +92,9 @@ export function UxGuide({ onClose, onStartWizard, onTrain, onPreparingStarted }:
       : gpu === 'unknown' ? '不清楚也没关系：先按轻量配方试，装的时候会按清单提示'
         : gpuInfo ? (gpuInfo.memoryMB >= 8000 ? '可以流畅运行' : gpuInfo.memoryMB >= 6000 ? '可以跑，建议轻量配方' : '显存偏小，建议轻量配方') : '可以跑，建议轻量配方';
 
-  const suggested = gpu === 'none' || gpu === '8gb' || (gpu === 'auto' && !gpuInfo) ? 'light'
-    : purpose === 'duet' || purpose === 'video' ? 'recommended' : 'fast';
+  // 2027-01-01：有 8GB+ 独立显卡（自动检测到显存）就推荐「推荐」配方（质量最好，也是软件默认配方；
+  // 之前按用途把「自己听」推成「快速」是错的——那会让好显卡的新用户默认装到低配链路上）。低配/无独显/不清楚才推荐「轻量」。
+  const suggested: 'recommended' | 'light' = gpu === 'auto' && !!gpuInfo && gpuInfo.memoryMB >= 8000 ? 'recommended' : 'light';
 
   const goRecommend = async () => {
     const id = suggested;
@@ -180,7 +181,7 @@ export function UxGuide({ onClose, onStartWizard, onTrain, onPreparingStarted }:
               <div className="xm-ux-q-t">主要想用来做什么？</div>
               <div className="xm-ux-opts">
                 {([
-                  ['listen', '自己听', '先听效果 · 推荐轻快的配方'],
+                  ['listen', '自己听', '先听效果 · 推荐质量最好的配方'],
                   ['video', '做翻唱视频', '画质音质更好 · 推荐完整配方'],
                   ['duet', '和朋友对唱', '会自动拆男女声 · 推荐完整配方'],
                 ] as Array<[Purpose, string, string]>).map(([id, label, note]) => (

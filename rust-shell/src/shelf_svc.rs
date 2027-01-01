@@ -428,7 +428,8 @@ pub(crate) fn fetch_file(id: &str, url: &str, target: &Path, size: u64, sha: &st
         let _ = fs::remove_file(&part);
         have = 0;
     }
-    if size >= 64 * 1024 * 1024 && have < size {
+    // 2027-01-01：并行分块阈值 64MB→16MB（NSF-HiFiGAN zip 52.7MB 这类单连接慢的大文件也走多段并发）
+    if size >= 16 * 1024 * 1024 && have < size {
         match fetch_parallel(id, url, target, &part, size, sha, have, base, total, name) {
             Ok(true) => return Ok(()),
             Ok(false) => {}

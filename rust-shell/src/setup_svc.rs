@@ -38,7 +38,9 @@ pub(crate) fn curl_bin() -> &'static str { if cfg!(windows) { "curl.exe" } else 
 
 fn curl_download(url: &str, dest: &Path) -> Result<(), String> {
     let mut c = Command::new(curl_bin());
-    c.args(["-L", "--fail", "--retry", "3", "--retry-delay", "2", "--retry-all-errors", "-sS", "-o"]);
+    // 2027-01-01：以前没有超时/限速——GitHub 代理一抽风（连上但不传数据）就会无限挂着。
+    // 现在：连接 15s 超时；45 秒平均低于 30KB/s 或总耗时超 15 分钟就放弃这个源，交给下一个镜像。
+    c.args(["-L", "--fail", "--retry", "1", "--retry-delay", "1", "--connect-timeout", "15", "--max-time", "900", "--speed-limit", "30000", "--speed-time", "45", "-sS", "-o"]);
     c.arg(dest).arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
     {
@@ -366,7 +368,14 @@ fn ensure_voice_import(home: &Path, vid: &str) {
     let dir = home.join("svc").join("exp").join("voice-import").join(vid);
     if fs::create_dir_all(&dir).is_err() { return; }
     let dst = dir.join("model.pth");
-    if !dst.exists() {
+    // 2027-01-01：按大小+mtime 对齐（之前只判 !exists，旧版/半截 copy 不会被刷新）
+    let need_model = match (fs::metadata(vd.join("model.pth")).ok(), fs::metadata(&dst).ok()) {
+        (Some(a), Some(b)) => a.len() != b.len() || a.modified().ok() != b.modified().ok(),
+        (Some(_), None) => true,
+        _ => false,
+    };
+    if need_model {
+        let _ = fs::remove_file(&dst);
         if fs::hard_link(vd.join("model.pth"), &dst).is_err() {
             let _ = fs::copy(vd.join("model.pth"), &dst);
         }
@@ -374,8 +383,8 @@ fn ensure_voice_import(home: &Path, vid: &str) {
     let cfg_src = vd.join("config.yaml");
     let cfg_dst = dir.join("config.yaml");
     if cfg_src.is_file() {
-        let same = match (fs::metadata(&cfg_src).ok(), fs::metadata(&cfg_dst).ok()) {
-            (Some(a), Some(b)) => a.len() == b.len() && a.modified().ok() == b.modified().ok(),
+        let same = match (fs::read(&cfg_src).ok(), fs::read(&cfg_dst).ok()) {
+            (Some(a), Some(b)) => a == b,
             _ => false,
         };
         if !same { let _ = fs::copy(&cfg_src, &cfg_dst); }
@@ -913,13 +922,18 @@ pub const CONTENTVEC_SIZE: u64 = 378_342_945;
 pub const CONTENTVEC_SHA256: &str = "d8dd400e054ddf4e6be75dab5a2549db748cc99e756a097c496c099f65a4854e";
 pub const DDSP_VOCODER_SIZE: u64 = 19_228;
 pub const DDSP_VOCODER_SHA256: &str = "d213291f1a97c9f3f9cbe1fb7a6b30426f1f78b06653257c6f9930784d526c72";
-pub const NSF_URLS: [&str; 3] = [
+pub const NSF_URLS: [&str; 5] = [
+    // 2027-01-01：NSF-HiFiGAN 解码器放到自家魔搭仓（mirrors/），国内直连；以前第一源 gh-proxy 一慢要拖好几分钟
+    "https://modelscope.cn/api/v1/models/xiaomanla2026/xiaoman-sing-app/repo?Revision=master&FilePath=mirrors/pc_nsf_hifigan_44.1k_hop512_128bin_2025.02.zip",
+    "https://modelscope.ai/api/v1/models/xiaomanla2026/xiaoman-sing-app/repo?Revision=master&FilePath=mirrors/pc_nsf_hifigan_44.1k_hop512_128bin_2025.02.zip",
     "https://gh-proxy.com/https://github.com/openvpi/vocoders/releases/download/pc-nsf-hifigan-44.1k-hop512-128bin-2025.02/pc_nsf_hifigan_44.1k_hop512_128bin_2025.02.zip",
     "https://ghfast.top/https://github.com/openvpi/vocoders/releases/download/pc-nsf-hifigan-44.1k-hop512-128bin-2025.02/pc_nsf_hifigan_44.1k_hop512_128bin_2025.02.zip",
     "https://github.com/openvpi/vocoders/releases/download/pc-nsf-hifigan-44.1k-hop512-128bin-2025.02/pc_nsf_hifigan_44.1k_hop512_128bin_2025.02.zip",
 ];
 pub const NSF_MODEL_SIZE: u64 = 56_663_267;
 pub const NSF_MODEL_SHA256: &str = "d6dd28909d2a1a2dcf74b3e3aa0b82b48695b87979fdf41561940aeecd85c67f";
+pub const NSF_ZIP_SIZE: u64 = 52_675_337;
+pub const NSF_ZIP_SHA256: &str = "9d98ba73727f2abb75172cf8249d75182237e8472fc3b6ed09c721ae8b0e83c6";
 pub const RMVPE_MIRROR: &str = "https://modelscope.cn/api/v1/models/xiaomanla2026/xiaoman-sing-app/repo?Revision=master&FilePath=";
 pub const RMVPE_ZIP_URLS: [&str; 3] = [
     "https://github.com/yxlllc/RMVPE/releases/download/230917/rmvpe.zip",
@@ -1093,7 +1107,8 @@ pub fn install_svc_with(home: &Path, runtime_dir: &Path, deps_ok: bool, ensure_r
         let cv = pre.join("contentvec").join("pytorch_model.bin");
         if !setup_base::verify_file(&cv, CONTENTVEC_SIZE, Some(CONTENTVEC_SHA256)) {
             let urls: Vec<String> = CONTENTVEC_URLS.iter().map(|s| s.to_string()).collect();
-            download_verified(&urls, &cv, CONTENTVEC_SIZE, CONTENTVEC_SHA256).map_err(|e| format!("ContentVec 语音编码器 {}", e))?;
+            // 2027-01-01：改走 fetch_file（≥16MB 自动多段并发），不再单连接 curl
+            download_verified_progress(&urls, &cv, CONTENTVEC_SIZE, CONTENTVEC_SHA256, "setup:svc:contentvec", 0, CONTENTVEC_SIZE, "pytorch_model.bin").map_err(|e| format!("ContentVec 语音编码器 {}", e))?;
         }
         // DDSP 6.3 的 config.yaml 里 encoder_ckpt 写的是 checkpoint_best_legacy_500.pt：硬链接（失败复制）一个别名
         let alias = pre.join("contentvec").join("checkpoint_best_legacy_500.pt");
@@ -1106,7 +1121,9 @@ pub fn install_svc_with(home: &Path, runtime_dir: &Path, deps_ok: bool, ensure_r
         if !setup_base::verify_file(&nsf_model, NSF_MODEL_SIZE, Some(NSF_MODEL_SHA256)) {
             let _ = fs::remove_dir_all(pre.join("nsf_hifigan"));
             let z = home.join("nsf_hifigan.zip");
-            download_plain(&NSF_URLS, &z)?;
+            // 2027-01-01：改走 fetch_file（多段并发 + 严格校验 zip 大小/SHA）；第一源是自家魔搭镜像
+            let urls: Vec<String> = NSF_URLS.iter().map(|s| s.to_string()).collect();
+            download_verified_progress(&urls, &z, NSF_ZIP_SIZE, NSF_ZIP_SHA256, "setup:svc:nsf", 0, NSF_ZIP_SIZE, "nsf_hifigan.zip")?;
             let ntmp = home.join("_nsf_unzip");
             let _ = fs::remove_dir_all(&ntmp);
             expand_zip(&z, &ntmp)?;

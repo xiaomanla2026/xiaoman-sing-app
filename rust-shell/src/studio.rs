@@ -1525,3 +1525,94 @@ impl Env {
         self.data_dir_str.clone()
     }
 }
+
+
+#[cfg(test)]
+mod review_tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn tmp(tag: &str) -> PathBuf {
+        let n = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let d = std::env::temp_dir().join(format!("xm-studio-review-{}-{}-{}", tag, std::process::id(), n));
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// 2027-01-01 审查补测：setup_ready 新布局（data/msst 或 settings.paths.msstHome/installDir）与旧布局兜底
+    #[test]
+    fn setup_ready_new_layout_and_old_fallback() {
+        let d = tmp("ready");
+        let eng = d.join("engine");
+        fs::create_dir_all(&eng).unwrap();
+        fs::write(eng.join("ready.json"), "{}").unwrap();
+        assert!(!setup_ready(&d, &json!({})), "没有 python 不算就绪");
+        #[cfg(windows)]
+        let py = eng.join("venv").join("Scripts").join("python.exe");
+        #[cfg(not(windows))]
+        let py = eng.join("venv").join("bin").join("python");
+        fs::create_dir_all(py.parent().unwrap()).unwrap();
+        fs::write(&py, b"py").unwrap();
+        assert!(!setup_ready(&d, &json!({})), "只有 python、没有 msst 代码不算就绪");
+        // 新布局：<data>/msst/inference.py
+        let msst = d.join("msst");
+        fs::create_dir_all(&msst).unwrap();
+        fs::write(msst.join("inference.py"), b"# code").unwrap();
+        assert!(setup_ready(&d, &json!({})), "新布局 msst/inference.py 在 → 就绪");
+        // settings.paths.msstHome 也可以
+        fs::remove_file(msst.join("inference.py")).unwrap();
+        let user = tmp("mssthome");
+        fs::write(user.join("inference.py"), b"# code").unwrap();
+        assert!(setup_ready(&d, &json!({"paths": {"msstHome": norm_path(&user)}})), "用户自配 msstHome → 就绪");
+        assert!(!setup_ready(&d, &json!({})), "移除后回到未就绪");
+        // 旧布局兜底：engine/code/msst 存在
+        fs::create_dir_all(eng.join("code").join("msst")).unwrap();
+        assert!(setup_ready(&d, &json!({})), "旧布局 engine/code/msst 仍兼容");
+        // ready.json 坏了不算就绪
+        fs::write(eng.join("ready.json"), "not json").unwrap();
+        assert!(!setup_ready(&d, &json!({})));
+        let _ = fs::remove_dir_all(&d);
+        let _ = fs::remove_dir_all(&user);
+    }
+
+    fn env_for(dd: &Path, settings: Value) -> Env {
+        Env {
+            catalog: Value::Null,
+            settings,
+            data_dir: dd.to_path_buf(),
+            data_dir_str: norm_path(dd),
+            shelf: norm_path(&dd.join("models")),
+            pre: norm_path(&dd.join("msst").join("pretrain")),
+            runtime_dir: dd.to_path_buf(),
+        }
+    }
+
+    /// 2027-01-01 审查补测：voice_requirements —— 新用户默认要装小满；有自己的音色就不强求默认；对唱「两边都换」才缺男声
+    #[test]
+    fn voice_requirements_fresh_custom_and_duet() {
+        let d = tmp("voicereq");
+        let vr = voice_requirements(&env_for(&d, json!({})));
+        assert!(vr.default_voice, "全新空目录必须要求默认音色（小满）");
+        assert!(!vr.male_voice, "默认只换女声，不要求男声");
+        // 导入/训练了自己的音色，并且当前设置就选它 → 不再要求默认音色
+        let vd = d.join("voices").join("custom");
+        fs::create_dir_all(&vd).unwrap();
+        fs::write(vd.join("model.pth"), b"x").unwrap();
+        fs::write(vd.join("voice.json"), "{}").unwrap();
+        let vr = voice_requirements(&env_for(&d, json!({"voice": "custom"})));
+        assert!(!vr.default_voice, "已有可用音色且当前选的是它 → 不要求默认音色");
+        assert!(!vr.male_voice);
+        // 对唱「两个声部一起换」且没装男声 → 要求男声
+        let vr = voice_requirements(&env_for(&d, json!({"voice": "custom", "duetMode": "on", "duetTarget": "both"})));
+        assert!(vr.male_voice, "duetTarget=both 且男声没装 → 要求男声");
+        // 只换男声同理；只换女声不要求
+        let vr = voice_requirements(&env_for(&d, json!({"voice": "custom", "duetMode": "on", "duetTarget": "male"})));
+        assert!(vr.male_voice);
+        let vr = voice_requirements(&env_for(&d, json!({"voice": "custom", "duetMode": "auto", "duetTarget": "female"})));
+        assert!(!vr.male_voice);
+        // 对唱关闭 → 不要求男声
+        let vr = voice_requirements(&env_for(&d, json!({"voice": "custom", "duetMode": "off", "duetTarget": "both"})));
+        assert!(!vr.male_voice);
+        let _ = fs::remove_dir_all(&d);
+    }
+}
